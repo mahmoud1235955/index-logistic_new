@@ -10,6 +10,7 @@ import 'features/access/presentation/splash_screen.dart';
 import 'features/access/presentation/welcome_screen.dart';
 import 'features/access/domain/auth_repository.dart';
 import 'features/catalog/domain/service_category.dart';
+import 'features/claims/domain/claim_repository.dart';
 import 'features/data_import/domain/import_repository.dart';
 import 'features/search/domain/search_repository.dart';
 import 'features/directory/domain/directory_repository.dart';
@@ -28,6 +29,7 @@ class IndexLogisticsApp extends StatelessWidget {
     this.directoryRepository,
     this.importRepository,
     this.searchRepository,
+    this.claimRepository,
   });
 
   final HomeRepository? homeRepository;
@@ -37,6 +39,7 @@ class IndexLogisticsApp extends StatelessWidget {
   final DirectoryRepository? directoryRepository;
   final ImportRepository? importRepository;
   final SearchRepository? searchRepository;
+  final ClaimRepository? claimRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +82,13 @@ class IndexLogisticsApp extends StatelessWidget {
     if (search != null) {
       app = RepositoryProvider<SearchRepository>.value(
         value: search,
+        child: app,
+      );
+    }
+    final claims = claimRepository;
+    if (claims != null) {
+      app = RepositoryProvider<ClaimRepository>.value(
+        value: claims,
         child: app,
       );
     }

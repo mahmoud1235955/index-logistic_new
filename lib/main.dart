@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 
 import 'app.dart';
 import 'features/access/data/http_auth_repository.dart';
+import 'features/claims/data/http_claim_repository.dart';
 import 'features/data_import/data/http_import_repository.dart';
 import 'features/directory/data/http_directory_repository.dart';
 
@@ -19,6 +20,7 @@ void main() {
     IndexLogisticsApp(
       showSplash: true,
       authRepository: auth,
+      claimRepository: HttpClaimRepository(auth),
       importRepository: HttpImportRepository(auth),
       homeRepository: directory,
       categoryRepository: directory,

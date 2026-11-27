@@ -13,8 +13,9 @@ import { DirectoryModule } from './directory/directory.module';
 import { IdentityModule } from './identity/identity.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
 import { ImportsModule } from './imports/imports.module';
+import { ClaimsModule } from './claims/claims.module';
 
-@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule] })
+@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule] })
 class AppModule {}
 
 @Catch()

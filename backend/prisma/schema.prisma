@@ -53,6 +53,7 @@ model User {
   challenges        EmailChallenge[]
   memberships       Membership[]
   directoryReviewer Boolean          @default(false)
+  claimReviewer     Boolean          @default(false)
 }
 
 model Session {
@@ -216,6 +217,7 @@ model Company {
   categories            ServiceCategory[]
   products              Product[]
   tradeEvidence         TradeEvidence[]
+  claims                CompanyClaim[]
   importBatchId         String?             @db.Uuid
   importRowNumber       Int?
   importBatch           ImportBatch?        @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
@@ -274,6 +276,62 @@ model ImportBatch {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, createdAt])
   @@index([status, createdAt])
+}
+
+enum ClaimState {
+  pending
+  needsEvidence
+  approved
+  rejected
+  disputed
+  appealed
+  revoked
+}
+
+model CompanyClaim {
+  id          String                  @id @default(uuid()) @db.Uuid
+  companyId   String                  @db.Uuid
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  applicantId String                  @db.Uuid
+  state       ClaimState              @default(pending)
+  decisionBy  String?                 @db.Uuid
+  evidenceId  String?                 @unique @db.Uuid
+  evidence    RepresentationEvidence? @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  updatedAt   DateTime                @updatedAt
+  events      ClaimEvent[]
+
+  @@unique([companyId, applicantId])
+  @@index([applicantId, id])
+  @@index([state, id])
+}
+
+model RepresentationEvidence {
+  id          String        @id @default(uuid()) @db.Uuid
+  companyId   String        @db.Uuid
+  applicantId String        @db.Uuid
+  domain      String        @db.VarChar(253)
+  reference   String        @db.VarChar(120)
+  verifiedBy  String        @db.Uuid
+  verifiedAt  DateTime
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  claim       CompanyClaim?
+
+  @@index([companyId, applicantId, verifiedAt])
+}
+
+model ClaimEvent {
+  id         BigInt       @id @default(autoincrement())
+  claimId    String       @db.Uuid
+  claim      CompanyClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  actorId    String       @db.Uuid
+  action     String       @db.VarChar(40)
+  reason     String?      @db.VarChar(40)
+  evidenceId String?      @db.Uuid
+  createdAt  DateTime     @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([claimId, id])
 }
 
 model Branch {

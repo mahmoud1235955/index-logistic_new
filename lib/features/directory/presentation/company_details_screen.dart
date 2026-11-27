@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../claims/domain/claim_repository.dart';
+import '../../claims/presentation/claims_screen.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -54,7 +57,11 @@ class CompanyDetailsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        copy.companyTrustLabel(company),
+                        company.id != null && company.isVerified
+                            ? (copy.isArabic
+                                  ? 'بيانات الشركة موثّقة'
+                                  : 'Company information verified')
+                            : copy.companyTrustLabel(company),
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: AppTokens.navy,
                           fontWeight: FontWeight.w700,
@@ -104,6 +111,33 @@ class CompanyDetailsScreen extends StatelessWidget {
                           company.verificationEvidence!.reference,
                         ),
                       const SizedBox(height: 12),
+                      if (company.id != null)
+                        _field(
+                          context,
+                          copy.isArabic
+                              ? 'التراخيص المهنية'
+                              : 'Professional licenses',
+                          copy.isArabic
+                              ? 'لم تُراجع هنا'
+                              : 'No license verification recorded here',
+                        ),
+                      if (company.id != null &&
+                          context.read<ClaimRepository?>() != null)
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => ClaimsScreen(
+                                copy: copy,
+                                companyId: company.id,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            copy.isArabic
+                                ? 'مطالبة بتمثيل الشركة'
+                                : 'Claim company representation',
+                          ),
+                        ),
                       for (final branch in company.branches)
                         _field(
                           context,

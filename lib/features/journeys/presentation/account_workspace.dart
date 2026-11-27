@@ -5,6 +5,8 @@ import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../access/domain/access_flow.dart';
 import '../../access/domain/auth_repository.dart';
+import '../../claims/domain/claim_repository.dart';
+import '../../claims/presentation/claims_screen.dart';
 import '../../access/presentation/auth_preview_screen.dart';
 import '../domain/local_workspace.dart';
 import 'admin_workspace.dart';
@@ -171,6 +173,14 @@ class AccountWorkspace extends StatelessWidget {
       WorkspaceNotice(copy: copy, message: copy.accountDescription),
       AdaptiveGrid(
         children: [
+          if (context.read<ClaimRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local(
+                'My company claims',
+                'مطالبات الشركات الخاصة بي',
+              ),
+              onTap: () => openWorkspace(context, ClaimsScreen(copy: copy)),
+            ),
           if (context.read<AuthRepository?>() != null)
             WorkspaceLink(
               label: copy.local(

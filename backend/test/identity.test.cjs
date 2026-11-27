@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const { randomUUID, createHash } = require('node:crypto');
 const { once } = require('node:events');
 const { setTimeout: wait } = require('node:timers/promises');
@@ -12,6 +13,130 @@ const users = ['owner', 'member', 'outsider'].map(role => `${role}-${runId}@exam
 const initialPassword = 'Local-test-password-1';
 const replacementPassword = 'Local-test-password-2';
 const port = Number(process.env.B2_TEST_PORT || 3102);
+
+test('B6 claim authorization, independent review and immutable history', async t => {
+  const connection = new URL(process.env.DATABASE_URL);
+  const isolated = 'index_claim_test_' + randomUUID().replaceAll('-', '');
+  const root = new Client({ connectionString: connection.href });
+  await root.connect();
+  try {
+    await root.query(`CREATE DATABASE "${isolated}"`);
+  } catch (error) {
+    await root.end();
+    throw error;
+  }
+  connection.pathname = '/' + isolated;
+  const db = new Client({ connectionString: connection.href });
+  let stop;
+  t.after(async () => {
+    try {
+      if (stop) await stop();
+      await db.end();
+      await root.query(`DROP DATABASE "${isolated}"`);
+    } finally { await root.end(); }
+  });
+  const migration = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], {
+    env: { ...process.env, DATABASE_URL: connection.href }, stdio: 'ignore', timeout: 90_000,
+  });
+  assert.equal(migration.status, 0, 'Disposable claim database migration');
+  await db.connect();
+  const running = await startServer(port + 6, { DATABASE_URL: connection.href });
+  stop = running.stop;
+  const { request } = running;
+  const { passwordHash } = require('../dist/identity/security');
+  const hash = await passwordHash(initialPassword);
+  const roles = ['owner', 'applicant', 'outsider', 'reviewer-a', 'reviewer-b', 'officer'];
+  const users = Object.fromEntries(roles.map(role => [role, randomUUID()]));
+  const organization = randomUUID();
+  const company = randomUUID();
+  const secondCompany = randomUUID();
+  const evidence = randomUUID();
+  const tokens = {};
+  for (const role of roles) {
+    const email = role + '@example.test';
+    await db.query(
+      'INSERT INTO "User"(id,email,name,"passwordHash","emailVerifiedAt","claimReviewer") VALUES($1,$2,$3,$4,now(),$5)',
+      [users[role], email, role, hash, ['applicant','reviewer-a','reviewer-b'].includes(role)],
+    );
+    tokens[role] = (await request('POST', '/auth/login', 200, { email, password: initialPassword })).accessToken;
+  }
+  await db.query('INSERT INTO "Organization" (id,name) VALUES($1,$2)', [organization,'Disposable B6 fixture']);
+  await db.query('INSERT INTO "Membership" ("organizationId","userId",role) VALUES($1,$2,\'owner\')', [organization, users.owner]);
+  await db.query('INSERT INTO "Country" (code,"nameAr","nameEn",published) VALUES(\'XQ\',\'اختبار\',\'Test\',true)');
+  for (const [key, name] of [[company,'Claim test company'], [secondCompany,'Other claim test company']]) {
+    await db.query(`INSERT INTO "Company"
+      (id,"organizationId","countryCode","nameAr","nameEn","normalizedName","activityAr","activityEn",source,
+       "sourceReference","reviewStatus","reviewedAt","reviewedBy","publicReviewReference",published)
+      VALUES($1,$2,'XQ','اختبار',$3::text,lower($3::text),'اختبار','Test','Fixture','Private','reviewed',
+       '2025-01-01',$4,'Fixture reference',true)`, [key, organization, name, users['reviewer-b']]);
+  }
+  const prefix = '/company-claims';
+  const submit = prefix + '/company/' + company;
+  const approve = { action: 'approve', reason: 'authorityConfirmed' };
+  const revoke = { action: 'revoke', reason: 'authorityWithdrawn' };
+  await request('POST', submit, 401, {});
+  await request('POST', submit, 400, { document: 'blocked' }, tokens.applicant);
+  const claim = await request('POST', submit, 201, {}, tokens.applicant);
+  const path = prefix + '/' + claim.id;
+  await request('POST', submit, 409, {}, tokens.applicant);
+  await request('POST', submit, 409, {}, tokens.outsider);
+  assert.deepEqual(await request('GET', prefix, 200, undefined, tokens.outsider), { data: [] });
+  await request('GET', path + '/representation', 404, undefined, tokens.outsider);
+  await request('POST', path + '/decision', 403, approve, tokens.outsider);
+  await request('POST', path + '/decision', 403, approve, tokens.applicant);
+  await request('POST', path + '/decision', 409, approve, tokens['reviewer-a']);
+  await request('POST', path + '/decision', 200, { action: 'requestEvidence', reason: 'insufficientEvidence' }, tokens['reviewer-a']);
+  await request('POST', path + '/actions/resubmit', 200, {}, tokens.applicant);
+  await db.query(`INSERT INTO "RepresentationEvidence"
+    (id,"companyId","applicantId",domain,reference,"verifiedBy","verifiedAt","expiresAt")
+    VALUES($1,$2,$3,'example.test','private-provenance-id',$4,now()-interval '1 day',now()+interval '7 days')`,
+    [evidence, company, users.applicant, users.officer]);
+  const locked = await startServer(port + 7, { DATABASE_URL: connection.href, NODE_ENV: 'production' });
+  try {
+    const unavailable = await locked.request('POST', path + '/decision', 503, approve, tokens['reviewer-a']);
+    assert.equal(unavailable.errorCode, 'CLAIM_VERIFICATION_UNAVAILABLE');
+  } finally { await locked.stop(); }
+  const outcomes = await Promise.all([tokens['reviewer-a'], tokens['reviewer-b']].map(token => fetch(
+    `http://127.0.0.1:${port + 6}/api/v1${path}/decision`,
+    { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify(approve), signal: AbortSignal.timeout(10000) },
+  )));
+  assert.deepEqual(outcomes.map(r => r.status).sort(), [200, 409]);
+  const winner = outcomes[0].status === 200 ? 'reviewer-a' : 'reviewer-b';
+  const other = winner === 'reviewer-a' ? 'reviewer-b' : 'reviewer-a';
+  const status = await request('GET', path + '/representation', 200, undefined, tokens.applicant);
+  assert.deepEqual(Object.keys(status).sort(), ['companyId','expiresAt','verifiedRepresentative']);
+  assert.equal(status.verifiedRepresentative, true);
+  const different = await request('POST', prefix + '/company/' + secondCompany, 201, {}, tokens.applicant);
+  const differentPath = prefix + '/' + different.id;
+  await request('POST', differentPath + '/decision', 409, approve, tokens['reviewer-a']);
+  await request('POST', differentPath + '/decision', 200, { action: 'reject', reason: 'insufficientEvidence' }, tokens['reviewer-a']);
+  await request('POST', differentPath + '/actions/appeal', 200, {}, tokens.applicant);
+  await request('POST', differentPath + '/decision', 403, approve, tokens['reviewer-a']);
+  await request('POST', path + '/actions/correction', 200, {}, tokens.applicant);
+  const publicCompany = await request('GET', '/directory/companies/' + company, 200);
+  assert.equal(publicCompany.reviewStatus, 'reviewed');
+  assert.equal(publicCompany.verifiedRepresentative, undefined);
+  assert.equal(publicCompany.license, undefined);
+  await request('GET', '/organizations/' + organization + '/directory/companies/' + company, 404, undefined, tokens.applicant);
+  await request('POST', submit + '/dispute', 404, {}, tokens.outsider);
+  await request('POST', submit + '/dispute', 200, {}, tokens.owner);
+  await request('POST', path + '/actions/correction', 403, {}, tokens.applicant);
+  await request('POST', path + '/decision', 403, revoke, tokens[winner]);
+  await request('POST', path + '/decision', 200, revoke, tokens[other]);
+  await request('GET', path + '/representation', 403, undefined, tokens.applicant);
+  await request('POST', path + '/actions/appeal', 200, {}, tokens.applicant);
+  await request('POST', path + '/decision', 403, approve, tokens[other]);
+  await request('POST', path + '/decision', 200, approve, tokens[winner]);
+  await db.query('UPDATE "RepresentationEvidence" SET "revokedAt"=now() WHERE id=$1', [evidence]);
+  await request('POST', path + '/actions/correction', 409, {}, tokens.applicant);
+  const events = await db.query('SELECT action FROM "ClaimEvent" WHERE "claimId"=$1 ORDER BY id', [claim.id]);
+  assert.deepEqual(events.rows.map(row => row.action), ['submitted','requestEvidence','resubmit','approve','correctionRequested','disputed','revoke','appeal','approve']);
+  await assert.rejects(db.query('UPDATE "ClaimEvent" SET action=\'altered\' WHERE "claimId"=$1', [claim.id]), /append-only/);
+  const history = await request('GET', prefix, 200, undefined, tokens.applicant);
+  assert.ok(!JSON.stringify(history).includes('private-provenance-id'));
+  assert.ok(!JSON.stringify(history).includes(users.officer));
+});
 
 async function startServer(port, env = {}) {
   const base = `http://127.0.0.1:${port}/api/v1`;

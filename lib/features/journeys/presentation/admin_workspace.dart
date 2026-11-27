@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../data_import/domain/import_repository.dart';
+import '../../claims/domain/claim_repository.dart';
+import '../../claims/presentation/claims_screen.dart';
 import '../../data_import/presentation/import_workspace.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
@@ -68,6 +70,17 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<ClaimRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local(
+                'Review company claims',
+                'مراجعة مطالبات الشركات',
+              ),
+              onTap: () => openWorkspace(
+                context,
+                ClaimsScreen(copy: copy, review: true),
+              ),
+            ),
           if (context.read<ImportRepository?>() != null)
             WorkspaceLink(
               label: copy.local(

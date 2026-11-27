@@ -50,3 +50,11 @@ B4 processes company imports synchronously in transactions, with a 1 MiB file li
 ## B5 search verification
 
 Set `B5_BENCH_ROWS=100000` in the backend test environment to run the larger rollback-only PostgreSQL benchmark. The local audit took 20 warm serial samples of a selective product query. PostgreSQL measured 29.483 ms at p50 and 41.438 ms at p95. The plan combined the full-text and trigram GIN indexes under a bitmap OR and sorted the ranked hits before applying the page limit. This measures database execution for that workload.
+
+## B6 representation readiness
+
+**M2 verdict: NOT READY.** B6 is a local-only milestone. Trusted evidence verification, staff MFA, production email, and secure document storage, quarantine, scanning and access are mandatory release blockers. Local M3 work does not clear these gates.
+
+Claims require current evidence tied to an applicant, company and verified mailbox domain, provisioned by a trusted operator and reviewed by a different actor. Claim approval authorizes representative-only actions. Company-information review, professional-license review, publication and organization membership have independent permissions. The claim event table is append-only for database DML and stores the actor, decision, reason, time and evidence ID.
+
+The current application has no production mailbox proof or approved operational process for sourcing, provisioning, auditing and retaining trusted representation evidence. Approval and use of representative privileges are disabled in production mode. Document submission and serving are disabled pending private object storage, quarantine, malware scanning and scoped expiring access. Staff MFA, an approved evidence retention and recovery policy, and separately sourced professional-license review also remain open. Local fixtures validate enforcement without establishing those operational dependencies.
