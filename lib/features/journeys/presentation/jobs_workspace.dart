@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../community/domain/community_repository.dart';
+import '../../community/presentation/community_screen.dart';
 import 'workspace_widgets.dart';
 
 enum JobArea { freight, trade, consulting }
@@ -27,70 +29,73 @@ class JobsWorkspace extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => _JobFilter(area),
-    child: BlocBuilder<_JobFilter, JobArea?>(
-      builder: (context, filter) => WorkspacePage(
-        title: copy.local(
-          'Jobs and professional services',
-          'الوظائف والخدمات المهنية',
-        ),
-        children: [
-          WorkspaceNotice(
-            copy: copy,
-            message: copy.local(
-              'Fictional listings illustrate the journey.',
-              'تعرض السجلات الخيالية مسار الاستخدام.',
-            ),
-          ),
-          WorkspaceSelect(
-            title: copy.local('Specialty', 'التخصص'),
-            options: JobArea.values,
-            selected: filter,
-            canClear: true,
-            copy: copy,
-            label: label,
-            onChanged: context.read<_JobFilter>().select,
-          ),
-          for (final item in JobArea.values)
-            if (filter == null || item == filter)
-              WorkspaceLink(
-                label: label(item),
-                onTap: () => _details(context, item),
+  Widget build(BuildContext context) =>
+      area == null && context.read<CommunityRepository?>() != null
+      ? CommunityScreen(copy: copy, initialKind: 'job')
+      : BlocProvider(
+          create: (_) => _JobFilter(area),
+          child: BlocBuilder<_JobFilter, JobArea?>(
+            builder: (context, filter) => WorkspacePage(
+              title: copy.local(
+                'Jobs and professional services',
+                'الوظائف والخدمات المهنية',
               ),
-          WorkspaceLink(
-            label: copy.local(
-              'Job seeker profile preview',
-              'معاينة ملف الباحث عن عمل',
-            ),
-            onTap: () => _form(
-              context,
-              copy.local(
-                'Job seeker profile preview',
-                'معاينة ملف الباحث عن عمل',
-              ),
-              [
-                copy.local('Professional headline', 'العنوان المهني'),
-                copy.local('Skills and experience', 'المهارات والخبرة'),
+              children: [
+                WorkspaceNotice(
+                  copy: copy,
+                  message: copy.local(
+                    'Fictional listings illustrate the journey.',
+                    'تعرض السجلات الخيالية مسار الاستخدام.',
+                  ),
+                ),
+                WorkspaceSelect(
+                  title: copy.local('Specialty', 'التخصص'),
+                  options: JobArea.values,
+                  selected: filter,
+                  canClear: true,
+                  copy: copy,
+                  label: label,
+                  onChanged: context.read<_JobFilter>().select,
+                ),
+                for (final item in JobArea.values)
+                  if (filter == null || item == filter)
+                    WorkspaceLink(
+                      label: label(item),
+                      onTap: () => _details(context, item),
+                    ),
+                WorkspaceLink(
+                  label: copy.local(
+                    'Job seeker profile preview',
+                    'معاينة ملف الباحث عن عمل',
+                  ),
+                  onTap: () => _form(
+                    context,
+                    copy.local(
+                      'Job seeker profile preview',
+                      'معاينة ملف الباحث عن عمل',
+                    ),
+                    [
+                      copy.local('Professional headline', 'العنوان المهني'),
+                      copy.local('Skills and experience', 'المهارات والخبرة'),
+                    ],
+                  ),
+                ),
+                WorkspaceLink(
+                  label: copy.local('Job posting preview', 'معاينة نشر وظيفة'),
+                  onTap: () => _form(
+                    context,
+                    copy.local('Job posting preview', 'معاينة نشر وظيفة'),
+                    [
+                      copy.local('Role title', 'عنوان الوظيفة'),
+                      copy.local('Location', 'الموقع'),
+                      copy.local('Responsibilities', 'المسؤوليات'),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-          WorkspaceLink(
-            label: copy.local('Job posting preview', 'معاينة نشر وظيفة'),
-            onTap: () => _form(
-              context,
-              copy.local('Job posting preview', 'معاينة نشر وظيفة'),
-              [
-                copy.local('Role title', 'عنوان الوظيفة'),
-                copy.local('Location', 'الموقع'),
-                copy.local('Responsibilities', 'المسؤوليات'),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+        );
 
   void _details(BuildContext context, JobArea area) => openWorkspace(
     context,

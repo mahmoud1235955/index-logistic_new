@@ -1,0 +1,126 @@
+import { Body, CanActivate, Controller, Get, Headers, HttpCode, Injectable, Module, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { DatabaseModule } from '../database';
+import { DirectoryModule } from '../directory/directory.module';
+import { AuthService } from '../identity/auth.service';
+import { IdentityModule } from '../identity/identity.module';
+import { fail, parse, uuid } from '../identity/security';
+import { CommunityService } from './community.service';
+
+@Injectable()
+class LocalCommunityGuard implements CanActivate {
+  canActivate() {
+    if (process.env.NODE_ENV === 'production') fail(503, 'COMMUNITY_LOCAL_ONLY');
+    return true;
+  }
+}
+
+@Controller('community')
+@UseGuards(LocalCommunityGuard)
+class CommunityController {
+  constructor(private readonly service: CommunityService, private readonly auth: AuthService) {}
+
+  @Get('posts')
+  posts(@Query() query: unknown) { return this.service.posts(query); }
+
+  @Get('consent')
+  async consent(@Headers('authorization') auth: string | undefined) {
+    return this.service.consent(await this.auth.identify(auth));
+  }
+
+  @Put('consent')
+  async setConsent(@Headers('authorization') auth: string | undefined, @Body() body: unknown) {
+    return this.service.setConsent(await this.auth.identify(auth), body);
+  }
+
+  @Post('posts')
+  async create(@Headers('authorization') auth: string | undefined, @Body() body: unknown) {
+    return this.service.create(await this.auth.identify(auth), body);
+  }
+
+  @Get('my-posts')
+  async mine(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.myPosts(await this.auth.identify(auth)) };
+  }
+
+  @Get('organizations')
+  async organizations(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.organizations(await this.auth.identify(auth)) };
+  }
+
+  @Post('posts/:id/withdraw')
+  @HttpCode(204)
+  async withdraw(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    await this.service.withdraw(await this.auth.identify(auth), parse(uuid, id));
+  }
+
+  @Post('posts/:id/contact')
+  async request(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    return this.service.request(await this.auth.identify(auth), parse(uuid, id));
+  }
+
+  @Get('contacts')
+  async contacts(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.contacts(await this.auth.identify(auth)) };
+  }
+
+  @Post('contacts/:id/response')
+  @HttpCode(200)
+  async respond(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.respond(await this.auth.identify(auth), parse(uuid, id), body);
+  }
+
+  @Get('contacts/:id/messages')
+  async messages(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    return { data: await this.service.messages(await this.auth.identify(auth), parse(uuid, id)) };
+  }
+
+  @Post('contacts/:id/messages')
+  async send(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.send(await this.auth.identify(auth), parse(uuid, id), body);
+  }
+
+  @Post('contacts/:id/block')
+  @HttpCode(204)
+  async block(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    await this.service.block(await this.auth.identify(auth), parse(uuid, id));
+  }
+
+  @Post('reports')
+  async report(@Headers('authorization') auth: string | undefined, @Body() body: unknown) {
+    return this.service.report(await this.auth.identify(auth), body);
+  }
+
+  @Get('reports')
+  async reports(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.myReports(await this.auth.identify(auth)) };
+  }
+
+  @Post('reports/:id/appeal')
+  @HttpCode(200)
+  async appeal(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    return this.service.appeal(await this.auth.identify(auth), parse(uuid, id));
+  }
+
+  @Get('review/:mode')
+  async queue(@Headers('authorization') auth: string | undefined, @Param('mode') mode: string) {
+    return { data: await this.service.queue(await this.auth.identify(auth), this.isAppeal(mode)) };
+  }
+
+  @Get('review/:mode/:id')
+  async evidence(@Headers('authorization') auth: string | undefined, @Param('mode') mode: string, @Param('id') id: string) {
+    return this.service.evidence(await this.auth.identify(auth), parse(uuid, id), this.isAppeal(mode));
+  }
+
+  @Post('review/:id/decision')
+  @HttpCode(200)
+  async decision(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.decision(await this.auth.identify(auth), parse(uuid, id), body);
+  }
+
+  private isAppeal(mode: string) { return parse(z.enum(['reports', 'appeals']), mode) === 'appeals'; }
+}
+
+@Module({ imports: [DatabaseModule, IdentityModule, DirectoryModule], controllers: [CommunityController],
+  providers: [CommunityService, LocalCommunityGuard] })
+export class CommunityModule {}

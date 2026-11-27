@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../community/domain/community_repository.dart';
+import '../../community/presentation/community_screen.dart';
 import '../domain/commercial_models.dart';
 import '../domain/local_workspace.dart';
 import 'workspace_widgets.dart';
@@ -122,81 +124,96 @@ class CommercialBoard extends StatelessWidget {
   final bool embedded;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => _BoardCubit(initialType),
-    child: BlocBuilder<_BoardCubit, _BoardFilter>(
-      builder: (context, filter) => BlocBuilder<LocalWorkspace, WorkspaceState>(
-        bloc: workspace,
-        builder: (context, local) {
-          final cubit = context.read<_BoardCubit>();
-          final posts = _posts
-              .where(
-                (post) =>
-                    !local.blocked.contains(post.type.name) &&
-                    (filter.type == null || filter.type == post.type) &&
-                    '${post.english} ${post.arabic}'.toLowerCase().contains(
-                      filter.search.trim().toLowerCase(),
-                    ),
-              )
-              .toList();
-          return WorkspacePage(
-            title: initialType == null
-                ? copy.communityTab
-                : commercialTypeLabel(copy, initialType!),
-            embedded: embedded,
-            children: [
-              WorkspaceNotice(
-                copy: copy,
-                message: copy.local(
-                  'Fictional commercial examples. Member identity and activity are unavailable.',
-                  'أمثلة تجارية خيالية. هوية الأعضاء ونشاطهم غير متاحين.',
-                ),
-              ),
-              WorkspaceSelect(
-                title: copy.local('Content type', 'نوع المحتوى'),
-                options: CommercialType.values,
-                selected: filter.type,
-                canClear: true,
-                copy: copy,
-                label: (type) => commercialTypeLabel(copy, type),
-                onChanged: cubit.filter,
-              ),
-              TextField(
-                onChanged: cubit.search,
-                decoration: InputDecoration(
-                  labelText: copy.local(
-                    'Search commercial content',
-                    'ابحث في المحتوى التجاري',
-                  ),
-                ),
-              ),
-              if (posts.isEmpty) ContentPanel(children: [Text(copy.noResults)]),
-              for (final post in posts)
-                ContentPanel(
-                  title: commercialTypeLabel(copy, post.type),
+  Widget build(BuildContext context) =>
+      context.read<CommunityRepository?>() != null
+      ? CommunityScreen(
+          copy: copy,
+          initialKind: switch (initialType) {
+            CommercialType.buying => 'purchase',
+            CommercialType.selling => 'offer',
+            CommercialType.opportunity => 'opportunity',
+            CommercialType.logistics => 'freight',
+            CommercialType.question => 'question',
+            CommercialType.announcement => 'insight',
+            null => null,
+          },
+        )
+      : BlocProvider(
+          create: (_) => _BoardCubit(initialType),
+          child: BlocBuilder<_BoardCubit, _BoardFilter>(
+            builder: (context, filter) => BlocBuilder<LocalWorkspace, WorkspaceState>(
+              bloc: workspace,
+              builder: (context, local) {
+                final cubit = context.read<_BoardCubit>();
+                final posts = _posts
+                    .where(
+                      (post) =>
+                          !local.blocked.contains(post.type.name) &&
+                          (filter.type == null || filter.type == post.type) &&
+                          '${post.english} ${post.arabic}'
+                              .toLowerCase()
+                              .contains(filter.search.trim().toLowerCase()),
+                    )
+                    .toList();
+                return WorkspacePage(
+                  title: initialType == null
+                      ? copy.communityTab
+                      : commercialTypeLabel(copy, initialType!),
+                  embedded: embedded,
                   children: [
+                    WorkspaceNotice(
+                      copy: copy,
+                      message: copy.local(
+                        'Fictional commercial examples. Member identity and activity are unavailable.',
+                        'أمثلة تجارية خيالية. هوية الأعضاء ونشاطهم غير متاحين.',
+                      ),
+                    ),
+                    WorkspaceSelect(
+                      title: copy.local('Content type', 'نوع المحتوى'),
+                      options: CommercialType.values,
+                      selected: filter.type,
+                      canClear: true,
+                      copy: copy,
+                      label: (type) => commercialTypeLabel(copy, type),
+                      onChanged: cubit.filter,
+                    ),
+                    TextField(
+                      onChanged: cubit.search,
+                      decoration: InputDecoration(
+                        labelText: copy.local(
+                          'Search commercial content',
+                          'ابحث في المحتوى التجاري',
+                        ),
+                      ),
+                    ),
+                    if (posts.isEmpty)
+                      ContentPanel(children: [Text(copy.noResults)]),
+                    for (final post in posts)
+                      ContentPanel(
+                        title: commercialTypeLabel(copy, post.type),
+                        children: [
+                          WorkspaceLink(
+                            label: copy.local(post.english, post.arabic),
+                            onTap: () => _detail(context, post),
+                          ),
+                        ],
+                      ),
                     WorkspaceLink(
-                      label: copy.local(post.english, post.arabic),
-                      onTap: () => _detail(context, post),
+                      label: copy.local(
+                        'Structured submission preview',
+                        'معاينة إضافة محتوى منظم',
+                      ),
+                      onTap: () => openWorkspace(
+                        context,
+                        StructuredSubmission(copy: copy, type: filter.type),
+                      ),
                     ),
                   ],
-                ),
-              WorkspaceLink(
-                label: copy.local(
-                  'Structured submission preview',
-                  'معاينة إضافة محتوى منظم',
-                ),
-                onTap: () => openWorkspace(
-                  context,
-                  StructuredSubmission(copy: copy, type: filter.type),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
-  );
+                );
+              },
+            ),
+          ),
+        );
 
   void _detail(BuildContext context, CommercialPost post) {
     final title = copy.local(post.english, post.arabic);

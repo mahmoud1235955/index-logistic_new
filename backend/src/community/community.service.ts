@@ -1,0 +1,341 @@
+import { Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { Database } from '../database';
+import { DirectoryAccess, directoryWrite } from '../directory/manage-directory.controller';
+import type { Prisma } from '../generated/prisma/client';
+import { fail, parse, uuid } from '../identity/security';
+
+const version = 'm3-local-v1';
+const kind = z.enum(['offer', 'purchase', 'freight', 'opportunity', 'insight', 'question', 'job']);
+const country = z.string().regex(/^[A-Z]{2}$/);
+const sector = z.string().regex(/^SEC-0[1-8]$/);
+const text = (max: number) => z.string().trim().min(1).max(max).refine(v => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(v));
+const expiry = z.iso.datetime({ offset: true }).transform(value => new Date(value))
+  .refine(value => value > new Date() && value.getTime() <= Date.now() + 366 * 86_400_000);
+const postInput = z.strictObject({
+  organizationId: uuid, kind, title: text(120), description: text(1500), product: text(120).optional(),
+  countryCode: country.optional(), sectorId: sector.optional(),
+  quantity: z.string().regex(/^(?:[1-9]\d{0,11}(?:\.\d{1,4})?|0\.\d{1,4})$/).refine(v => Number(v) > 0).optional(),
+  unit: text(25).optional(), workMode: z.enum(['onsite', 'remote', 'hybrid']).optional(),
+  expiresAt: expiry.optional(),
+}).refine(v => Boolean(v.quantity) === Boolean(v.unit) && (v.kind === 'job') === Boolean(v.workMode) &&
+  (!['offer', 'purchase', 'freight', 'opportunity', 'job'].includes(v.kind) || Boolean(v.expiresAt)));
+const publicPost = {
+  id: true, kind: true, title: true, description: true, countryCode: true, sectorId: true,
+  product: true, quantity: true, unit: true, workMode: true, expiresAt: true, createdAt: true,
+} as const;
+const reportSummary = { id: true, targetType: true, state: true, reason: true, createdAt: true } as const;
+
+function visible(): Prisma.CommunityPostWhereInput {
+  return { published: true, hiddenAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    author: { communityConsent: { version, posting: true } } };
+}
+
+@Injectable()
+export class CommunityService {
+  constructor(private readonly db: Database, private readonly access: DirectoryAccess) {}
+
+  private write<T>(action: (tx: Prisma.TransactionClient) => Promise<T>) {
+    return directoryWrite(() => this.db.$transaction(action));
+  }
+
+  private async lock(tx: Prisma.TransactionClient, a: string, b = a) {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id IN (${a}::uuid,${b}::uuid) ORDER BY id FOR NO KEY UPDATE`;
+  }
+
+  private async allowed(tx: Prisma.TransactionClient, actor: string, scope: 'posting' | 'contact') {
+    if (!await tx.communityConsent.findFirst({ where: { userId: actor, version, [scope]: true } })) {
+      fail(403, 'COMMUNITY_CONSENT_REQUIRED');
+    }
+  }
+
+  private async noBlock(tx: Prisma.TransactionClient, a: string, b: string) {
+    if (await tx.memberBlock.findFirst({ where: { OR: [{ actorId: a, targetId: b }, { actorId: b, targetId: a }] } })) {
+      fail(404, 'CONTACT_UNAVAILABLE');
+    }
+  }
+
+  async consent(actor: string) {
+    const row = await this.db.communityConsent.findUnique({ where: { userId: actor }, select: { posting: true, contact: true, version: true } });
+    return row?.version === version ? row : { version, posting: false, contact: false };
+  }
+
+  async setConsent(actor: string, input: unknown) {
+    const state = parse(z.strictObject({ version: z.literal(version), posting: z.boolean(), contact: z.boolean() }), input);
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      await tx.communityConsent.upsert({ where: { userId: actor }, create: { userId: actor, ...state }, update: state });
+      if (!state.posting) await tx.communityPost.updateMany({ where: { authorId: actor, published: true }, data: { published: false } });
+      if (!state.contact) await tx.memberContact.updateMany({ where: { OR: [{ firstId: actor }, { secondId: actor }],
+        state: { in: ['pending', 'accepted'] } }, data: { state: 'closed' } });
+      return state;
+    });
+  }
+
+  async posts(raw: unknown) {
+    const input = parse(z.strictObject({ kind: kind.optional(), country: country.optional(), sector: sector.optional(),
+      product: text(120).optional(), after: uuid.optional() }), raw);
+    const { kind: type, country: whereCountry, sector: whereSector, product, after } = input;
+    const matches = product ? product.replace(/[\\%_]/g, '\\$&') : undefined;
+    const rows = await this.db.communityPost.findMany({ where: {
+      ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, id: after ? { gt: after } : undefined,
+      product: matches ? { contains: matches, mode: 'insensitive' } : undefined,
+    }, select: publicPost, orderBy: { id: 'asc' }, take: 21 });
+    return { data: rows.slice(0, 20).map(row => ({ ...row, matchedBy: [
+      ...(whereCountry ? ['country'] : []), ...(whereSector ? ['sector'] : []), ...(product ? ['product'] : []),
+    ] })), nextCursor: rows.length > 20 ? rows[19].id : null };
+  }
+
+  create(actor: string, raw: unknown) {
+    const data = parse(postInput, raw);
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      await this.access.member(tx, actor, data.organizationId, true);
+      await this.allowed(tx, actor, 'posting');
+      const recent = await tx.communityPost.count({ where: { authorId: actor, createdAt: { gt: new Date(Date.now() - 86_400_000) } } });
+      if (recent >= 10) fail(429, 'COMMUNITY_RATE_LIMITED');
+      if (data.countryCode && !await tx.country.findFirst({ where: { code: data.countryCode, published: true } })) fail(400, 'UNKNOWN_COUNTRY');
+      if (data.sectorId && !await tx.sector.findUnique({ where: { id: data.sectorId } })) fail(400, 'UNKNOWN_SECTOR');
+      return tx.communityPost.create({ data: { ...data, authorId: actor, published: true }, select: publicPost });
+    });
+  }
+
+  async myPosts(actor: string) {
+    return this.db.communityPost.findMany({ where: { authorId: actor }, orderBy: { createdAt: 'desc' }, take: 50,
+      select: { ...publicPost, published: true, hiddenAt: true } });
+  }
+
+  async organizations(actor: string) {
+    const memberships = await this.db.membership.findMany({
+      where: { userId: actor, role: { in: ['owner', 'admin'] } },
+      select: { organization: { select: { id: true, name: true } } },
+      orderBy: { organizationId: 'asc' }, take: 50,
+    });
+    return memberships.map(row => row.organization);
+  }
+
+  withdraw(actor: string, id: string) {
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      const result = await tx.communityPost.updateMany({ where: { id, authorId: actor }, data: { published: false } });
+      if (!result.count) fail(404, 'POST_NOT_FOUND');
+    });
+  }
+
+  request(actor: string, postId: string) {
+    return this.write(async tx => {
+      const post = await tx.communityPost.findFirst({ where: { id: postId, ...visible() }, select: { authorId: true } });
+      if (!post || post.authorId === actor) fail(404, 'CONTACT_UNAVAILABLE');
+      const remote = post.authorId;
+      await this.lock(tx, actor, remote);
+      if (!await tx.communityPost.findFirst({ where: { id: postId, ...visible() }, select: { id: true } })) fail(404, 'CONTACT_UNAVAILABLE');
+      await this.allowed(tx, actor, 'contact');
+      await this.allowed(tx, remote, 'contact');
+      await this.noBlock(tx, actor, remote);
+      const [firstId, secondId] = [actor, remote].sort();
+      const where = { firstId_secondId: { firstId, secondId } };
+      const prior = await tx.memberContact.findUnique({ where });
+      if (prior) {
+        if (prior.state === 'pending' && prior.requesterId === actor) return { id: prior.id, state: prior.state };
+        if (prior.state !== 'closed') fail(409, 'CONTACT_ALREADY_EXISTS');
+      }
+      const count = await tx.memberContact.count({ where: { requesterId: actor, createdAt: { gt: new Date(Date.now()-86_400_000) } } });
+      if (count >= 15) fail(429, 'COMMUNITY_RATE_LIMITED');
+      const row = await tx.memberContact.upsert({ where, create: { firstId, secondId, requesterId: actor },
+        update: { requesterId: actor, state: 'pending', createdAt: new Date(), epoch: { increment: 1 } } });
+      return { id: row.id, state: row.state };
+    });
+  }
+
+  async contacts(actor: string) {
+    const rows = await this.db.memberContact.findMany({ where: { OR: [{ firstId: actor }, { secondId: actor }],
+      state: { in: ['pending', 'accepted', 'declined'] } }, take: 50, orderBy: { createdAt: 'desc' } });
+    const peer = (row: typeof rows[number]) => row.firstId === actor ? row.secondId : row.firstId;
+    const names = await this.db.user.findMany({ where: { id: { in: rows.filter(row => row.state === 'accepted').map(peer) } },
+      select: { id: true, name: true } });
+    const byId = new Map(names.map(row => [row.id, row.name]));
+    return rows.map(row => ({ id: row.id, state: row.state, incoming: row.requesterId !== actor,
+      createdAt: row.createdAt, name: row.state === 'accepted' ? byId.get(peer(row)) : undefined }));
+  }
+
+  private async contact(tx: Prisma.TransactionClient, actor: string, id: string, write: boolean) {
+    const original = await tx.memberContact.findFirst({ where: { id, OR: [{ firstId: actor }, { secondId: actor }] } });
+    if (!original) fail(404, 'CONTACT_UNAVAILABLE');
+    const other = original.firstId === actor ? original.secondId : original.firstId;
+    if (write) await this.lock(tx, actor, other);
+    await this.noBlock(tx, actor, other);
+    await this.allowed(tx, actor, 'contact');
+    await this.allowed(tx, other, 'contact');
+    return tx.memberContact.findUniqueOrThrow({ where: { id } });
+  }
+
+  respond(actor: string, id: string, input: unknown) {
+    const { accept } = parse(z.strictObject({ accept: z.boolean() }), input);
+    return this.write(async tx => {
+      const link = await this.contact(tx, actor, id, true);
+      if (link.state !== 'pending' || link.requesterId === actor) fail(403, 'RECIPIENT_REQUIRED');
+      const state = accept ? 'accepted' : 'declined';
+      await tx.memberContact.update({ where: { id }, data: { state } });
+      return { id, state };
+    });
+  }
+
+  messages(actor: string, id: string) {
+    return this.write(async tx => {
+      const link = await this.contact(tx, actor, id, true);
+      if (link.state !== 'accepted') fail(403, 'CONTACT_NOT_ACCEPTED');
+      const rows = await tx.memberMessage.findMany({ where: { contactId: id, hiddenAt: null, epoch: link.epoch },
+        select: { id: true, senderId: true, text: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50 });
+      return rows.reverse().map(({ senderId, ...row }) => ({ ...row, mine: senderId === actor }));
+    });
+  }
+
+  send(actor: string, id: string, input: unknown) {
+    const body = parse(z.strictObject({ text: text(1500) }), input);
+    return this.write(async tx => {
+      const link = await this.contact(tx, actor, id, true);
+      if (link.state !== 'accepted') fail(403, 'CONTACT_NOT_ACCEPTED');
+      if (await tx.memberMessage.count({ where: { senderId: actor, createdAt: { gt: new Date(Date.now()-60_000) } } }) >= 20) {
+        fail(429, 'COMMUNITY_RATE_LIMITED');
+      }
+      const row = await tx.memberMessage.create({ data: { contactId: id, senderId: actor, text: body.text, epoch: link.epoch } });
+      return { id: row.id, createdAt: row.createdAt };
+    });
+  }
+
+  block(actor: string, id: string) {
+    return this.write(async tx => {
+      const link = await tx.memberContact.findFirst({ where: { id, OR: [{ firstId: actor }, { secondId: actor }] } });
+      if (!link) fail(404, 'CONTACT_UNAVAILABLE');
+      const targetId = link.firstId === actor ? link.secondId : link.firstId;
+      await this.lock(tx, actor, targetId);
+      await tx.memberBlock.upsert({ where: { actorId_targetId: { actorId: actor, targetId } },
+        create: { actorId: actor, targetId }, update: {} });
+      await tx.memberContact.update({ where: { id }, data: { state: 'closed' } });
+    });
+  }
+
+  report(actor: string, input: unknown) {
+    const { targetType, targetId, reason } = parse(z.strictObject({
+      targetType: z.enum(['post', 'message']), targetId: uuid, reason: z.enum(['spam', 'impersonation', 'harassment', 'privacy', 'other']),
+    }), input);
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      if (await tx.communityReport.count({ where: { reporterId: actor, createdAt: { gt: new Date(Date.now()-86_400_000) } } }) >= 10) {
+        fail(429, 'COMMUNITY_RATE_LIMITED');
+      }
+      let subjectId: string;
+      let organizationId: string | undefined;
+      let snapshot: Prisma.InputJsonObject;
+      if (targetType === 'post') {
+        const post = await tx.communityPost.findFirst({ where: { id: targetId, ...visible() },
+          select: { ...publicPost, authorId: true, organizationId: true } });
+        if (!post) fail(404, 'REPORT_TARGET_UNAVAILABLE');
+        ({ authorId: subjectId, organizationId, ...snapshot } = { ...post, createdAt: post.createdAt.toISOString(),
+          expiresAt: post.expiresAt?.toISOString() ?? null });
+      } else {
+        // Historical participants can report abuse even after blocking closes the thread.
+        const message = await tx.memberMessage.findFirst({ where: { id: targetId, hiddenAt: null,
+          contact: { OR: [{ firstId: actor }, { secondId: actor }] } },
+          select: { id: true, senderId: true, text: true, createdAt: true } });
+        if (!message) fail(404, 'REPORT_TARGET_UNAVAILABLE');
+        subjectId = message.senderId;
+        snapshot = { id: message.id, text: message.text, createdAt: message.createdAt.toISOString() };
+      }
+      if (actor === subjectId) fail(400, 'SELF_REPORT_NOT_ALLOWED');
+      return tx.communityReport.create({ data: { reporterId: actor, subjectId, organizationId, targetId, targetType, reason,
+        snapshot, snapshotHash: createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),
+        events: { create: { actorId: actor, action: 'reported' } } }, select: reportSummary });
+    });
+  }
+
+  async myReports(actor: string) {
+    const rows = await this.db.communityReport.findMany({ where: { OR: [{ reporterId: actor }, { subjectId: actor, state: { not: 'open' } }] },
+      select: { ...reportSummary, reporterId: true, subjectId: true }, orderBy: { createdAt: 'desc' }, take: 50 });
+    return rows.map(({ reporterId, subjectId, ...row }) => ({
+      ...row, canAppeal: (row.state === 'dismissed' && reporterId === actor) || (row.state === 'actioned' && subjectId === actor),
+    }));
+  }
+
+  private async reviewer(tx: Prisma.TransactionClient, actor: string, appeal: boolean) {
+    const user = await tx.user.findUnique({ where: { id: actor },
+      select: { communityModerator: true, communityAppealReviewer: true } });
+    if (!(appeal ? user?.communityAppealReviewer : user?.communityModerator)) fail(403, 'COMMUNITY_REVIEW_REQUIRED');
+  }
+
+  async queue(actor: string, appeal: boolean) {
+    await this.reviewer(this.db, actor, appeal);
+    const memberships = await this.db.membership.findMany({ where: { userId: actor }, select: { organizationId: true } });
+    return this.db.communityReport.findMany({ where: { state: appeal ? 'appealed' : 'open', reporterId: { not: actor },
+      subjectId: { not: actor }, ...(appeal ? { NOT: { decidedBy: actor } } : {}),
+      OR: [{ organizationId: null }, { organizationId: { notIn: memberships.map(row => row.organizationId) } }] },
+      select: reportSummary, take: 50, orderBy: { createdAt: 'asc' } });
+  }
+
+  private async caseLock(tx: Prisma.TransactionClient, id: string) {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended("targetType" || ':' || "targetId"::text, 831))::text
+      FROM "CommunityReport" WHERE id=${id}::uuid`;
+    const row = await tx.communityReport.findUnique({ where: { id } });
+    if (!row) fail(404, 'REPORT_NOT_FOUND');
+    return row;
+  }
+
+  private async independent(tx: Prisma.TransactionClient, actor: string, row: {
+    reporterId: string; subjectId: string; decidedBy: string | null; organizationId: string | null;
+  }, appeal: boolean) {
+    await this.reviewer(tx, actor, appeal);
+    if (actor === row.reporterId || actor === row.subjectId || (appeal && actor === row.decidedBy)) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
+    if (row.organizationId && await tx.membership.findUnique({ where: {
+      organizationId_userId: { organizationId: row.organizationId, userId: actor },
+    } })) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
+  }
+
+  evidence(actor: string, id: string, appeal: boolean) {
+    return this.write(async tx => {
+      const row = await this.caseLock(tx, id);
+      await this.independent(tx, actor, row, appeal);
+      if (row.state !== (appeal ? 'appealed' : 'open')) fail(409, 'REPORT_TRANSITION_INVALID');
+      await tx.communityReportEvent.create({ data: { reportId: id, actorId: actor, action: 'evidenceViewed' } });
+      return { ...reportSummaryView(row), snapshot: row.snapshot, snapshotHash: row.snapshotHash };
+    });
+  }
+
+  decision(actor: string, id: string, input: unknown) {
+    const { action } = parse(z.strictObject({ action: z.enum(['hide', 'dismiss', 'uphold', 'overturn']) }), input);
+    const appeal = action === 'uphold' || action === 'overturn';
+    return this.write(async tx => {
+      const row = await this.caseLock(tx, id);
+      await this.independent(tx, actor, row, appeal);
+      if (row.state !== (appeal ? 'appealed' : 'open')) fail(409, 'REPORT_TRANSITION_INVALID');
+      const appliedRestriction = action === 'hide' || (action === 'uphold' && row.appliedRestriction);
+      const state = { hide: 'actioned', dismiss: 'dismissed', uphold: 'upheld', overturn: 'overturned' } as const;
+      await tx.communityReport.update({ where: { id }, data: {
+        state: state[action], appliedRestriction, decidedBy: appeal ? undefined : actor,
+        events: { create: { actorId: actor, action } },
+      } });
+      const active = await tx.communityReport.count({ where: { targetId: row.targetId, targetType: row.targetType, appliedRestriction: true } });
+      if (row.targetType === 'post') {
+        await tx.communityPost.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
+      } else {
+        await tx.memberMessage.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
+      }
+      return { id, state: state[action] };
+    });
+  }
+
+  appeal(actor: string, id: string) {
+    return this.write(async tx => {
+      const row = await this.caseLock(tx, id);
+      const eligible = row.state === 'dismissed' ? row.reporterId : row.state === 'actioned' ? row.subjectId : null;
+      if (eligible !== actor) fail(404, 'REPORT_NOT_FOUND');
+      return tx.communityReport.update({ where: { id }, data: { state: 'appealed',
+        events: { create: { actorId: actor, action: 'appealed' } } }, select: reportSummary });
+    });
+  }
+}
+
+function reportSummaryView(row: { id: string; targetType: string; state: string; reason: string; createdAt: Date }) {
+  const { id, targetType, state, reason, createdAt } = row;
+  return { id, targetType, state, reason, createdAt };
+}

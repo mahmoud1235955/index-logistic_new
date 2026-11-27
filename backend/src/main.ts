@@ -14,8 +14,9 @@ import { IdentityModule } from './identity/identity.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
 import { ImportsModule } from './imports/imports.module';
 import { ClaimsModule } from './claims/claims.module';
+import { CommunityModule } from './community/community.module';
 
-@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule] })
+@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule, CommunityModule] })
 class AppModule {}
 
 @Catch()

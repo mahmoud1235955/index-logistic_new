@@ -7,6 +7,8 @@ import '../../access/domain/access_flow.dart';
 import '../../access/domain/auth_repository.dart';
 import '../../claims/domain/claim_repository.dart';
 import '../../claims/presentation/claims_screen.dart';
+import '../../community/domain/community_repository.dart';
+import '../../community/presentation/community_screen.dart';
 import '../../access/presentation/auth_preview_screen.dart';
 import '../domain/local_workspace.dart';
 import 'admin_workspace.dart';
@@ -27,49 +29,54 @@ class MessagesWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      BlocBuilder<LocalWorkspace, WorkspaceState>(
-        bloc: workspace,
-        builder: (context, state) => WorkspacePage(
-          title: copy.messagesTab,
-          children: [
-            WorkspaceNotice(
-              copy: copy,
-              message: copy.local(
-                'Sample threads and unsent drafts for this session.',
-                'محادثات توضيحية ومسودات غير مرسلة لهذه الجلسة.',
+      context.read<CommunityRepository?>() != null
+      ? CommunityScreen(copy: copy, screen: 'contacts')
+      : BlocBuilder<LocalWorkspace, WorkspaceState>(
+          bloc: workspace,
+          builder: (context, state) => WorkspacePage(
+            title: copy.messagesTab,
+            children: [
+              WorkspaceNotice(
+                copy: copy,
+                message: copy.local(
+                  'Sample threads and unsent drafts for this session.',
+                  'محادثات توضيحية ومسودات غير مرسلة لهذه الجلسة.',
+                ),
               ),
-            ),
-            for (final (id, title) in [
-              (
+              for (final (id, title) in [
+                (
+                  'thread-freight',
+                  copy.local(
+                    'Sample freight planning conversation',
+                    'محادثة تخطيط شحن توضيحية',
+                  ),
+                ),
+                (
+                  'thread-product',
+                  copy.local(
+                    'Sample product inquiry conversation',
+                    'محادثة استفسار منتج توضيحية',
+                  ),
+                ),
+              ])
+                if (!state.blocked.contains(id))
+                  WorkspaceLink(
+                    label: title,
+                    onTap: () => _conversation(context, id, title),
+                  ),
+              if (state.blocked.containsAll({
                 'thread-freight',
-                copy.local(
-                  'Sample freight planning conversation',
-                  'محادثة تخطيط شحن توضيحية',
-                ),
-              ),
-              (
                 'thread-product',
-                copy.local(
-                  'Sample product inquiry conversation',
-                  'محادثة استفسار منتج توضيحية',
+              }))
+                Text(
+                  copy.local(
+                    'No visible conversations.',
+                    'لا توجد محادثات ظاهرة.',
+                  ),
                 ),
-              ),
-            ])
-              if (!state.blocked.contains(id))
-                WorkspaceLink(
-                  label: title,
-                  onTap: () => _conversation(context, id, title),
-                ),
-            if (state.blocked.containsAll({'thread-freight', 'thread-product'}))
-              Text(
-                copy.local(
-                  'No visible conversations.',
-                  'لا توجد محادثات ظاهرة.',
-                ),
-              ),
-          ],
-        ),
-      );
+            ],
+          ),
+        );
 
   void _conversation(
     BuildContext context,
@@ -173,6 +180,22 @@ class AccountWorkspace extends StatelessWidget {
       WorkspaceNotice(copy: copy, message: copy.accountDescription),
       AdaptiveGrid(
         children: [
+          if (context.read<CommunityRepository?>() != null) ...[
+            WorkspaceLink(
+              label: copy.local('Community consent', 'الموافقات للمجتمع'),
+              onTap: () => openWorkspace(
+                context,
+                CommunityScreen(copy: copy, screen: 'consent'),
+              ),
+            ),
+            WorkspaceLink(
+              label: copy.local('My reports and appeals', 'بلاغاتي وتظلماتي'),
+              onTap: () => openWorkspace(
+                context,
+                CommunityScreen(copy: copy, screen: 'reports'),
+              ),
+            ),
+          ],
           if (context.read<ClaimRepository?>() != null)
             WorkspaceLink(
               label: copy.local(

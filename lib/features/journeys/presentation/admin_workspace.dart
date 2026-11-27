@@ -6,6 +6,8 @@ import '../../../core/widgets/adaptive_content.dart';
 import '../../data_import/domain/import_repository.dart';
 import '../../claims/domain/claim_repository.dart';
 import '../../claims/presentation/claims_screen.dart';
+import '../../community/domain/community_repository.dart';
+import '../../community/presentation/community_screen.dart';
 import '../../data_import/presentation/import_workspace.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
@@ -70,6 +72,24 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<CommunityRepository?>() != null)
+            for (final (screen, label) in [
+              (
+                'review/reports',
+                copy.local('Review community reports', 'مراجعة بلاغات المجتمع'),
+              ),
+              (
+                'review/appeals',
+                copy.local('Review community appeals', 'مراجعة تظلمات المجتمع'),
+              ),
+            ])
+              WorkspaceLink(
+                label: label,
+                onTap: () => openWorkspace(
+                  context,
+                  CommunityScreen(copy: copy, screen: screen),
+                ),
+              ),
           if (context.read<ClaimRepository?>() != null)
             WorkspaceLink(
               label: copy.local(

@@ -43,17 +43,21 @@ enum MembershipRole {
 }
 
 model User {
-  id                String           @id @default(uuid()) @db.Uuid
-  email             String           @unique
-  passwordHash      String
-  emailVerifiedAt   DateTime?
-  name              String           @db.VarChar(120)
-  accountType       AccountType?
-  sessions          Session[]
-  challenges        EmailChallenge[]
-  memberships       Membership[]
-  directoryReviewer Boolean          @default(false)
-  claimReviewer     Boolean          @default(false)
+  id                      String            @id @default(uuid()) @db.Uuid
+  email                   String            @unique
+  passwordHash            String
+  emailVerifiedAt         DateTime?
+  name                    String            @db.VarChar(120)
+  accountType             AccountType?
+  sessions                Session[]
+  challenges              EmailChallenge[]
+  memberships             Membership[]
+  directoryReviewer       Boolean           @default(false)
+  claimReviewer           Boolean           @default(false)
+  communityModerator      Boolean           @default(false)
+  communityAppealReviewer Boolean           @default(false)
+  communityConsent        CommunityConsent?
+  communityPosts          CommunityPost[]
 }
 
 model Session {
@@ -89,11 +93,140 @@ model EmailChallenge {
 }
 
 model Organization {
-  id          String        @id @default(uuid()) @db.Uuid
-  name        String        @db.VarChar(120)
-  memberships Membership[]
-  companies   Company[]
-  imports     ImportBatch[]
+  id             String          @id @default(uuid()) @db.Uuid
+  name           String          @db.VarChar(120)
+  memberships    Membership[]
+  companies      Company[]
+  imports        ImportBatch[]
+  communityPosts CommunityPost[]
+}
+
+model CommunityConsent {
+  userId    String   @id @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  version   String   @db.VarChar(20)
+  posting   Boolean
+  contact   Boolean
+  updatedAt DateTime @updatedAt
+}
+
+enum CommunityKind {
+  offer
+  purchase
+  freight
+  opportunity
+  insight
+  question
+  job
+}
+
+model CommunityPost {
+  id             String        @id @default(uuid()) @db.Uuid
+  authorId       String        @db.Uuid
+  author         User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  organizationId String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  kind           CommunityKind
+  title          String        @db.VarChar(120)
+  description    String        @db.VarChar(1500)
+  countryCode    String?       @db.VarChar(2)
+  sectorId       String?       @db.VarChar(6)
+  product        String?       @db.VarChar(120)
+  quantity       String?       @db.VarChar(40)
+  unit           String?       @db.VarChar(25)
+  workMode       String?       @db.VarChar(20)
+  expiresAt      DateTime?
+  published      Boolean       @default(false)
+  hiddenAt       DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([published, kind, id])
+  @@index([authorId, id])
+}
+
+enum ContactState {
+  pending
+  accepted
+  declined
+  closed
+}
+
+model MemberContact {
+  id          String          @id @default(uuid()) @db.Uuid
+  firstId     String          @db.Uuid
+  secondId    String          @db.Uuid
+  requesterId String          @db.Uuid
+  state       ContactState    @default(pending)
+  epoch       Int             @default(1)
+  messages    MemberMessage[]
+  createdAt   DateTime        @default(now())
+
+  @@unique([firstId, secondId])
+  @@index([secondId, id])
+}
+
+model MemberMessage {
+  id        String        @id @default(uuid()) @db.Uuid
+  contactId String        @db.Uuid
+  contact   MemberContact @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  senderId  String        @db.Uuid
+  epoch     Int           @default(1)
+  text      String        @db.VarChar(1500)
+  hiddenAt  DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([contactId, createdAt, id])
+  @@index([senderId, createdAt])
+}
+
+model MemberBlock {
+  actorId   String   @db.Uuid
+  targetId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@id([actorId, targetId])
+  @@index([targetId, actorId])
+}
+
+enum CommunityReportState {
+  open
+  dismissed
+  actioned
+  appealed
+  upheld
+  overturned
+}
+
+model CommunityReport {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  reporterId         String                 @db.Uuid
+  subjectId          String                 @db.Uuid
+  organizationId     String?                @db.Uuid
+  targetId           String                 @db.Uuid
+  targetType         String                 @db.VarChar(10)
+  reason             String                 @db.VarChar(24)
+  snapshot           Json
+  snapshotHash       String                 @db.Char(64)
+  state              CommunityReportState   @default(open)
+  decidedBy          String?                @db.Uuid
+  appliedRestriction Boolean                @default(false)
+  events             CommunityReportEvent[]
+  createdAt          DateTime               @default(now())
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([state, id])
+  @@index([targetType, targetId])
+}
+
+model CommunityReportEvent {
+  id        BigInt          @id @default(autoincrement())
+  reportId  String          @db.Uuid
+  report    CommunityReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  actorId   String          @db.Uuid
+  action    String          @db.VarChar(24)
+  createdAt DateTime        @default(now())
+
+  @@index([reportId, id])
 }
 
 model Membership {

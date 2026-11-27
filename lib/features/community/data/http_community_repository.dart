@@ -1,0 +1,42 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../access/data/http_auth_repository.dart';
+import '../domain/community_repository.dart';
+
+class HttpCommunityRepository implements CommunityRepository {
+  HttpCommunityRepository(this.auth);
+  final HttpAuthRepository auth;
+
+  @override
+  Future<CommunityRecord> posts(Map<String, String> filters) async {
+    final url = auth.baseUrl
+        .resolve('community/posts')
+        .replace(queryParameters: filters.isEmpty ? null : filters);
+    final response = await auth.client
+        .get(url)
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw StateError('COMMUNITY_UNAVAILABLE');
+    return (jsonDecode(utf8.decode(response.bodyBytes)) as Map)
+        .cast<String, Object?>();
+  }
+
+  @override
+  Future<CommunityRecord> read(String path) => auth.requestWithSession(
+    'community/$path',
+    (url) => http.Request('GET', url),
+  );
+
+  @override
+  Future<CommunityRecord> write(
+    String path,
+    CommunityRecord body, {
+    bool replace = false,
+  }) => auth.requestWithSession(
+    'community/$path',
+    (url) => http.Request(replace ? 'PUT' : 'POST', url)
+      ..headers['Content-Type'] = 'application/json'
+      ..body = jsonEncode(body),
+  );
+}

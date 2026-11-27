@@ -1,0 +1,58 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:index_logistic/features/access/domain/auth_repository.dart';
+import 'package:index_logistic/features/community/domain/community_repository.dart';
+import 'package:index_logistic/features/community/presentation/community_cubit.dart';
+
+class _Repository implements CommunityRepository {
+  bool blocked = false;
+
+  @override
+  Future<CommunityRecord> posts(Map<String, String> filters) async => {
+    'data': [
+      {'id': 'post', 'kind': filters['kind']},
+    ],
+    'nextCursor': filters.containsKey('after') ? null : 'post',
+  };
+
+  @override
+  Future<CommunityRecord> read(String path) async {
+    if (blocked) throw const AuthFailure('CONTACT_UNAVAILABLE');
+    return {
+      'data': [
+        {'id': 'message', 'text': 'Private fixture'},
+      ],
+    };
+  }
+
+  @override
+  Future<CommunityRecord> write(
+    String path,
+    CommunityRecord body, {
+    bool replace = false,
+  }) async => {};
+}
+
+void main() {
+  test('community board applies kind and deduplicates the next page', () async {
+    final cubit = CommunityCubit(_Repository(), 'posts', kind: 'job');
+    addTearDown(cubit.close);
+    await cubit.load();
+    expect(cubit.state.rows.single['kind'], 'job');
+    await cubit.more();
+    expect(cubit.state.rows, hasLength(1));
+    expect(cubit.state.next, isNull);
+  });
+
+  test('revoked thread access clears previously loaded messages', () async {
+    final repository = _Repository();
+    final cubit = CommunityCubit(repository, 'contacts/thread/messages');
+    addTearDown(cubit.close);
+    await cubit.load();
+    expect(cubit.state.rows.single['text'], 'Private fixture');
+    repository.blocked = true;
+    await cubit.load();
+    expect(cubit.state.rows, isEmpty);
+    expect(cubit.state.details, isEmpty);
+    expect(cubit.state.error, 'CONTACT_UNAVAILABLE');
+  });
+}

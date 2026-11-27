@@ -14,6 +14,93 @@ const initialPassword = 'Local-test-password-1';
 const replacementPassword = 'Local-test-password-2';
 const port = Number(process.env.B2_TEST_PORT || 3102);
 
+test('M3 consent, tenant isolation, private messaging and independent appeals', async t => {
+  const connection = new URL(process.env.DATABASE_URL);
+  const isolated = 'index_community_test_' + randomUUID().replaceAll('-', '');
+  const root = new Client({ connectionString: connection.href });
+  await root.connect();
+  try { await root.query(`CREATE DATABASE "${isolated}"`); }
+  catch (error) { await root.end(); throw error; }
+  connection.pathname = '/' + isolated;
+  const db = new Client({ connectionString: connection.href });
+  let running;
+  t.after(async () => {
+    try {
+      if (running) await running.stop();
+      await db.end();
+      await root.query(`DROP DATABASE "${isolated}"`);
+    } finally { await root.end(); }
+  });
+  const env = { DATABASE_URL: connection.href };
+  const migration = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], {
+    env: { ...process.env, ...env }, stdio: 'ignore', timeout: 90_000,
+  });
+  assert.equal(migration.status, 0, 'Disposable community database migration');
+  await db.connect();
+  running = await startServer(port + 8, env);
+  const call = (method, path, status, body, token) => running.request(method, '/community' + path, status, body, token);
+  const hash = await require('../dist/identity/security').passwordHash(initialPassword);
+  const actors = {};
+  for (const role of ['owner', 'recipient', 'outsider', 'moderator', 'appeal']) {
+    const id = randomUUID();
+    const email = role + '@example.test';
+    await db.query(`INSERT INTO "User" (id,email,name,"passwordHash","emailVerifiedAt","communityModerator","communityAppealReviewer")
+      VALUES ($1,$2,$3,$4,now(),$5,$6)`, [id,email,role,hash,role === 'moderator',['moderator','appeal'].includes(role)]);
+    actors[role] = { id, token: (await running.request('POST', '/auth/login', 200, { email, password: initialPassword })).accessToken };
+  }
+  const { owner, recipient, outsider, moderator, appeal } = actors;
+  const organizationId = randomUUID();
+  await db.query('INSERT INTO "Organization" (id,name) VALUES ($1,$2)', [organizationId,'Local fixture']);
+  await db.query(`INSERT INTO "Membership" ("organizationId","userId",role) VALUES ($1,$2,'owner')`, [organizationId,owner.id]);
+  const consent = { version: 'm3-local-v1', posting: true, contact: true };
+  const post = { organizationId, kind: 'job', title: 'Test role', description: 'A disposable test fixture',
+    workMode: 'remote', product: 'Synthetic planning', expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+  await call('POST','/posts',401,post);
+  await call('POST','/posts',403,post,owner.token);
+  for (const actor of [owner,recipient,outsider]) await call('PUT','/consent',200,consent,actor.token);
+  await call('POST','/posts',404,post,outsider.token);
+  const { id } = await call('POST','/posts',201,post,owner.token);
+  const publicRows = await call('GET','/posts?kind=job&product=Planning',200);
+  assert.deepEqual(publicRows.data.map(row => row.id), [id]);
+  assert.deepEqual(publicRows.data[0].matchedBy, ['product']);
+  assert.equal(publicRows.data[0].organizationId, undefined);
+  assert.equal(publicRows.data[0].authorId, undefined);
+  const pending = await call('POST',`/posts/${id}/contact`,201,{},recipient.token);
+  const contact = '/contacts/' + pending.id;
+  await call('POST',contact + '/response',403,{ accept: true },recipient.token);
+  await call('POST',contact + '/messages',403,{ text: 'Pending' },recipient.token);
+  await call('POST',contact + '/response',200,{ accept: true },owner.token);
+  const message = await call('POST',contact + '/messages',201,{ text: 'Participant-only fixture' },owner.token);
+  await call('GET',contact + '/messages',404,undefined,outsider.token);
+  assert.equal((await call('GET',contact + '/messages',200,undefined,recipient.token)).data[0].id, message.id);
+  await call('POST',contact + '/block',204,{},recipient.token);
+  await call('GET',contact + '/messages',404,undefined,recipient.token);
+  await call('POST',`/posts/${id}/contact`,404,{},recipient.token);
+  const report = { targetType: 'message', targetId: message.id, reason: 'harassment' };
+  await call('POST','/reports',404,report,outsider.token);
+  const filed = await call('POST','/reports',201,report,recipient.token);
+  assert.equal(filed.snapshot, undefined);
+  await call('GET','/review/reports/' + filed.id,403,undefined,outsider.token);
+  const evidence = await call('GET','/review/reports/' + filed.id,200,undefined,moderator.token);
+  assert.equal(evidence.snapshot.text, 'Participant-only fixture');
+  assert.match(evidence.snapshotHash, /^[0-9a-f]{64}$/);
+  await assert.rejects(db.query('UPDATE "CommunityReport" SET snapshot=$1 WHERE id=$2', ['{}',filed.id]), /immutable/u);
+  await assert.rejects(db.query('DELETE FROM "CommunityReportEvent" WHERE "reportId"=$1', [filed.id]));
+  const decision = '/review/' + filed.id + '/decision';
+  await call('POST',decision,200,{ action: 'hide' },moderator.token);
+  const ownerReports = await call('GET','/reports',200,undefined,owner.token);
+  assert.equal(ownerReports.data[0].canAppeal,true);
+  await call('POST','/reports/' + filed.id + '/appeal',200,{},owner.token);
+  await call('POST',decision,403,{ action: 'overturn' },moderator.token);
+  await call('POST',decision,200,{ action: 'overturn' },appeal.token);
+  await call('PUT','/consent',200,{ ...consent,posting: false },owner.token);
+  await call('PUT','/consent',200,consent,owner.token);
+  assert.deepEqual((await call('GET','/posts',200)).data, []);
+  const locked = await startServer(port + 9, { ...env,NODE_ENV: 'production' });
+  try { await locked.request('GET','/community/posts',503); }
+  finally { await locked.stop(); }
+});
+
 test('B6 claim authorization, independent review and immutable history', async t => {
   const connection = new URL(process.env.DATABASE_URL);
   const isolated = 'index_claim_test_' + randomUUID().replaceAll('-', '');

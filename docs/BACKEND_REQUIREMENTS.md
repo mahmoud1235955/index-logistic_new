@@ -58,3 +58,7 @@ Set `B5_BENCH_ROWS=100000` in the backend test environment to run the larger rol
 Claims require current evidence tied to an applicant, company and verified mailbox domain, provisioned by a trusted operator and reviewed by a different actor. Claim approval authorizes representative-only actions. Company-information review, professional-license review, publication and organization membership have independent permissions. The claim event table is append-only for database DML and stores the actor, decision, reason, time and evidence ID.
 
 The current application has no production mailbox proof or approved operational process for sourcing, provisioning, auditing and retaining trusted representation evidence. Approval and use of representative privileges are disabled in production mode. Document submission and serving are disabled pending private object storage, quarantine, malware scanning and scoped expiring access. Staff MFA, an approved evidence retention and recovery policy, and separately sourced professional-license review also remain open. Local fixtures validate enforcement without establishing those operational dependencies.
+
+## M3 local community
+
+The community API is disabled in production mode. Matching uses user-selected country, sector and product fields. Member messages are plain text and stay within accepted contacts. Reports keep protected text evidence and decision history. Production requires staff MFA, an approved retention policy and an operational moderation and appeals process.
