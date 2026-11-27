@@ -23,14 +23,23 @@ class HttpAuthRepository implements AuthRepository {
     String path, {
     Map<String, String>? data,
     String? access,
-  }) async {
+  }) => _sendRequest(_jsonRequest(method, baseUrl.resolve(path), data), access);
+
+  http.Request _jsonRequest(String method, Uri url, Map<String, Object>? data) {
+    final request = http.Request(method, url);
+    if (data != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    }
+    return request;
+  }
+
+  Future<Map<String, dynamic>> _sendRequest(
+    http.BaseRequest request,
+    String? access,
+  ) async {
     try {
-      final request = http.Request(method, baseUrl.resolve(path));
       if (access != null) request.headers['Authorization'] = 'Bearer $access';
-      if (data != null) {
-        request.headers['Content-Type'] = 'application/json';
-        request.body = jsonEncode(data);
-      }
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
@@ -125,11 +134,17 @@ class HttpAuthRepository implements AuthRepository {
     String method,
     String path, [
     Map<String, String>? data,
-  ]) async {
+  ]) => requestWithSession(path, (url) => _jsonRequest(method, url, data));
+
+  Future<Map<String, dynamic>> requestWithSession(
+    String path,
+    http.BaseRequest Function(Uri url) build,
+  ) async {
+    final url = baseUrl.resolve(path);
     final sent = _access;
     if (sent == null) throw const AuthFailure('AUTH_REQUIRED');
     try {
-      return await _send(method, path, data: data, access: sent);
+      return await _sendRequest(build(url), sent);
     } on AuthFailure catch (error) {
       if (error.code != 'INVALID_SESSION') rethrow;
       if (_access == sent) {
@@ -137,7 +152,7 @@ class HttpAuthRepository implements AuthRepository {
       }
       final refreshed = _access;
       if (refreshed == null) throw const AuthFailure('AUTH_REQUIRED');
-      return _send(method, path, data: data, access: refreshed);
+      return _sendRequest(build(url), refreshed);
     }
   }
 

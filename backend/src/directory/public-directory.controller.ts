@@ -9,6 +9,9 @@ import { countryCode, cursorLimit, search } from './directory-input';
 const bilingual = { nameAr: true, nameEn: true } as const;
 const countryFields = { code: true, ...bilingual } as const;
 const productSummary = { id: true, ...bilingual } as const;
+const importPublication = {
+  OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }],
+} satisfies Prisma.CompanyWhereInput;
 const publicCompany = {
   id: true, ...bilingual, activityAr: true, activityEn: true, source: true,
   reviewedAt: true, reviewStatus: true, publicReviewReference: true,
@@ -50,6 +53,7 @@ export class PublicDirectoryController {
     return page(await this.db.company.findMany({
       where: {
         id: after ? { gt: after } : undefined, published: true,
+        AND: [importPublication],
         country: { published: true, code: country },
         sectors: sector ? { some: { id: sector } } : undefined,
         categories: category ? { some: { id: category, published: true } } : undefined,
@@ -65,7 +69,7 @@ export class PublicDirectoryController {
   @Get('companies/:id')
   async company(@Param('id') id: string) {
     const row = await this.db.company.findFirst({
-      where: { id: parse(uuid, id), published: true, country: { published: true } },
+      where: { id: parse(uuid, id), published: true, country: { published: true }, ...importPublication },
       select: publicCompany,
     });
     if (!row) fail(404, 'COMPANY_NOT_FOUND');

@@ -296,3 +296,167 @@ test('B3 taxonomy, authorized writing and published directory', async t => {
   await request('DELETE', companyPath, 204, undefined, owner);
   await request('GET', companyPath, 404, undefined, owner);
 });
+
+function workbook(active = false) {
+  const { zipSync, strToU8 } = require('fflate');
+  const cells = (row, values) => values.map((value, index) =>
+    `<c r="${String.fromCharCode(65 + index)}${row}" t="inlineStr"><is><t>${value}</t></is></c>`).join('');
+  return zipSync(Object.fromEntries(Object.entries({
+    '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Import" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${cells(1, ['nameAr', 'nameEn', 'country', 'activityAr', 'activityEn'])}</row><row r="2">${cells(2, ['اختبار مصنف', 'Workbook test row', 'XA', 'اختبار', 'Test'])}${active ? '<c r="F2"><f>1+1</f><v>2</v></c>' : ''}</row></sheetData></worksheet>`,
+  }).map(([name, value]) => [name, strToU8(value)])));
+}
+
+test('B4 real CSV and XLSX import, reconciliation, independent approval and rollback', async t => {
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const nonce = randomUUID();
+  const emails = ['reviewer', 'owner', 'outsider', 'member'].map(role => `b4-${role}-${nonce}@example.test`);
+  let organization;
+  let otherOrganization;
+  let countryCreated = false;
+  t.after(async () => {
+    try {
+      if (organization) await db.query('DELETE FROM "Organization" WHERE id=$1', [organization]);
+      if (otherOrganization) await db.query('DELETE FROM "Organization" WHERE id=$1', [otherOrganization]);
+      if (countryCreated) await db.query('DELETE FROM "Country" WHERE "code"=$1', ['XA']);
+      await db.query('DELETE FROM "User" WHERE email = ANY($1::text[])', [emails]);
+    } finally { await db.end(); }
+  });
+  const { request, stop } = await startServer(port + 4);
+  t.after(stop);
+  const { passwordHash } = require('../dist/identity/security');
+  const hash = await passwordHash(initialPassword);
+  await db.query(
+    'INSERT INTO "User" (id,email,"passwordHash",name,"emailVerifiedAt","directoryReviewer") SELECT id,email,$3,$4,now(),email=$5 FROM unnest($1::uuid[],$2::text[]) AS seeds(id,email)',
+    [emails.map(() => randomUUID()), emails, hash, 'B4 integration fixture', emails[0]],
+  );
+  const tokens = [];
+  for (const email of emails) {
+    tokens.push((await request('POST', '/auth/login', 200, { email, password: initialPassword })).accessToken);
+  }
+  const [reviewer, owner, outsider, member] = tokens;
+  organization = (await request('POST', '/organizations', 201, { name: nonce }, owner)).id;
+  await request('POST', `/organizations/${organization}/members`, 201, { email: emails[3], role: 'member' }, owner);
+  await request('POST', '/directory/reference/countries/XA', 201, {
+    nameAr: 'بلد إختبار', nameEn: 'Import test country', published: true,
+  }, reviewer);
+  countryCreated = true;
+
+  const scope = `/organizations/${organization}/imports`;
+  const header = 'nameAr,nameEn,country,activityAr,activityEn,registrationId,contactEmail,contactPhone,website\r\n';
+  const line = `شركة اختبار,  Import   Test ${nonce},بلد اختبار,نشاط اختبار,Test activity,r-${nonce},TEST@EXAMPLE.TEST,+١ ٢٠٢ ٥٥٥ ٠١٤٥,example.test\r\n`;
+  const choices = { nameAr: 0, nameEn: 1, country: 2, activityAr: 3, activityEn: 4,
+    registrationId: 5, contactEmail: 6, contactPhone: 7, website: 8 };
+  const basic = { nameAr: 0, nameEn: 1, country: 2, activityAr: 3, activityEn: 4 };
+  const upload = async (contents, fileName, key, status, bearer, allow = true, destination = scope) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({
+      source: 'Integration test dataset', sourceReference: 'Private reference ' + nonce,
+      license: 'Integration test permission', allowPublication: String(allow),
+    })) form.append(name, value);
+    form.append('file', new Blob([contents]), fileName);
+    const response = await fetch(`http://127.0.0.1:${port + 4}/api/v1${destination}`, {
+      method: 'POST', body: form, signal: AbortSignal.timeout(12000),
+      headers: { 'Idempotency-Key': key, ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) },
+    });
+    assert.equal(response.status, status, fileName);
+    return response.json();
+  };
+  assert.deepEqual((await request('GET', '/directory/import-access', 200, undefined, owner)).organizations.map(org => org.id), [organization]);
+  assert.equal((await request('GET', '/directory/import-access', 200, undefined, reviewer)).reviewer, true);
+  await upload(header + line, 'data.csv', randomUUID(), 401);
+  await upload(header + line, 'data.csv', randomUUID(), 404, outsider);
+  await upload(header + line, 'data.csv', randomUUID(), 403, member);
+  await upload(header + line, 'data.txt', randomUUID(), 400, owner);
+  await upload(header + line, 'data.xlsx', randomUUID(), 400, owner);
+  await upload(workbook(true), 'formula.xlsx', randomUUID(), 400, owner);
+  await upload('x'.repeat(1024 * 1024 + 1), 'large.csv', randomUUID(), 413, owner);
+
+  const bad = await upload(header + line + line + line.replace('Test activity', 'Changed activity'), 'duplicates.csv', randomUUID(), 201, owner);
+  await request('POST', `${scope}/${bad.id}/apply`, 409, undefined, owner);
+  const rejected = await request('POST', `${scope}/${bad.id}/preview`, 200, choices, owner);
+  assert.deepEqual(rejected.errors.map(issue => issue.code), ['DUPLICATE_ROW', 'CONFLICTING_ROW']);
+  assert.equal((await request('POST', `${scope}/${bad.id}/apply`, 200, { previewToken: rejected.previewToken }, owner)).status, 'validated');
+  assert.equal((await request('GET', `${scope}/${bad.id}/errors`, 200, undefined, owner)).errors.length, 2);
+  await request('POST', `${scope}/${bad.id}/rollback`, 200, undefined, owner);
+  assert.equal((await request('GET', `${scope}/${bad.id}`, 200, undefined, owner)).status, 'rolledBack');
+
+  const key = randomUUID();
+  const batch = await upload(header + line, 'data.csv', key, 201, owner);
+  assert.equal((await upload(header + line, 'data.csv', key, 201, owner)).id, batch.id);
+  await upload(header + line + line, 'data.csv', key, 409, owner);
+  await request('GET', `${scope}/${batch.id}`, 404, undefined, outsider);
+  await request('POST', `${scope}/${batch.id}/preview`, 400, { ...choices, contactPhone: 1 }, owner);
+  const stale = await request('POST', `${scope}/${batch.id}/preview`, 200,
+    { ...choices, nameAr: 1, nameEn: 0 }, owner);
+  const preview = await request('POST', `${scope}/${batch.id}/preview`, 200, choices, owner);
+  assert.equal(preview.validCount, 1);
+  assert.equal(preview.preview[0].data.countryCode, 'XA');
+  assert.equal(preview.preview[0].data.nameEn, 'Import Test ' + nonce);
+  assert.equal(preview.preview[0].data.contactEmail, 'test@example.test');
+  assert.equal(preview.preview[0].data.contactPhone, '+12025550145');
+  assert.equal(preview.preview[0].data.website, 'https://example.test/');
+  assert.equal((await request('POST', `${scope}/${batch.id}/apply`, 409,
+    { previewToken: stale.previewToken }, owner)).errorCode, 'IMPORT_PREVIEW_CHANGED');
+  const apply = () => request('POST', `${scope}/${batch.id}/apply`, 200, { previewToken: preview.previewToken }, owner);
+  for (const applied of await Promise.all([apply(), apply()])) {
+    assert.equal(applied.createdCount, 1);
+    assert.equal(applied.status, 'applied');
+    assert.equal(applied.rows, undefined);
+  }
+  const stored = await db.query('SELECT c.id,c."importRowNumber",b.rows,b."contentHash" FROM "Company" c JOIN "ImportBatch" b ON c."importBatchId"=b.id WHERE b.id=$1', [batch.id]);
+  assert.equal(stored.rows.length, 1);
+  assert.equal(stored.rows[0].importRowNumber, 2);
+  assert.equal(stored.rows[0].rows, null);
+  assert.equal(stored.rows[0].contentHash, createHash('sha256').update(header + line).digest('hex'));
+  const company = stored.rows[0].id;
+  const profile = '/directory/companies/' + company;
+  const review = '/directory/import-review/' + batch.id;
+  const rationale = { reference: 'Public integration review reference', publicSource: 'Public test source' };
+  await request('GET', profile, 404);
+  await request('POST', review + '/approve', 403, rationale, owner);
+  await request('PUT', '/directory/review/companies/' + company, 409, {
+    revision: 1, published: true, reviewStatus: 'reviewed', publicReviewReference: 'Attempted bypass',
+  }, reviewer);
+  await db.query('UPDATE "User" SET "directoryReviewer"=true WHERE email=$1', [emails[1]]);
+  await request('POST', review + '/approve', 403, rationale, owner);
+  const reviewDetails = await request('GET', review, 200, undefined, reviewer);
+  assert.equal(reviewDetails.companies[0].contactEmail, undefined);
+  assert.equal((await request('POST', review + '/approve', 200, rationale, reviewer)).status, 'approved');
+  const published = await request('GET', profile, 200);
+  assert.equal(published.reviewStatus, 'reviewed');
+  assert.equal(published.source, rationale.publicSource);
+  assert.equal(published.sourceReference, undefined);
+  assert.equal(published.contactPhone, undefined);
+  await request('POST', `${scope}/${batch.id}/rollback`, 403, undefined, owner);
+
+  const duplicate = await upload(header + line, 'duplicate.csv', randomUUID(), 201, owner);
+  assert.equal((await request('POST', `${scope}/${duplicate.id}/preview`, 200, choices, owner)).errors[0].code, 'EXISTING_DUPLICATE');
+  await request('POST', `${scope}/${duplicate.id}/rollback`, 200, undefined, owner);
+  otherOrganization = (await request('POST', '/organizations', 201, { name: nonce }, outsider)).id;
+  const otherScope = `/organizations/${otherOrganization}/imports`;
+  const otherBatch = await upload(header + line, 'duplicate.csv', randomUUID(), 201, outsider, true, otherScope);
+  const otherPreview = await request('POST', `${otherScope}/${otherBatch.id}/preview`, 200, choices, outsider);
+  assert.equal(otherPreview.errors[0].code, 'EXISTING_CONFLICT');
+  assert.deepEqual(otherPreview.preview, []);
+  const changed = await upload(header + line.replace('Test activity', 'Changed activity'), 'conflict.csv', randomUUID(), 201, owner);
+  assert.equal((await request('POST', `${scope}/${changed.id}/preview`, 200, choices, owner)).errors[0].code, 'EXISTING_CONFLICT');
+  await request('POST', `${scope}/${changed.id}/rollback`, 200, undefined, owner);
+  await request('POST', review + '/rollback', 200, undefined, reviewer);
+  await request('POST', review + '/rollback', 200, undefined, reviewer);
+  await request('GET', profile, 404);
+
+  const excel = await upload(workbook(), 'private.xlsx', randomUUID(), 201, owner, false);
+  const excelPath = `${scope}/${excel.id}`;
+  const excelPreview = await request('POST', excelPath + '/preview', 200, basic, owner);
+  assert.equal(excelPreview.validCount, 1);
+  assert.equal((await request('POST', excelPath + '/apply', 200, { previewToken: excelPreview.previewToken }, owner)).createdCount, 1);
+  await request('POST', '/directory/import-review/' + excel.id + '/approve', 409, rationale, reviewer);
+  assert.equal((await request('POST', excelPath + '/rollback', 200, undefined, owner)).status, 'rolledBack');
+  const count = await db.query('SELECT count(*)::int AS total FROM "Company" WHERE "organizationId"=$1', [organization]);
+  assert.equal(count.rows[0].total, 0);
+});

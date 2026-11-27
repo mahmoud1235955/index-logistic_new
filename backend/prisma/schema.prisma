@@ -88,10 +88,11 @@ model EmailChallenge {
 }
 
 model Organization {
-  id          String       @id @default(uuid()) @db.Uuid
-  name        String       @db.VarChar(120)
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String        @db.VarChar(120)
   memberships Membership[]
   companies   Company[]
+  imports     ImportBatch[]
 }
 
 model Membership {
@@ -214,11 +215,64 @@ model Company {
   categories            ServiceCategory[]
   products              Product[]
   tradeEvidence         TradeEvidence[]
+  importBatchId         String?             @db.Uuid
+  importRowNumber       Int?
+  importBatch           ImportBatch?        @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  contactEmail          String?             @db.VarChar(254)
+  contactPhone          String?             @db.VarChar(24)
+  website               String?             @db.VarChar(254)
 
   @@unique([countryCode, normalizedName])
   @@unique([countryCode, registrationId])
+  @@unique([importBatchId, importRowNumber])
   @@index([organizationId, id])
   @@index([published, id])
+  @@index([importBatchId])
+}
+
+enum ImportStatus {
+  uploaded
+  validated
+  applied
+  approved
+  rolledBack
+}
+
+model ImportBatch {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  idempotencyKey     String       @db.Uuid
+  requestHash        String       @db.Char(64)
+  contentHash        String       @db.Char(64)
+  fileName           String       @db.VarChar(150)
+  fileSize           Int
+  source             String       @db.VarChar(200)
+  sourceReference    String       @db.VarChar(300)
+  license            String       @db.VarChar(300)
+  allowPublication   Boolean      @default(false)
+  status             ImportStatus @default(uploaded)
+  createdBy          String       @db.Uuid
+  createdAt          DateTime     @default(now())
+  appliedAt          DateTime?
+  appliedBy          String?      @db.Uuid
+  reviewedAt         DateTime?
+  reviewedBy         String?      @db.Uuid
+  reviewReference    String?      @db.VarChar(300)
+  reviewPublicSource String?      @db.VarChar(200)
+  rolledBackAt       DateTime?
+  rolledBackBy       String?      @db.Uuid
+  rowCount           Int
+  createdCount       Int          @default(0)
+  headers            String[]
+  rows               Json?
+  mapping            Json?
+  errors             Json?
+  companies          Company[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([status, createdAt])
 }
 
 model Branch {

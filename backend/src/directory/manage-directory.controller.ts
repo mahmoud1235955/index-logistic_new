@@ -195,9 +195,10 @@ export class ManageDirectoryController {
     const companyId = parse(uuid, id);
     return directoryWrite(() => this.db.$transaction(async tx => {
       await this.access.member(tx, userId, organizationId, true);
-      if (!await tx.company.findFirst({ where: { id: companyId, organizationId }, select: { id: true } })) {
-        fail(404, 'COMPANY_NOT_FOUND');
-      }
+      const company = await tx.company.findFirst({ where: { id: companyId, organizationId },
+        select: { importBatch: { select: { status: true } } } });
+      if (!company) fail(404, 'COMPANY_NOT_FOUND');
+      if (company.importBatch?.status === 'applied') fail(409, 'IMPORT_REVIEW_PENDING');
       return action(tx, companyId);
     }));
   }
@@ -226,7 +227,8 @@ export class DirectoryReviewController {
     const id = parse(uuid, rawId);
     const { revision, ...review } = parse(reviewInput, input);
     const result = await this.db.company.updateMany({
-      where: { id, revision, country: review.published ? { published: true } : undefined },
+      where: { id, revision, country: review.published ? { published: true } : undefined,
+        OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }] },
       data: { ...review, reviewedBy, reviewedAt: new Date(), revision: { increment: 1 } },
     });
     if (!result.count) fail(409, 'COMPANY_CHANGED_OR_UNPUBLISHABLE');

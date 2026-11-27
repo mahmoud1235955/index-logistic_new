@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../data_import/domain/import_repository.dart';
+import '../../data_import/presentation/import_workspace.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
 import 'workspace_widgets.dart';
@@ -66,6 +68,14 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<ImportRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local(
+                'Company data import',
+                'استيراد بيانات الشركات',
+              ),
+              onTap: () => openWorkspace(context, ImportWorkspace(copy: copy)),
+            ),
           for (final area in _AdminArea.values)
             WorkspaceLink(
               label: _title(area),

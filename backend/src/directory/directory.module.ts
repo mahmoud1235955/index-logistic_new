@@ -9,5 +9,6 @@ import { ReferenceController } from './reference.controller';
   imports: [DatabaseModule, IdentityModule],
   controllers: [PublicDirectoryController, ManageDirectoryController, DirectoryReviewController, ReferenceController],
   providers: [DirectoryAccess],
+  exports: [DirectoryAccess],
 })
 export class DirectoryModule {}

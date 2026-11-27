@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 
 import 'app.dart';
 import 'features/access/data/http_auth_repository.dart';
+import 'features/data_import/data/http_import_repository.dart';
 import 'features/directory/data/http_directory_repository.dart';
 
 void main() {
@@ -12,11 +13,13 @@ void main() {
   );
   final url = Uri.parse(api.endsWith('/') ? api : '$api/');
   final client = http.Client();
+  final auth = HttpAuthRepository(url, client);
   final directory = HttpDirectoryRepository(url, client);
   runApp(
     IndexLogisticsApp(
       showSplash: true,
-      authRepository: HttpAuthRepository(url, client),
+      authRepository: auth,
+      importRepository: HttpImportRepository(auth),
       homeRepository: directory,
       categoryRepository: directory,
       directoryRepository: directory,
