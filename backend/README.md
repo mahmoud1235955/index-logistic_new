@@ -18,4 +18,12 @@ npm start
 - Published categories at http://127.0.0.1:3000/api/v1/catalog/categories with optional `limit` and `after` query parameters and Arabic or English via `Accept-Language`
 - Development Swagger at http://127.0.0.1:3000/docs
 
-`docker compose down` stops the database and retains the named volume. The API and PostgreSQL bind to IPv4 loopback. Browser cross-origin access is disabled by default.
+`docker compose down` stops the services and retains the database volume. All services bind to IPv4 loopback.
+
+## Local accounts
+
+Use test email addresses and retrieve verification and reset codes from [Mailpit](http://127.0.0.1:8025). The API saves messages through Mailpit’s loopback send endpoint. Each code is single-use. The development browser origin defaults to `http://127.0.0.1:8765`.
+
+From the Flutter root, run `flutter run -d chrome --web-hostname=127.0.0.1 --web-port=8765`. The app uses the local API on port 3000 by default. Set `--dart-define=INDEX_API_URL=http://127.0.0.1:3000/api/v1/` to override the development address. Flutter keeps session tokens in memory for the current run.
+
+Run `npm test` in `backend/` after building and applying migrations with PostgreSQL and Mailpit running. The integration test uses local API ports 3102–3103 and disposable test accounts.

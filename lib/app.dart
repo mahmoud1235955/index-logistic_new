@@ -8,6 +8,7 @@ import 'core/localization/app_copy.dart';
 import 'core/theme/app_theme.dart';
 import 'features/access/presentation/splash_screen.dart';
 import 'features/access/presentation/welcome_screen.dart';
+import 'features/access/domain/auth_repository.dart';
 import 'features/home/data/home_mock_data.dart';
 import 'features/home/domain/home_repository.dart';
 import 'features/home/presentation/cubit/home_cubit.dart';
@@ -18,20 +19,29 @@ class IndexLogisticsApp extends StatelessWidget {
     super.key,
     this.homeRepository,
     this.showSplash = false,
+    this.authRepository,
   });
 
   final HomeRepository? homeRepository;
   final bool showSplash;
+  final AuthRepository? authRepository;
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
+    final app = BlocProvider(
       create: (_) => AppCubit(),
       child: _IndexLogisticsAppView(
         homeRepository: homeRepository,
         showSplash: showSplash,
       ),
     );
+    final repository = authRepository;
+    return repository == null
+        ? app
+        : RepositoryProvider<AuthRepository>.value(
+            value: repository,
+            child: app,
+          );
   }
 }
 

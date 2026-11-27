@@ -6,30 +6,47 @@ import '../../../app/cubit/app_state.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../domain/access_flow.dart';
+import '../domain/auth_repository.dart';
 import 'access_brand.dart';
 import 'access_copy.dart';
 import 'cubit/access_cubit.dart';
 
 class AuthPreviewScreen extends StatelessWidget {
-  const AuthPreviewScreen({super.key, required this.initialStep});
+  const AuthPreviewScreen({
+    super.key,
+    required this.initialStep,
+    this.fromHome = false,
+  });
   final AccessStep initialStep;
+  final bool fromHome;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => AccessCubit(initialStep: initialStep),
+    create: (context) => AccessCubit(
+      initialStep: initialStep,
+      repository: context.read<AuthRepository?>(),
+    ),
     child: BlocBuilder<AppCubit, AppState>(
       builder: (context, appState) => BlocBuilder<AccessCubit, AccessState>(
-        builder: (context, state) =>
-            _AuthBody(language: appState.language, state: state),
+        builder: (context, state) => _AuthBody(
+          language: appState.language,
+          state: state,
+          fromHome: fromHome,
+        ),
       ),
     ),
   );
 }
 
 class _AuthBody extends StatefulWidget {
-  const _AuthBody({required this.language, required this.state});
+  const _AuthBody({
+    required this.language,
+    required this.state,
+    required this.fromHome,
+  });
   final AppLanguage language;
   final AccessState state;
+  final bool fromHome;
   @override
   State<_AuthBody> createState() => _AuthBodyState();
 }
@@ -40,6 +57,7 @@ class _AuthBodyState extends State<_AuthBody> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _company = TextEditingController();
+  final _code = TextEditingController();
   AccessCopy get copy => AccessCopy(widget.language);
   AccessCubit get cubit => context.read<AccessCubit>();
 
@@ -49,6 +67,7 @@ class _AuthBodyState extends State<_AuthBody> {
     _email.dispose();
     _password.dispose();
     _company.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -59,14 +78,17 @@ class _AuthBodyState extends State<_AuthBody> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () {
-            if (state.step == AccessStep.signIn ||
-                state.step == AccessStep.signUp) {
-              Navigator.of(context).pop();
-            } else {
-              cubit.back();
-            }
-          },
+          onPressed: state.busy
+              ? null
+              : () {
+                  if (state.step == AccessStep.signIn ||
+                      state.step == AccessStep.signUp ||
+                      state.step == AccessStep.signedIn) {
+                    Navigator.of(context).pop();
+                  } else {
+                    cubit.back();
+                  }
+                },
           icon: const Icon(Icons.arrow_back),
         ),
         title: const AccessBrand(compact: true),
@@ -80,7 +102,13 @@ class _AuthBodyState extends State<_AuthBody> {
               constraints: const BoxConstraints(maxWidth: 520),
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(constraints.maxWidth < 500 ? 20 : 32),
-                child: Form(key: _formKey, child: _buildStep(state)),
+                child: Form(
+                  key: _formKey,
+                  child: AbsorbPointer(
+                    absorbing: state.busy,
+                    child: _buildStep(state),
+                  ),
+                ),
               ),
             ),
           ),
@@ -97,15 +125,27 @@ class _AuthBodyState extends State<_AuthBody> {
       AccessStep.verification => _verification(),
       AccessStep.accountType => _accountType(state),
       AccessStep.profileSetup => _profileSetup(),
+      AccessStep.resetPassword => _resetPassword(),
+      AccessStep.signedIn => _signedIn(),
     };
-    if (state.notice == AccessNotice.none) return content;
+    if (state.notice == AccessNotice.none &&
+        state.feedback == null &&
+        !state.busy) {
+      return content;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: _noticePanel(copy.notice(state.notice)),
-        ),
+        if (state.busy) const LinearProgressIndicator(),
+        if (state.notice != AccessNotice.none || state.feedback != null)
+          Semantics(
+            liveRegion: true,
+            child: _noticePanel(
+              state.feedback == null
+                  ? copy.notice(state.notice)
+                  : copy.feedback(state.feedback!),
+            ),
+          ),
         const SizedBox(height: 16),
         content,
       ],
@@ -127,7 +167,12 @@ class _AuthBodyState extends State<_AuthBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(title, copy.localOnly),
+        _heading(
+          title,
+          cubit.connected
+              ? copy.text('Index Logistics account', 'حساب إندكس لوجيستكس')
+              : copy.localOnly,
+        ),
         if (isSignUp) ...[
           _field(_name, copy.fullName, validator: _required),
           const SizedBox(height: 14),
@@ -143,7 +188,9 @@ class _AuthBodyState extends State<_AuthBody> {
           _password,
           copy.password,
           obscure: true,
-          validator: _passwordValidator,
+          validator: cubit.connected && !isSignUp
+              ? _required
+              : _passwordValidator,
         ),
         if (!isSignUp)
           Align(
@@ -157,8 +204,20 @@ class _AuthBodyState extends State<_AuthBody> {
         SizedBox(
           height: 52,
           child: FilledButton(
-            onPressed: () {
+            onPressed: () async {
               if (!(_formKey.currentState?.validate() ?? false)) return;
+              if (cubit.connected) {
+                if (isSignUp) {
+                  await cubit.register(_name.text, _email.text, _password.text);
+                } else {
+                  await cubit.signIn(_email.text, _password.text);
+                }
+                if (mounted && cubit.profile != null) {
+                  _password.clear();
+                  _name.text = cubit.profile!.name;
+                }
+                return;
+              }
               if (isSignUp) {
                 cubit.goTo(AccessStep.verification);
               } else {
@@ -166,11 +225,20 @@ class _AuthBodyState extends State<_AuthBody> {
                 _showNotice(AccessNotice.signInUnavailable);
               }
             },
-            child: Text(isSignUp ? copy.continueLabel : copy.signIn),
+            child: Text(
+              isSignUp && !cubit.connected ? copy.continueLabel : title,
+            ),
           ),
         ),
         const SizedBox(height: 20),
-        _previewFootnote(),
+        if (!cubit.connected) _previewFootnote(),
+        if (!isSignUp &&
+            cubit.connected &&
+            widget.state.feedback == 'EMAIL_UNVERIFIED')
+          TextButton(
+            onPressed: () => cubit.goTo(AccessStep.verification),
+            child: Text(copy.verification),
+          ),
         if (!isSignUp)
           TextButton(
             onPressed: () => cubit.goTo(AccessStep.signUp),
@@ -183,7 +251,15 @@ class _AuthBodyState extends State<_AuthBody> {
   Widget _forgotPassword() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _heading(copy.forgot, copy.localOnly),
+      _heading(
+        copy.forgot,
+        cubit.connected
+            ? copy.text(
+                'Request a password reset code.',
+                'اطلب رمزاً لتغيير كلمة المرور.',
+              )
+            : copy.localOnly,
+      ),
       _field(
         _email,
         copy.email,
@@ -194,24 +270,58 @@ class _AuthBodyState extends State<_AuthBody> {
       FilledButton(
         onPressed: () {
           if (!(_formKey.currentState?.validate() ?? false)) return;
-          _showNotice(AccessNotice.recoveryUnavailable);
+          if (cubit.connected) {
+            _code.clear();
+            _password.clear();
+            cubit.requestReset(_email.text);
+          } else {
+            _showNotice(AccessNotice.recoveryUnavailable);
+          }
         },
-        child: Text(copy.continueLabel),
+        child: Text(
+          cubit.connected
+              ? copy.text('Request reset code', 'طلب رمز الاستعادة')
+              : copy.continueLabel,
+        ),
       ),
       const SizedBox(height: 20),
-      _previewFootnote(),
+      if (!cubit.connected) _previewFootnote(),
     ],
   );
 
   Widget _verification() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _heading(copy.verification, copy.verificationBody),
-      _previewFootnote(),
+      _heading(
+        copy.verification,
+        cubit.connected
+            ? copy.text(
+                'Enter the code from the local test mailbox and your password.',
+                'أدخل الرمز من صندوق البريد المحلي وكلمة المرور.',
+              )
+            : copy.verificationBody,
+      ),
+      if (cubit.connected) ...[
+        _codeField(),
+        const SizedBox(height: 14),
+        _field(_password, copy.password, obscure: true, validator: _required),
+      ] else
+        _previewFootnote(),
       const SizedBox(height: 18),
       FilledButton(
-        onPressed: () => cubit.goTo(AccessStep.accountType),
-        child: Text(copy.accessPreview),
+        onPressed: () async {
+          if (!cubit.connected) {
+            cubit.goTo(AccessStep.accountType);
+            return;
+          }
+          if (!(_formKey.currentState?.validate() ?? false)) return;
+          await cubit.verify(_code.text.trim(), _password.text);
+          if (mounted && cubit.state.step == AccessStep.signIn) {
+            _code.clear();
+            _password.clear();
+          }
+        },
+        child: Text(cubit.connected ? copy.verification : copy.accessPreview),
       ),
     ],
   );
@@ -219,7 +329,15 @@ class _AuthBodyState extends State<_AuthBody> {
   Widget _accountType(AccessState state) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _heading(copy.accountType, copy.localOnly),
+      _heading(
+        copy.accountType,
+        cubit.connected
+            ? copy.text(
+                'Choose how you use Index Logistics.',
+                'اختر طريقة استخدامك لإندكس لوجيستكس.',
+              )
+            : copy.localOnly,
+      ),
       RadioGroup<AccountType>(
         groupValue: state.accountType,
         onChanged: (value) {
@@ -248,32 +366,125 @@ class _AuthBodyState extends State<_AuthBody> {
         onPressed: state.accountType == null
             ? null
             : () => cubit.goTo(AccessStep.profileSetup),
-        child: Text(copy.continueLabel),
+        child: Text(
+          cubit.connected
+              ? copy.text('Continue', 'متابعة')
+              : copy.continueLabel,
+        ),
       ),
       const SizedBox(height: 20),
-      _previewFootnote(),
+      if (!cubit.connected) _previewFootnote(),
     ],
   );
 
   Widget _profileSetup() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _heading(copy.profileSetup, copy.profileBody),
+      _heading(
+        copy.profileSetup,
+        cubit.connected
+            ? copy.text(
+                'Update your name and account type.',
+                'حدّث اسمك ونوع حسابك.',
+              )
+            : copy.profileBody,
+      ),
       _field(_name, copy.fullName, validator: _required),
       const SizedBox(height: 14),
-      _field(_company, copy.company),
+      if (!cubit.connected) _field(_company, copy.company),
       const SizedBox(height: 18),
       FilledButton(
         onPressed: () {
           if (!(_formKey.currentState?.validate() ?? false)) return;
-          _showNotice(AccessNotice.profilePreview);
+          if (cubit.connected) {
+            cubit.saveProfile(_name.text);
+          } else {
+            _showNotice(AccessNotice.profilePreview);
+          }
         },
-        child: Text(copy.continueLabel),
+        child: Text(
+          cubit.connected
+              ? copy.text('Save profile', 'حفظ الملف')
+              : copy.continueLabel,
+        ),
       ),
       const SizedBox(height: 20),
-      _previewFootnote(),
+      if (!cubit.connected) _previewFootnote(),
     ],
   );
+
+  Widget _codeField() => _field(
+    _code,
+    copy.text('Email code', 'رمز البريد'),
+    obscure: true,
+    validator: _required,
+  );
+
+  Widget _resetPassword() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _heading(
+        copy.text('Reset password', 'تغيير كلمة المرور'),
+        copy.text(
+          'Use the code from the local test mailbox.',
+          'استخدم الرمز من صندوق البريد المحلي.',
+        ),
+      ),
+      _codeField(),
+      const SizedBox(height: 14),
+      _field(
+        _password,
+        copy.text('New password', 'كلمة المرور الجديدة'),
+        obscure: true,
+        validator: _passwordValidator,
+      ),
+      const SizedBox(height: 18),
+      FilledButton(
+        onPressed: () async {
+          if (!(_formKey.currentState?.validate() ?? false)) return;
+          await cubit.reset(_code.text.trim(), _password.text);
+          if (mounted && cubit.state.step == AccessStep.signIn) {
+            _code.clear();
+            _password.clear();
+          }
+        },
+        child: Text(copy.text('Reset password', 'تغيير كلمة المرور')),
+      ),
+    ],
+  );
+
+  Widget _signedIn() {
+    final profile = cubit.profile;
+    if (profile == null) return _credentials(isSignUp: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(profile.name, profile.email),
+        FilledButton(
+          onPressed: () {
+            final navigator = Navigator.of(context);
+            if (widget.fromHome) {
+              navigator.pop();
+            } else {
+              navigator.pushNamedAndRemoveUntil('/home', (_) => false);
+            }
+          },
+          child: Text(copy.text('Open Home', 'فتح الرئيسية')),
+        ),
+        TextButton(
+          onPressed: () {
+            _name.text = profile.name;
+            cubit.goTo(AccessStep.accountType);
+          },
+          child: Text(copy.text('Edit profile', 'تعديل الملف')),
+        ),
+        TextButton(
+          onPressed: cubit.signOut,
+          child: Text(copy.text('Sign out', 'تسجيل الخروج')),
+        ),
+      ],
+    );
+  }
 
   Widget _field(
     TextEditingController controller,
@@ -313,7 +524,10 @@ class _AuthBodyState extends State<_AuthBody> {
 
   String? _passwordValidator(String? value) {
     if (value == null || value.isEmpty) return copy.required;
-    return value.length >= 8 ? null : copy.shortPassword;
+    if (!cubit.connected) return value.length >= 8 ? null : copy.shortPassword;
+    return value.length >= 12 && value.length <= 128
+        ? null
+        : copy.text('Use 12–128 characters.', 'استخدم من 12 إلى 128 حرفاً.');
   }
 
   Widget _previewFootnote() => Container(

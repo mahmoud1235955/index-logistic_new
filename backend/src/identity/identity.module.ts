@@ -1,0 +1,196 @@
+import { Body, Controller, Delete, Get, Headers, HttpCode, Injectable, Module, Param, Patch, Post, Req } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { Database, DatabaseModule } from '../database';
+import { AuthService, publicProfile } from './auth.service';
+import { accountType, email, fail, loginPassword, name, parse, password, token, uuid } from './security';
+
+@Injectable()
+class AuthRateLimit {
+  private readonly buckets = new Map<string, { hits: number; until: number }>();
+
+  check(ip: string, group: string, limit: number) {
+    const now = Date.now();
+    const key = `${group}:${ip}`;
+    const current = this.buckets.get(key);
+    if (current && current.until > now) {
+      if (current.hits >= limit) fail(429, 'RATE_LIMITED');
+      current.hits++;
+      return;
+    }
+    if (this.buckets.size >= 2048) {
+      for (const [bucket, entry] of this.buckets) if (entry.until <= now) this.buckets.delete(bucket);
+      if (this.buckets.size >= 2048 && !this.buckets.has(key)) fail(429, 'RATE_LIMITED');
+    }
+    this.buckets.set(key, { hits: 1, until: now + 60_000 });
+  }
+}
+
+const credentials = z.strictObject({ email, password: loginPassword });
+const challenge = z.strictObject({ code: token, password });
+const refreshBody = z.strictObject({ refreshToken: token });
+
+@ApiTags('Authentication')
+@Controller('auth')
+class AuthController {
+  constructor(private readonly auth: AuthService, private readonly rate: AuthRateLimit) {}
+
+  @Post('register')
+  @HttpCode(202)
+  async register(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'email', 8);
+    await this.auth.register(parse(z.strictObject({ email, name, password }), body));
+    return { status: 'requestAccepted' };
+  }
+
+  @Post('verify-email')
+  @HttpCode(204)
+  async verify(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'credentials', 15);
+    const input = parse(challenge, body);
+    await this.auth.verifyEmail(input.code, input.password);
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  login(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'credentials', 15);
+    const input = parse(credentials, body);
+    return this.auth.login(input.email, input.password);
+  }
+
+  @Post('refresh')
+  @HttpCode(200)
+  refresh(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'session', 45);
+    return this.auth.refresh(parse(refreshBody, body).refreshToken);
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  async logout(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'session', 45);
+    await this.auth.logout(parse(refreshBody, body).refreshToken);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(202)
+  async forgot(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'email', 8);
+    await this.auth.requestReset(parse(z.strictObject({ email }), body).email);
+    return { status: 'requestAccepted' };
+  }
+
+  @Post('reset-password')
+  @HttpCode(204)
+  async reset(@Req() req: Request, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'credentials', 15);
+    const input = parse(challenge, body);
+    await this.auth.reset(input.code, input.password);
+  }
+}
+
+@ApiTags('Profile')
+@ApiBearerAuth()
+@Controller('me')
+class ProfileController {
+  constructor(private readonly auth: AuthService, private readonly db: Database) {}
+
+  @Get()
+  async get(@Headers('authorization') authorization: string | undefined) {
+    const id = await this.auth.identify(authorization);
+    const profile = await this.db.user.findUnique({ where: { id }, select: publicProfile });
+    if (!profile) fail(401, 'INVALID_SESSION');
+    return profile;
+  }
+
+  @Patch()
+  async update(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
+    const id = await this.auth.identify(authorization);
+    const data = parse(z.strictObject({ name, accountType }), body);
+    return this.db.user.update({ where: { id }, data, select: publicProfile });
+  }
+}
+
+@ApiTags('Organizations')
+@ApiBearerAuth()
+@Controller('organizations')
+class OrganizationsController {
+  constructor(private readonly auth: AuthService, private readonly db: Database) {}
+
+  @Get()
+  async list(@Headers('authorization') authorization: string | undefined) {
+    const userId = await this.auth.identify(authorization);
+    return this.db.membership.findMany({
+      where: { userId }, select: { role: true, organization: { select: { id: true, name: true } } },
+      orderBy: { organizationId: 'asc' }, take: 100,
+    });
+  }
+
+  @Post()
+  async create(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
+    const userId = await this.auth.identify(authorization);
+    const data = parse(z.strictObject({ name }), body);
+    return this.db.organization.create({
+      data: { ...data, memberships: { create: { userId, role: 'owner' } } },
+      select: { id: true, name: true },
+    });
+  }
+
+  @Get(':id')
+  async get(@Headers('authorization') authorization: string | undefined, @Param('id') id: string) {
+    const userId = await this.auth.identify(authorization);
+    const membership = await this.db.membership.findUnique({
+      where: { organizationId_userId: { organizationId: parse(uuid, id), userId } },
+      select: { role: true, organization: { select: { id: true, name: true } } },
+    });
+    if (!membership) fail(404, 'ORGANIZATION_NOT_FOUND');
+    return membership;
+  }
+
+  @Post(':id/members')
+  async add(@Headers('authorization') authorization: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    const userId = await this.auth.identify(authorization);
+    const organizationId = parse(uuid, id);
+    const input = parse(z.strictObject({ email, role: z.enum(['admin', 'member']) }), body);
+    return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId}::uuid FOR UPDATE`;
+      const caller = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId, userId } } });
+      if (!caller) fail(404, 'ORGANIZATION_NOT_FOUND');
+      if (caller.role === 'member' || (input.role === 'admin' && caller.role !== 'owner')) fail(403, 'FORBIDDEN');
+      const member = await tx.user.findUnique({ where: { email: input.email }, select: { id: true, emailVerifiedAt: true } });
+      if (!member?.emailVerifiedAt) fail(404, 'MEMBER_NOT_FOUND');
+      const where = { organizationId_userId: { organizationId, userId: member.id } };
+      if (await tx.membership.findUnique({ where })) fail(409, 'MEMBERSHIP_EXISTS');
+      return tx.membership.create({ data: { organizationId, userId: member.id, role: input.role },
+        select: { userId: true, role: true } });
+    });
+  }
+
+  @Delete(':id/members/:memberId')
+  @HttpCode(204)
+  async remove(@Headers('authorization') authorization: string | undefined, @Param('id') id: string, @Param('memberId') target: string) {
+    const userId = await this.auth.identify(authorization);
+    const organizationId = parse(uuid, id);
+    const memberId = parse(uuid, target);
+    await this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId}::uuid FOR UPDATE`;
+      const caller = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId, userId } } });
+      if (!caller) fail(404, 'ORGANIZATION_NOT_FOUND');
+      if (caller.role === 'member') fail(403, 'FORBIDDEN');
+      const where = { organizationId_userId: { organizationId, userId: memberId } };
+      const member = await tx.membership.findUnique({ where });
+      if (!member) fail(404, 'MEMBER_NOT_FOUND');
+      if (member.role === 'owner' || (caller.role === 'admin' && member.role !== 'member')) fail(403, 'FORBIDDEN');
+      await tx.membership.delete({ where });
+    });
+  }
+}
+
+@Module({
+  imports: [DatabaseModule],
+  controllers: [AuthController, ProfileController, OrganizationsController],
+  providers: [AuthService, AuthRateLimit],
+})
+export class IdentityModule {}

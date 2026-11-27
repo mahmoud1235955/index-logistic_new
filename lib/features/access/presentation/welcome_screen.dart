@@ -5,6 +5,7 @@ import '../../../app/cubit/app_cubit.dart';
 import '../../../app/cubit/app_state.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../domain/access_flow.dart';
+import '../domain/auth_repository.dart';
 import 'access_brand.dart';
 import 'access_copy.dart';
 import 'auth_preview_screen.dart';
@@ -50,7 +51,14 @@ class WelcomeScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 24),
-                      _PreviewNotice(text: copy.localOnly),
+                      _PreviewNotice(
+                        text: context.read<AuthRepository?>() == null
+                            ? copy.localOnly
+                            : copy.text(
+                                'Local development · email uses a test mailbox',
+                                'تطوير محلي · البريد يستخدم صندوق اختبار',
+                              ),
+                      ),
                       const SizedBox(height: 20),
                       Semantics(
                         button: true,

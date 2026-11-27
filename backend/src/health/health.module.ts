@@ -19,7 +19,10 @@ class HealthController {
   @ApiOperation({ summary: 'Check database connectivity and the initial schema' })
   async ready() {
     try {
-      await this.database.serviceCategory.findFirst({ select: { id: true } });
+      await Promise.all([
+        this.database.serviceCategory.findFirst({ select: { id: true } }),
+        this.database.user.findFirst({ select: { id: true } }),
+      ]);
       return { status: 'ready', database: 'up' };
     } catch {
       this.logger.warn('Database readiness check failed');

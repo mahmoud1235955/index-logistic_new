@@ -1,0 +1,190 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../domain/access_flow.dart';
+import '../domain/auth_repository.dart';
+
+class HttpAuthRepository implements AuthRepository {
+  HttpAuthRepository(this.baseUrl, this.client);
+
+  final Uri baseUrl;
+  final http.Client client;
+  String? _access;
+  String? _refresh;
+  Future<void>? _rotation;
+
+  @override
+  AuthProfile? profile;
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    Map<String, String>? data,
+    String? access,
+  }) async {
+    try {
+      final request = http.Request(method, baseUrl.resolve(path));
+      if (access != null) request.headers['Authorization'] = 'Bearer $access';
+      if (data != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(data);
+      }
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode == 204) return const {};
+      final body =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthFailure(body['errorCode'] as String? ?? 'UNAVAILABLE');
+      }
+      return body;
+    } on AuthFailure {
+      rethrow;
+    } on Exception {
+      throw const AuthFailure('UNAVAILABLE');
+    } on TypeError {
+      throw const AuthFailure('UNAVAILABLE');
+    }
+  }
+
+  @override
+  Future<void> register(String name, String email, String password) async {
+    await _send(
+      'POST',
+      'auth/register',
+      data: {'name': name, 'email': email, 'password': password},
+    );
+  }
+
+  @override
+  Future<void> verify(String code, String password) async {
+    await _send(
+      'POST',
+      'auth/verify-email',
+      data: {'code': code, 'password': password},
+    );
+  }
+
+  @override
+  Future<AuthProfile> signIn(String email, String password) async {
+    final tokens = await _send(
+      'POST',
+      'auth/login',
+      data: {'email': email, 'password': password},
+    );
+    _setTokens(tokens);
+    try {
+      return _readProfile(await _authorized('GET', 'me'));
+    } catch (_) {
+      try {
+        await signOut();
+      } on AuthFailure {
+        _clear();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> requestReset(String email) async {
+    await _send('POST', 'auth/forgot-password', data: {'email': email});
+  }
+
+  @override
+  Future<void> reset(String code, String password) async {
+    await _send(
+      'POST',
+      'auth/reset-password',
+      data: {'code': code, 'password': password},
+    );
+    _clear();
+  }
+
+  @override
+  Future<AuthProfile> saveProfile(String name, AccountType type) async =>
+      _readProfile(
+        await _authorized('PATCH', 'me', {
+          'name': name,
+          'accountType': type.name,
+        }),
+      );
+
+  @override
+  Future<void> signOut() async {
+    final refresh = _refresh;
+    if (refresh == null) throw const AuthFailure('AUTH_REQUIRED');
+    await _send('POST', 'auth/logout', data: {'refreshToken': refresh});
+    _clear();
+  }
+
+  Future<Map<String, dynamic>> _authorized(
+    String method,
+    String path, [
+    Map<String, String>? data,
+  ]) async {
+    final sent = _access;
+    if (sent == null) throw const AuthFailure('AUTH_REQUIRED');
+    try {
+      return await _send(method, path, data: data, access: sent);
+    } on AuthFailure catch (error) {
+      if (error.code != 'INVALID_SESSION') rethrow;
+      if (_access == sent) {
+        await (_rotation ??= _rotate().whenComplete(() => _rotation = null));
+      }
+      final refreshed = _access;
+      if (refreshed == null) throw const AuthFailure('AUTH_REQUIRED');
+      return _send(method, path, data: data, access: refreshed);
+    }
+  }
+
+  Future<void> _rotate() async {
+    final refresh = _refresh;
+    if (refresh == null) throw const AuthFailure('AUTH_REQUIRED');
+    try {
+      _setTokens(
+        await _send('POST', 'auth/refresh', data: {'refreshToken': refresh}),
+      );
+    } on AuthFailure catch (error) {
+      if (error.code == 'INVALID_SESSION') _clear();
+      rethrow;
+    }
+  }
+
+  void _setTokens(Map<String, dynamic> data) {
+    final access = data['accessToken'];
+    final refresh = data['refreshToken'];
+    if (access is! String ||
+        refresh is! String ||
+        access.isEmpty ||
+        refresh.isEmpty) {
+      throw const AuthFailure('UNAVAILABLE');
+    }
+    _access = access;
+    _refresh = refresh;
+  }
+
+  AuthProfile _readProfile(Map<String, dynamic> data) {
+    final name = data['name'];
+    final email = data['email'];
+    if (name is! String || email is! String) {
+      throw const AuthFailure('UNAVAILABLE');
+    }
+    return profile = AuthProfile(
+      name: name,
+      email: email,
+      accountType: AccountType.values
+          .where((type) => type.name == data['accountType'])
+          .firstOrNull,
+    );
+  }
+
+  void _clear() {
+    _access = null;
+    _refresh = null;
+    profile = null;
+  }
+}

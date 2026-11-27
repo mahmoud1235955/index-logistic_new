@@ -3,6 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../access/domain/access_flow.dart';
+import '../../access/domain/auth_repository.dart';
+import '../../access/presentation/auth_preview_screen.dart';
 import '../domain/local_workspace.dart';
 import 'admin_workspace.dart';
 import 'commercial_board.dart';
@@ -168,6 +171,20 @@ class AccountWorkspace extends StatelessWidget {
       WorkspaceNotice(copy: copy, message: copy.accountDescription),
       AdaptiveGrid(
         children: [
+          if (context.read<AuthRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local(
+                'Account sign-in and profile',
+                'تسجيل الدخول والملف الشخصي',
+              ),
+              onTap: () => openWorkspace(
+                context,
+                const AuthPreviewScreen(
+                  initialStep: AccessStep.signIn,
+                  fromHome: true,
+                ),
+              ),
+            ),
           WorkspaceLink(
             label: copy.local(
               'Walkthrough and glossary',

@@ -67,4 +67,53 @@ class AccessCopy {
     AccountType.exporter => exporter,
     AccountType.serviceProvider => serviceProvider,
   };
+
+  String text(String english, String arabic) => ar ? arabic : english;
+
+  String feedback(String code) => switch (code) {
+    'REQUEST_ACCEPTED' => text(
+      'Request accepted. If eligible, check the local test mailbox for a code.',
+      'تم قبول الطلب. إذا كان مؤهلاً، فتحقق من صندوق البريد المحلي بحثاً عن الرمز.',
+    ),
+    'EMAIL_VERIFIED' => text(
+      'Email verified. Sign in to continue.',
+      'تم التحقق من البريد. سجّل الدخول للمتابعة.',
+    ),
+    'PASSWORD_RESET' => text(
+      'Password reset. Sign in with your new password.',
+      'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
+    ),
+    'EMAIL_UNVERIFIED' => text(
+      'Verify your email before signing in.',
+      'تحقق من بريدك الإلكتروني قبل تسجيل الدخول.',
+    ),
+    'INVALID_CREDENTIALS' => text(
+      'Email or password is incorrect.',
+      'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+    ),
+    'INVALID_CODE' => text(
+      'The code or password is invalid, or the code has expired.',
+      'الرمز أو كلمة المرور غير صالحة، أو انتهت صلاحية الرمز.',
+    ),
+    'RATE_LIMITED' => text(
+      'Too many attempts. Try again in a minute.',
+      'محاولات كثيرة. حاول مرة أخرى بعد دقيقة.',
+    ),
+    'EMAIL_UNAVAILABLE' => text(
+      'The email service could not accept the request.',
+      'تعذّر على خدمة البريد قبول الطلب.',
+    ),
+    'INVALID_INPUT' => text(
+      'Check the information you entered.',
+      'تحقق من المعلومات التي أدخلتها.',
+    ),
+    'INVALID_SESSION' || 'AUTH_REQUIRED' => text(
+      'Your session ended. Sign in again.',
+      'انتهت جلستك. سجّل الدخول مرة أخرى.',
+    ),
+    _ => text(
+      'The account service is unavailable. Try again.',
+      'خدمة الحساب غير متاحة. حاول مرة أخرى.',
+    ),
+  };
 }

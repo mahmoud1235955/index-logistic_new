@@ -2,15 +2,17 @@ import 'dotenv/config';
 import 'reflect-metadata';
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { readEnvironment } from './config';
 import { HealthModule } from './health/health.module';
+import { IdentityModule } from './identity/identity.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
 
-@Module({ imports: [HealthModule, TaxonomyModule] })
+@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule] })
 class AppModule {}
 
 @Catch()
@@ -32,7 +34,7 @@ class ApiErrorFilter implements ExceptionFilter {
 
 async function bootstrap() {
   const config = readEnvironment(process.env);
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   app.getHttpAdapter().getInstance().disable('x-powered-by');
   app.use(helmet({
     strictTransportSecurity: false,
@@ -44,18 +46,20 @@ async function bootstrap() {
     next();
   });
   app.useGlobalFilters(new ApiErrorFilter());
+  app.useBodyParser('json', { limit: '8kb' });
+  if (config.webOrigin) app.enableCors({ origin: config.webOrigin, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
 
   if (config.development) {
-    const spec = new DocumentBuilder().setTitle('Index Logistics API').setVersion('1').build();
+    const spec = new DocumentBuilder().setTitle('Index Logistics API').setVersion('1').addBearerAuth().build();
     SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, spec));
   }
   await app.listen(config.port, '127.0.0.1');
 }
 
 void bootstrap().catch((error: unknown) => {
-  const message = error instanceof Error && /^(PORT|NODE_ENV|DATABASE_URL) must /.test(error.message)
+  const message = error instanceof Error && /^(PORT|NODE_ENV|DATABASE_URL|WEB_ORIGIN|MAILPIT_PORT) must /.test(error.message)
     ? error.message
     : 'Backend startup failed. Check local configuration and port availability.';
   Logger.error(message);

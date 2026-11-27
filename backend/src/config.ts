@@ -4,6 +4,7 @@ export interface Environment {
   port: number;
   development: boolean;
   databaseUrl: string;
+  webOrigin?: string;
 }
 
 export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
@@ -23,5 +24,13 @@ export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
       url.searchParams.has('host') || url.searchParams.has('hostaddr')) {
     throw new Error('DATABASE_URL must identify a local PostgreSQL database with credentials');
   }
-  return { port, development: mode === 'development', databaseUrl };
+  const webOrigin = env.WEB_ORIGIN ?? (mode === 'development' ? 'http://127.0.0.1:8765' : undefined);
+  if (webOrigin && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}$/.test(webOrigin)) {
+    throw new Error('WEB_ORIGIN must be a loopback HTTP origin with a port');
+  }
+  const mailpitPort = Number(env.MAILPIT_PORT ?? '8025');
+  if (!Number.isInteger(mailpitPort) || mailpitPort < 1 || mailpitPort > 65535) {
+    throw new Error('MAILPIT_PORT must be an integer from 1 to 65535');
+  }
+  return { port, development: mode === 'development', databaseUrl, webOrigin };
 }
