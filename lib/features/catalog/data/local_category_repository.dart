@@ -1,10 +1,14 @@
 import '../domain/service_category.dart';
 
 /// V4 section 5, pages 5–9. English text is a local translation.
-class LocalCategoryRepository {
+class LocalCategoryRepository implements CategoryRepository {
   const LocalCategoryRepository();
 
+  @override
   List<ServiceCategory> get categories => _categories;
+
+  @override
+  Future<List<ServiceCategory>> loadCategories() async => _categories;
 }
 
 const _categories = <ServiceCategory>[

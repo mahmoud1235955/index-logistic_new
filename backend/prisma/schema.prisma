@@ -9,10 +9,18 @@ datasource db {
 }
 
 model ServiceCategory {
-  id        String @id @db.VarChar(6)
-  nameAr    String @map("name_ar") @db.VarChar(200)
-  nameEn    String @map("name_en") @db.VarChar(200)
-  published Boolean @default(false)
+  id            String    @id @db.VarChar(6)
+  nameAr        String    @map("name_ar") @db.VarChar(200)
+  nameEn        String    @map("name_en") @db.VarChar(200)
+  published     Boolean   @default(false)
+  slug          String?   @unique
+  descriptionAr String?   @map("description_ar")
+  descriptionEn String?   @map("description_en")
+  type          String?
+  futureNameAr  String?   @map("future_name_ar")
+  futureNameEn  String?   @map("future_name_en")
+  futurePhase   String?   @map("future_phase")
+  companies     Company[]
 
   @@map("service_categories")
 }
@@ -35,15 +43,16 @@ enum MembershipRole {
 }
 
 model User {
-  id              String          @id @default(uuid()) @db.Uuid
-  email           String          @unique
-  passwordHash    String
-  emailVerifiedAt DateTime?
-  name            String          @db.VarChar(120)
-  accountType     AccountType?
-  sessions        Session[]
-  challenges      EmailChallenge[]
-  memberships     Membership[]
+  id                String           @id @default(uuid()) @db.Uuid
+  email             String           @unique
+  passwordHash      String
+  emailVerifiedAt   DateTime?
+  name              String           @db.VarChar(120)
+  accountType       AccountType?
+  sessions          Session[]
+  challenges        EmailChallenge[]
+  memberships       Membership[]
+  directoryReviewer Boolean          @default(false)
 }
 
 model Session {
@@ -82,6 +91,7 @@ model Organization {
   id          String       @id @default(uuid()) @db.Uuid
   name        String       @db.VarChar(120)
   memberships Membership[]
+  companies   Company[]
 }
 
 model Membership {
@@ -93,4 +103,156 @@ model Membership {
 
   @@id([organizationId, userId])
   @@index([userId])
+}
+
+model Sector {
+  id            String    @id @db.VarChar(6)
+  nameAr        String    @db.VarChar(200)
+  nameEn        String    @db.VarChar(200)
+  descriptionAr String
+  descriptionEn String
+  companies     Company[]
+  products      Product[]
+}
+
+model Country {
+  code              String          @id @db.VarChar(2)
+  nameAr            String          @db.VarChar(200)
+  nameEn            String          @db.VarChar(200)
+  published         Boolean         @default(false)
+  companies         Company[]
+  branches          Branch[]
+  hsCodes           HsCode[]
+  tradeOrigins      TradeEvidence[] @relation("TradeOrigin")
+  tradeDestinations TradeEvidence[] @relation("TradeDestination")
+}
+
+model Product {
+  id                String                    @id @default(uuid()) @db.Uuid
+  slug              String                    @unique @db.VarChar(120)
+  nameAr            String                    @db.VarChar(200)
+  nameEn            String                    @db.VarChar(200)
+  aliases           String[]                  @default([])
+  published         Boolean                   @default(false)
+  source            String
+  sourceReference   String
+  reviewedAt        DateTime?                 @db.Date
+  parentId          String?                   @db.Uuid
+  parent            Product?                  @relation("ProductTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children          Product[]                 @relation("ProductTree")
+  sectors           Sector[]
+  companies         Company[]
+  hsClassifications ProductHsClassification[]
+  tradeEvidence     TradeEvidence[]
+
+  @@index([parentId])
+  @@index([published, id])
+}
+
+model HsCode {
+  id              String                    @id @default(uuid()) @db.Uuid
+  system          String                    @db.VarChar(60)
+  edition         String                    @db.VarChar(40)
+  countryCode     String                    @db.VarChar(2)
+  country         Country                   @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  code            String                    @db.VarChar(12)
+  nameAr          String                    @db.VarChar(200)
+  nameEn          String                    @db.VarChar(200)
+  effectiveFrom   DateTime                  @db.Date
+  effectiveUntil  DateTime?                 @db.Date
+  source          String
+  sourceReference String
+  published       Boolean                   @default(false)
+  classifications ProductHsClassification[]
+
+  @@unique([system, edition, countryCode, code, effectiveFrom])
+  @@index([countryCode, code])
+  @@index([published, id])
+}
+
+model ProductHsClassification {
+  productId       String    @db.Uuid
+  hsCodeId        String    @db.Uuid
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  hsCode          HsCode    @relation(fields: [hsCodeId], references: [id], onDelete: Cascade)
+  sourceReference String
+  reviewedAt      DateTime? @db.Date
+  confirmed       Boolean   @default(false)
+
+  @@id([productId, hsCodeId])
+  @@index([hsCodeId])
+}
+
+enum CompanyVerification {
+  unverified
+  reviewed
+  verified
+}
+
+model Company {
+  id                    String              @id @default(uuid()) @db.Uuid
+  organizationId        String              @db.Uuid
+  organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  countryCode           String              @db.VarChar(2)
+  country               Country             @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  nameAr                String              @db.VarChar(200)
+  nameEn                String              @db.VarChar(200)
+  normalizedName        String              @db.VarChar(200)
+  registrationId        String?             @db.VarChar(120)
+  activityAr            String
+  activityEn            String
+  source                String
+  sourceReference       String
+  reviewStatus          CompanyVerification @default(unverified)
+  reviewedAt            DateTime?           @db.Date
+  reviewedBy            String?             @db.Uuid
+  publicReviewReference String?
+  published             Boolean             @default(false)
+  revision              Int                 @default(1)
+  branches              Branch[]
+  sectors               Sector[]
+  categories            ServiceCategory[]
+  products              Product[]
+  tradeEvidence         TradeEvidence[]
+
+  @@unique([countryCode, normalizedName])
+  @@unique([countryCode, registrationId])
+  @@index([organizationId, id])
+  @@index([published, id])
+}
+
+model Branch {
+  id              String  @id @default(uuid()) @db.Uuid
+  companyId       String  @db.Uuid
+  company         Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  countryCode     String  @db.VarChar(2)
+  country         Country @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  branchKey       String  @db.VarChar(100)
+  nameAr          String  @db.VarChar(200)
+  nameEn          String  @db.VarChar(200)
+  cityAr          String  @db.VarChar(200)
+  cityEn          String  @db.VarChar(200)
+  sourceReference String
+
+  @@unique([companyId, branchKey])
+  @@index([countryCode])
+}
+
+model TradeEvidence {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId       String    @db.Uuid
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  originCode      String    @db.VarChar(2)
+  origin          Country   @relation("TradeOrigin", fields: [originCode], references: [code], onDelete: Restrict)
+  destinationCode String    @db.VarChar(2)
+  destination     Country   @relation("TradeDestination", fields: [destinationCode], references: [code], onDelete: Restrict)
+  observedOn      DateTime  @db.Date
+  source          String
+  sourceReference String    @db.VarChar(300)
+  reviewedAt      DateTime? @db.Date
+
+  @@unique([companyId, productId, originCode, destinationCode, observedOn, sourceReference], map: "trade_evidence_identity")
+  @@index([productId, originCode, destinationCode])
 }

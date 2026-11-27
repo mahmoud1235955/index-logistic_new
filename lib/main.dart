@@ -3,19 +3,23 @@ import 'package:http/http.dart' as http;
 
 import 'app.dart';
 import 'features/access/data/http_auth_repository.dart';
+import 'features/directory/data/http_directory_repository.dart';
 
 void main() {
   const api = String.fromEnvironment(
     'INDEX_API_URL',
     defaultValue: 'http://127.0.0.1:3000/api/v1/',
   );
+  final url = Uri.parse(api.endsWith('/') ? api : '$api/');
+  final client = http.Client();
+  final directory = HttpDirectoryRepository(url, client);
   runApp(
     IndexLogisticsApp(
       showSplash: true,
-      authRepository: HttpAuthRepository(
-        Uri.parse(api.endsWith('/') ? api : '$api/'),
-        http.Client(),
-      ),
+      authRepository: HttpAuthRepository(url, client),
+      homeRepository: directory,
+      categoryRepository: directory,
+      directoryRepository: directory,
     ),
   );
 }

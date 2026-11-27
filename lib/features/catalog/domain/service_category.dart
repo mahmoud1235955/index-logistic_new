@@ -4,6 +4,11 @@ enum CategoryPhase { p1, p2, p3 }
 
 enum CategoryReadiness { preview }
 
+abstract interface class CategoryRepository {
+  List<ServiceCategory> get categories;
+  Future<List<ServiceCategory>> loadCategories();
+}
+
 class CategoryCapability {
   const CategoryCapability({
     required this.nameAr,

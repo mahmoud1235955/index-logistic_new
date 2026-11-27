@@ -57,8 +57,10 @@ class CompanyCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      company.name,
-                      textDirection: TextDirection.ltr,
+                      company.localizedName(copy.isArabic),
+                      textDirection: company.nameAr == null
+                          ? TextDirection.ltr
+                          : null,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ],

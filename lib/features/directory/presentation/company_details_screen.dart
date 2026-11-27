@@ -21,8 +21,8 @@ class CompanyDetailsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          company.name,
-          textDirection: TextDirection.ltr,
+          company.localizedName(copy.isArabic),
+          textDirection: company.nameAr == null ? TextDirection.ltr : null,
           textAlign: TextAlign.end,
         ),
       ),
@@ -45,8 +45,10 @@ class CompanyDetailsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        company.name,
-                        textDirection: TextDirection.ltr,
+                        company.localizedName(copy.isArabic),
+                        textDirection: company.nameAr == null
+                            ? TextDirection.ltr
+                            : null,
                         textAlign: TextAlign.end,
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
@@ -93,11 +95,28 @@ class CompanyDetailsScreen extends StatelessWidget {
                         copy.primaryDataSourceLabel,
                         source ?? copy.unavailable,
                       ),
+                      if (company.isVerified)
+                        _field(
+                          context,
+                          copy.isArabic
+                              ? 'مرجع التحقق المنشور'
+                              : 'Public verification reference',
+                          company.verificationEvidence!.reference,
+                        ),
                       const SizedBox(height: 12),
-                      Text(
-                        copy.sectorDemoNote,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
+                      for (final branch in company.branches)
+                        _field(
+                          context,
+                          copy.isArabic ? 'الفرع' : 'Branch',
+                          copy.isArabic
+                              ? '${branch.nameAr} · ${branch.cityAr}'
+                              : '${branch.nameEn} · ${branch.cityEn}',
+                        ),
+                      if (company.id == null)
+                        Text(
+                          copy.sectorDemoNote,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
                     ],
                   ),
                 ),

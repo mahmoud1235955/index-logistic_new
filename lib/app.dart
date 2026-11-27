@@ -9,6 +9,8 @@ import 'core/theme/app_theme.dart';
 import 'features/access/presentation/splash_screen.dart';
 import 'features/access/presentation/welcome_screen.dart';
 import 'features/access/domain/auth_repository.dart';
+import 'features/catalog/domain/service_category.dart';
+import 'features/directory/domain/directory_repository.dart';
 import 'features/home/data/home_mock_data.dart';
 import 'features/home/domain/home_repository.dart';
 import 'features/home/presentation/cubit/home_cubit.dart';
@@ -20,15 +22,19 @@ class IndexLogisticsApp extends StatelessWidget {
     this.homeRepository,
     this.showSplash = false,
     this.authRepository,
+    this.categoryRepository,
+    this.directoryRepository,
   });
 
   final HomeRepository? homeRepository;
   final bool showSplash;
   final AuthRepository? authRepository;
+  final CategoryRepository? categoryRepository;
+  final DirectoryRepository? directoryRepository;
 
   @override
   Widget build(BuildContext context) {
-    final app = BlocProvider(
+    Widget app = BlocProvider(
       create: (_) => AppCubit(),
       child: _IndexLogisticsAppView(
         homeRepository: homeRepository,
@@ -36,12 +42,27 @@ class IndexLogisticsApp extends StatelessWidget {
       ),
     );
     final repository = authRepository;
-    return repository == null
-        ? app
-        : RepositoryProvider<AuthRepository>.value(
-            value: repository,
-            child: app,
-          );
+    if (repository != null) {
+      app = RepositoryProvider<AuthRepository>.value(
+        value: repository,
+        child: app,
+      );
+    }
+    final catalog = categoryRepository;
+    if (catalog != null) {
+      app = RepositoryProvider<CategoryRepository>.value(
+        value: catalog,
+        child: app,
+      );
+    }
+    final directory = directoryRepository;
+    if (directory != null) {
+      app = RepositoryProvider<DirectoryRepository>.value(
+        value: directory,
+        child: app,
+      );
+    }
+    return app;
   }
 }
 

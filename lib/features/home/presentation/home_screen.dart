@@ -15,6 +15,7 @@ import '../../journeys/presentation/directory_workspace.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
 import '../../vehicle/presentation/vehicle_screen.dart';
 import '../../../features/directory/domain/company.dart';
+import '../../../features/directory/domain/directory_repository.dart';
 import '../../../features/directory/presentation/company_card.dart';
 import '../../../features/directory/presentation/company_details_screen.dart';
 import '../domain/home_entry_point.dart';
@@ -290,6 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final companies = state.featuredCompanies.where((company) {
       return query.isEmpty ||
           company.name.toLowerCase().contains(query) ||
+          (company.nameAr?.contains(query) ?? false) ||
           company.businessActivity.toLowerCase().contains(query) ||
           (company.productCategory?.toLowerCase().contains(query) ?? false) ||
           (company.country?.toLowerCase().contains(query) ?? false) ||
@@ -880,7 +882,12 @@ class _HomeScreenState extends State<HomeScreen> {
     children: [
       SectionHeading(
         title: copy.featuredTitle,
-        subtitle: copy.featuredSubtitle,
+        subtitle: context.read<DirectoryRepository?>() == null
+            ? copy.featuredSubtitle
+            : copy.local(
+                'Published directory profiles.',
+                'ملفات الدليل المنشورة.',
+              ),
         action: copy.seeAll,
         onAction: onSeeAll,
       ),
@@ -888,7 +895,12 @@ class _HomeScreenState extends State<HomeScreen> {
         AppStatePanel(
           state: AppViewState.empty,
           copy: copy,
-          message: copy.noCompanies,
+          message: context.read<DirectoryRepository?>() == null
+              ? copy.noCompanies
+              : copy.local(
+                  'No published companies yet.',
+                  'لا توجد شركات منشورة بعد.',
+                ),
           actionLabel: copy.seeAll,
           onAction: onSeeAll,
         )
@@ -930,12 +942,27 @@ class _HomeScreenState extends State<HomeScreen> {
     Sector sector,
     List<Company> companies,
   ) {
+    final live = context.read<DirectoryRepository?>() != null;
+    final sectors = context.read<HomeCubit>().state.sectors;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SectorDetailsScreen(
+        builder: (routeContext) => SectorDetailsScreen(
           sector: sector,
           companies: companies,
           copy: copy,
+          onBrowseCompanies: live
+              ? () => openWorkspace(
+                  routeContext,
+                  DirectoryWorkspace(
+                    copy: copy,
+                    workspace: _workspace,
+                    sectors: sectors,
+                    companies: const [],
+                    sectorsFirst: true,
+                    initialSector: sector.id,
+                  ),
+                )
+              : null,
           onHome: () {
             Navigator.of(context).pop();
             context.read<HomeCubit>().selectTab(0);

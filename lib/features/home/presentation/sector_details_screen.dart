@@ -16,17 +16,19 @@ class SectorDetailsScreen extends StatelessWidget {
     required this.companies,
     required this.copy,
     required this.onHome,
+    this.onBrowseCompanies,
   });
 
   final Sector sector;
   final List<Company> companies;
   final AppCopy copy;
   final VoidCallback onHome;
+  final VoidCallback? onBrowseCompanies;
 
   @override
   Widget build(BuildContext context) {
     final relatedCompanies = companies
-        .where((company) => company.sectorId == sector.id)
+        .where((company) => company.inSector(sector.id))
         .toList();
     final title = copy.isArabic ? sector.titleAr : sector.titleEn;
     final description = copy.isArabic
@@ -90,10 +92,11 @@ class SectorDetailsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 12),
-                      Text(
-                        copy.sectorDemoNote,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
+                      if (onBrowseCompanies == null)
+                        Text(
+                          copy.sectorDemoNote,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
                     ],
                   ),
                 ),
@@ -103,7 +106,16 @@ class SectorDetailsScreen extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
-                if (relatedCompanies.isEmpty) ...[
+                if (onBrowseCompanies != null)
+                  OutlinedButton(
+                    onPressed: onBrowseCompanies,
+                    child: Text(
+                      copy.isArabic
+                          ? 'تصفح الشركات المنشورة'
+                          : 'Browse published companies',
+                    ),
+                  )
+                else if (relatedCompanies.isEmpty) ...[
                   AppStatePanel(
                     state: AppViewState.empty,
                     copy: copy,

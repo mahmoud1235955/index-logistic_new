@@ -49,7 +49,9 @@ class CatalogScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => CatalogCubit(const LocalCategoryRepository()),
+    create: (context) => CatalogCubit(
+      context.read<CategoryRepository?>() ?? const LocalCategoryRepository(),
+    )..load(),
     child: _CatalogView(copy: CatalogCopy(copy), workspace: workspace),
   );
 }
@@ -120,7 +122,15 @@ class _CatalogViewState extends State<_CatalogView> {
               ),
             ),
             const SizedBox(height: AppTokens.space3),
-            if (state.results.isEmpty)
+            if (state.loading)
+              AppStatePanel(state: AppViewState.loading, copy: copy.app)
+            else if (state.failed)
+              AppStatePanel(
+                state: AppViewState.error,
+                copy: copy.app,
+                onAction: context.read<CatalogCubit>().load,
+              )
+            else if (state.results.isEmpty)
               AppStatePanel(
                 state: AppViewState.empty,
                 copy: copy.app,
@@ -271,9 +281,10 @@ class CategoryDetailsScreen extends StatelessWidget {
     final typography = Theme.of(context).textTheme;
     final future = category.futureCapability;
     final relatedIds = _related[category.id] ?? const [];
-    final related = const LocalCategoryRepository().categories.where(
-      (item) => relatedIds.contains(item.id),
-    );
+    final related =
+        (context.read<CategoryRepository?>() ?? const LocalCategoryRepository())
+            .categories
+            .where((item) => relatedIds.contains(item.id));
     return _CatalogPage(
       title: copy.title,
       detail: true,

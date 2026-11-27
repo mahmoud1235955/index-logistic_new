@@ -9,10 +9,11 @@ import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { readEnvironment } from './config';
 import { HealthModule } from './health/health.module';
+import { DirectoryModule } from './directory/directory.module';
 import { IdentityModule } from './identity/identity.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
 
-@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule] })
+@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule] })
 class AppModule {}
 
 @Catch()
@@ -47,7 +48,7 @@ async function bootstrap() {
   });
   app.useGlobalFilters(new ApiErrorFilter());
   app.useBodyParser('json', { limit: '8kb' });
-  if (config.webOrigin) app.enableCors({ origin: config.webOrigin, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
+  if (config.webOrigin) app.enableCors({ origin: config.webOrigin, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] });
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
 

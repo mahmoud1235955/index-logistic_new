@@ -36,9 +36,20 @@ class Company {
     this.sectorId,
     this.trustStatus = CompanyTrustStatus.sample,
     this.verificationEvidence,
+    this.id,
+    this.nameAr,
+    this.sectorIds = const [],
+    this.branches = const [],
   });
 
   final String name;
+  final String? id, nameAr;
+  final List<String> sectorIds;
+  final List<({String nameAr, String nameEn, String cityAr, String cityEn})>
+  branches;
+
+  String localizedName(bool arabic) => arabic ? nameAr ?? name : name;
+  bool inSector(String id) => sectorId == id || sectorIds.contains(id);
 
   /// English business activity. Kept as `category` for existing callers.
   final String category;

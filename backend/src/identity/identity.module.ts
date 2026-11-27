@@ -192,5 +192,6 @@ class OrganizationsController {
   imports: [DatabaseModule],
   controllers: [AuthController, ProfileController, OrganizationsController],
   providers: [AuthService, AuthRateLimit],
+  exports: [AuthService],
 })
 export class IdentityModule {}
