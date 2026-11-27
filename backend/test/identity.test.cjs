@@ -203,15 +203,21 @@ test('B3 taxonomy, authorized writing and published directory', async t => {
   const sectors = await request('GET', '/catalog/sectors', 200);
   assert.deepEqual(sectors.data.map(item => item.id), ids('SEC', 8));
   assert.equal(sectors.data[7].nameAr, 'الأثاث والصناعات الخشبية');
+  const indexedCategory = await request('GET', '/search?type=category&q=CAT-03', 200);
+  assert.equal(indexedCategory.data[0].id, 'CAT-03');
+  await request('GET', '/search?type=unsupported', 400);
   await request('GET', '/directory/companies?limit=51', 400);
   await request('POST', '/directory/reference/countries/XA', 401, { nameAr: 'اختبار', nameEn: 'Test', published: true });
   await request('POST', '/directory/reference/countries/XA', 403, { nameAr: 'اختبار', nameEn: 'Test', published: true }, owner);
 
   const countryFields = { nameAr: 'اختبار', nameEn: 'Test ' + nonce, published: true };
   for (const code of ['XA', 'XB']) {
-    await request('POST', '/directory/reference/countries/' + code, 201, countryFields, reviewer);
+    await request('POST', '/directory/reference/countries/' + code, 201, { ...countryFields, published: code === 'XA' }, reviewer);
     cleanup.countries.push(code);
   }
+  const filterCountries = await request('GET', '/directory/countries?after=WZ', 200);
+  assert.ok(filterCountries.data.some(item => item.code === 'XA'));
+  assert.ok(filterCountries.data.every(item => item.code !== 'XB'));
   const productFields = {
     slug: 'test-' + nonce, nameAr: 'منتج اختبار', nameEn: 'Test product ' + nonce,
     aliases: ['B3 alias'], source: 'Test source', sourceReference: nonce, reviewedAt: date,
@@ -274,6 +280,13 @@ test('B3 taxonomy, authorized writing and published directory', async t => {
   assert.equal(published.registrationId, undefined);
   assert.equal(published.sourceReference, undefined);
   assert.equal(published.branches[0].sourceReference, undefined);
+  await db.query('UPDATE "Company" SET "suspendedAt" = now() WHERE id=$1', [company.id]);
+  await request('GET', publicPath, 404);
+  const hidden = await request('GET', '/search?type=company&country=XA&sector=SEC-02&verification=verified&q=' + nonce, 200);
+  assert.deepEqual(hidden, { data: [], nextCursor: null });
+  const hiddenDirectory = await request('GET', '/directory/companies?country=XA&q=' + nonce, 200);
+  assert.deepEqual(hiddenDirectory, { data: [], nextCursor: null });
+  await db.query('UPDATE "Company" SET "suspendedAt" = NULL WHERE id=$1', [company.id]);
 
   const evidence = await request('POST', companyPath + '/trade-evidence', 201, {
     productId: product.id, originCode: 'XA', destinationCode: 'XB', observedOn: date,

@@ -209,6 +209,7 @@ model Company {
   reviewedBy            String?             @db.Uuid
   publicReviewReference String?
   published             Boolean             @default(false)
+  suspendedAt           DateTime?
   revision              Int                 @default(1)
   branches              Branch[]
   sectors               Sector[]

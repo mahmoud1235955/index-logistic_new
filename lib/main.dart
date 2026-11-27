@@ -23,6 +23,7 @@ void main() {
       homeRepository: directory,
       categoryRepository: directory,
       directoryRepository: directory,
+      searchRepository: directory,
     ),
   );
 }

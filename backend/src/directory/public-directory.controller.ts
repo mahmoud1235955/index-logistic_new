@@ -4,12 +4,14 @@ import { z } from 'zod';
 import { Database } from '../database';
 import { fail, parse, uuid } from '../identity/security';
 import type { Prisma } from '../generated/prisma/client';
+import { SearchService } from '../search/search.module';
 import { countryCode, cursorLimit, search } from './directory-input';
 
 const bilingual = { nameAr: true, nameEn: true } as const;
 const countryFields = { code: true, ...bilingual } as const;
 const productSummary = { id: true, ...bilingual } as const;
 const importPublication = {
+  suspendedAt: null,
   OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }],
 } satisfies Prisma.CompanyWhereInput;
 const publicCompany = {
@@ -37,30 +39,33 @@ function page<T extends { id: string }>(rows: T[], size: number) {
   return { data: rows.slice(0, size), nextCursor: rows.length > size ? rows[size - 1].id : null };
 }
 
-function textFilter(value: string) {
-  return { contains: value.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } as const;
-}
+const rankedSearch = search.extend({ after: z.string().max(500).optional() });
 
 @ApiTags('Directory')
 @Controller('directory')
 export class PublicDirectoryController {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly index: SearchService) {}
 
   @Get('companies')
   async companies(@Query() raw: unknown) {
-    const { after, limit = 20, q, sector, country, category } = parse(search, raw);
-    const match = q ? textFilter(q) : undefined;
+    const { after, limit = 20, q, sector, country, category } = parse(rankedSearch, raw);
+    if (q) {
+      const { data, nextCursor } = await this.index.find({ type: 'company', q, sector, country, category, after, limit: String(limit) });
+      const rows = await this.db.company.findMany({
+        where: { id: { in: data.map(hit => hit.id) }, published: true,
+          country: { published: true }, ...importPublication },
+        select: publicCompany,
+      });
+      const byId = new Map(rows.map(row => [row.id, row]));
+      return { data: data.flatMap(hit => byId.get(hit.id) ?? []), nextCursor };
+    }
     return page(await this.db.company.findMany({
       where: {
-        id: after ? { gt: after } : undefined, published: true,
+        id: after ? { gt: parse(uuid, after) } : undefined, published: true,
         AND: [importPublication],
         country: { published: true, code: country },
         sectors: sector ? { some: { id: sector } } : undefined,
         categories: category ? { some: { id: category, published: true } } : undefined,
-        OR: match ? [
-          { nameAr: match }, { nameEn: match }, { activityAr: match }, { activityEn: match },
-          { products: { some: { published: true, OR: [{ nameAr: match }, { nameEn: match }] } } },
-        ] : undefined,
       },
       orderBy: { id: 'asc' }, take: limit + 1, select: publicCompany,
     }), limit);
@@ -78,16 +83,19 @@ export class PublicDirectoryController {
 
   @Get('products')
   async products(@Query() raw: unknown) {
-    const { after, limit = 20, q, sector } = parse(search.omit({ country: true, category: true }), raw);
-    const match = q ? textFilter(q) : undefined;
+    const { after, limit = 20, q, sector } = parse(rankedSearch.omit({ country: true, category: true }), raw);
+    if (q) {
+      const { data, nextCursor } = await this.index.find({ type: 'product', q, sector, after, limit: String(limit) });
+      const rows = await this.db.product.findMany({
+        where: { id: { in: data.map(hit => hit.id) }, published: true }, select: publicProduct,
+      });
+      const byId = new Map(rows.map(row => [row.id, row]));
+      return { data: data.flatMap(hit => byId.get(hit.id) ?? []), nextCursor };
+    }
     return page(await this.db.product.findMany({
       where: {
-        published: true, id: after ? { gt: after } : undefined,
+        published: true, id: after ? { gt: parse(uuid, after) } : undefined,
         sectors: sector ? { some: { id: sector } } : undefined,
-        OR: match ? [
-          { nameAr: match }, { nameEn: match }, { aliases: { has: q!.toLowerCase() } },
-          { hsClassifications: { some: { confirmed: true, hsCode: { published: true, code: match, country: { published: true } } } } },
-        ] : undefined,
       },
       orderBy: { id: 'asc' }, take: limit + 1, select: publicProduct,
     }), limit);

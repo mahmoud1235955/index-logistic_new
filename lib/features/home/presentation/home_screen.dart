@@ -13,6 +13,8 @@ import '../../journeys/presentation/account_workspace.dart';
 import '../../journeys/presentation/commercial_board.dart';
 import '../../journeys/presentation/directory_workspace.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
+import '../../search/domain/search_repository.dart';
+import '../../search/presentation/indexed_search_panel.dart';
 import '../../vehicle/presentation/vehicle_screen.dart';
 import '../../../features/directory/domain/company.dart';
 import '../../../features/directory/domain/directory_repository.dart';
@@ -282,6 +284,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool mobile,
     required bool tablet,
   }) {
+    final indexed = context.read<SearchRepository?>() != null;
     final query = state.searchQuery.trim().toLowerCase();
     final sectors = state.sectors.where((sector) {
       return query.isEmpty ||
@@ -321,6 +324,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   onChanged: context.read<HomeCubit>().setSearchQuery,
                   onSubmitted: (_) => FocusScope.of(context).unfocus(),
                 ),
+                if (indexed) ...[
+                  const SizedBox(height: 12),
+                  IndexedSearchPanel(
+                    copy: copy,
+                    query: state.searchQuery,
+                    sectors: state.sectors,
+                    onClear: () => context.read<HomeCubit>().setSearchQuery(''),
+                    workspace: (
+                      session: _workspace,
+                      sectors: state.sectors,
+                      companies: state.featuredCompanies,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 CatalogShortcut(
                   key: const ValueKey('discover-catalog-shortcut'),
@@ -352,45 +369,47 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
                 const SizedBox(height: 28),
-                if (state.status != HomeStatus.loaded)
-                  _homeStatusContent(context, state, copy)
-                else ...[
-                  if (sectors.isNotEmpty)
-                    _sectors(
-                      context,
-                      copy,
-                      sectors,
-                      mobile: mobile,
-                      onSectorSelected: (sector) => _openSector(
+                if (!indexed || query.isEmpty) ...[
+                  if (state.status != HomeStatus.loaded)
+                    _homeStatusContent(context, state, copy)
+                  else ...[
+                    if (sectors.isNotEmpty)
+                      _sectors(
                         context,
                         copy,
-                        sector,
-                        state.featuredCompanies,
+                        sectors,
+                        mobile: mobile,
+                        onSectorSelected: (sector) => _openSector(
+                          context,
+                          copy,
+                          sector,
+                          state.featuredCompanies,
+                        ),
+                        onSeeAll: () =>
+                            context.read<HomeCubit>().setSearchQuery(''),
                       ),
-                      onSeeAll: () =>
-                          context.read<HomeCubit>().setSearchQuery(''),
-                    ),
-                  if (companies.isNotEmpty) ...[
-                    const SizedBox(height: 32),
-                    _companies(
-                      context,
-                      copy,
-                      companies,
-                      mobile: mobile,
-                      tablet: tablet,
-                      onSeeAll: () =>
-                          context.read<HomeCubit>().setSearchQuery(''),
-                    ),
+                    if (companies.isNotEmpty) ...[
+                      const SizedBox(height: 32),
+                      _companies(
+                        context,
+                        copy,
+                        companies,
+                        mobile: mobile,
+                        tablet: tablet,
+                        onSeeAll: () =>
+                            context.read<HomeCubit>().setSearchQuery(''),
+                      ),
+                    ],
+                    if (sectors.isEmpty && companies.isEmpty)
+                      AppStatePanel(
+                        state: AppViewState.empty,
+                        copy: copy,
+                        message: copy.noResults,
+                        actionLabel: copy.clearSearch,
+                        onAction: () =>
+                            context.read<HomeCubit>().setSearchQuery(''),
+                      ),
                   ],
-                  if (sectors.isEmpty && companies.isEmpty)
-                    AppStatePanel(
-                      state: AppViewState.empty,
-                      copy: copy,
-                      message: copy.noResults,
-                      actionLabel: copy.clearSearch,
-                      onAction: () =>
-                          context.read<HomeCubit>().setSearchQuery(''),
-                    ),
                 ],
                 const SizedBox(height: 40),
               ],

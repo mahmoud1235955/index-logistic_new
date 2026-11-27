@@ -42,3 +42,11 @@ Payment, subscriptions, ads, production AI and automation remain separate owner-
 The local package template saves only package types, quantities, units and measurements. Production shipment drafts still require ownership, retention and deletion rules, authenticated access and delivery controls. The meeting tool uses a bundled timezone database. Release maintenance needs a named owner and a process for updating that database and checking revised daylight-saving rules.
 
 Transport and product emissions preparation accepts user-supplied factors with source and effective-date metadata. Official factor datasets, jurisdiction and methodology review, CBAM declarations and charge determination remain production dependencies. Container and special-cargo journeys provide preliminary preparation. Actual stowage, route and equipment acceptance, securing, cold-chain operating requirements and regulatory determinations require qualified review and verified, shipment-specific evidence.
+
+## Future bulk-import scalability
+
+B4 processes company imports synchronously in transactions, with a 1 MiB file limit, 200 data rows, 30 columns, and a single XLSX sheet. Larger datasets need private staged storage, resumable background processing, bounded chunks, progress and retry handling, and verified rollback and cleanup. Preserve deterministic duplicate checks, idempotency, tenant isolation, and reviewer approval when increasing these limits.
+
+## B5 search verification
+
+Set `B5_BENCH_ROWS=100000` in the backend test environment to run the larger rollback-only PostgreSQL benchmark. The local audit took 20 warm serial samples of a selective product query. PostgreSQL measured 29.483 ms at p50 and 41.438 ms at p95. The plan combined the full-text and trigram GIN indexes under a bitmap OR and sorted the ranked hits before applying the page limit. This measures database execution for that workload.

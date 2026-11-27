@@ -7,11 +7,16 @@ import '../../catalog/domain/service_category.dart';
 import '../../home/data/home_mock_data.dart';
 import '../../home/domain/home_repository.dart';
 import '../../home/domain/sector.dart';
+import '../../search/domain/search_repository.dart';
 import '../domain/company.dart';
 import '../domain/directory_repository.dart';
 
 class HttpDirectoryRepository
-    implements DirectoryRepository, CategoryRepository, HomeRepository {
+    implements
+        DirectoryRepository,
+        CategoryRepository,
+        HomeRepository,
+        SearchRepository {
   HttpDirectoryRepository(this.baseUrl, this.client);
 
   final Uri baseUrl;
@@ -171,27 +176,71 @@ class HttpDirectoryRepository
       'after': after,
     });
     return (
+      items: _rows(response['data']).map(_product).toList(growable: false),
+      next: response['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<DirectoryPage<SearchHit>> find(
+    SearchFilters filters, {
+    String? after,
+  }) async {
+    final response = await _get('search', {
+      'q': filters.query.trim(),
+      'type': filters.entity?.name,
+      'country': filters.country,
+      'sector': filters.sector,
+      'activity': filters.activity.trim(),
+      'verification': filters.verification?.name,
+      'after': after,
+    });
+    return (
       items: _rows(response['data'])
           .map(
             (row) => (
               id: row['id'] as String,
-              english: row['nameEn'] as String,
-              arabic: row['nameAr'] as String,
-              country: null,
-              sector: null,
-              category: null,
-              hs: _rows(row['hsClassifications'])
-                  .map((link) {
-                    final code = _object(link['hsCode']);
-                    return "${code['code']} (${code['countryCode']}, ${code['system']} ${code['edition']})";
-                  })
-                  .join(', '),
+              entity: SearchEntity.values.byName(row['type'] as String),
+              nameAr: row['nameAr'] as String,
+              nameEn: row['nameEn'] as String,
+              country: row['countryCode'] as String?,
+              code: row['code'] as String?,
+              verification: SearchVerification.values
+                  .where((value) => value.name == row['verification'])
+                  .firstOrNull,
+              system: row['system'] as String?,
+              edition: row['edition'] as String?,
             ),
           )
           .toList(growable: false),
       next: response['nextCursor'] as String?,
     );
   }
+
+  @override
+  Future<Company> searchCompany(String id) async => _company(
+    await _get('directory/companies/${Uri.encodeComponent(id)}', const {}),
+  );
+
+  @override
+  Future<DirectoryProduct> searchProduct(String id) async => _product(
+    await _get('directory/products/${Uri.encodeComponent(id)}', const {}),
+  );
+
+  DirectoryProduct _product(Map<String, dynamic> row) => (
+    id: row['id'] as String,
+    english: row['nameEn'] as String,
+    arabic: row['nameAr'] as String,
+    country: null,
+    sector: null,
+    category: null,
+    hs: _rows(row['hsClassifications'])
+        .map((link) {
+          final code = _object(link['hsCode']);
+          return "${code['code']} (${code['countryCode']}, ${code['system']} ${code['edition']})";
+        })
+        .join(', '),
+  );
 
   Company _company(Map<String, dynamic> row) {
     final country = _object(row['country']);

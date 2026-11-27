@@ -227,7 +227,8 @@ export class DirectoryReviewController {
     const id = parse(uuid, rawId);
     const { revision, ...review } = parse(reviewInput, input);
     const result = await this.db.company.updateMany({
-      where: { id, revision, country: review.published ? { published: true } : undefined,
+      where: { id, revision, suspendedAt: review.published ? null : undefined,
+        country: review.published ? { published: true } : undefined,
         OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }] },
       data: { ...review, reviewedBy, reviewedAt: new Date(), revision: { increment: 1 } },
     });

@@ -153,7 +153,7 @@ export class ImportsService {
       if (batch.status !== 'applied') fail(409, 'IMPORT_NOT_AWAITING_REVIEW');
       const now = new Date();
       const reviewed = await tx.company.updateMany({
-        where: { importBatchId: id, revision: 1, country: { published: true }, published: false },
+        where: { importBatchId: id, revision: 1, suspendedAt: null, country: { published: true }, published: false },
         data: { published: true, reviewedAt: now, reviewStatus: 'reviewed', reviewedBy: reviewer,
           publicReviewReference: reference, source: publicSource, revision: 2 },
       });

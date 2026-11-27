@@ -8,7 +8,7 @@
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "test": "node --env-file=.env --test test/identity.test.cjs",
+    "test": "node --env-file=.env --test test/identity.test.cjs test/search.test.cjs",
     "db:migrate": "prisma migrate deploy",
     "db:status": "prisma migrate status"
   },
