@@ -1,0 +1,18 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model ServiceCategory {
+  id        String @id @db.VarChar(6)
+  nameAr    String @map("name_ar") @db.VarChar(200)
+  nameEn    String @map("name_en") @db.VarChar(200)
+  published Boolean @default(false)
+
+  @@map("service_categories")
+}

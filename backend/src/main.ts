@@ -1,0 +1,63 @@
+import 'dotenv/config';
+import 'reflect-metadata';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger, Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { Request, Response, NextFunction } from 'express';
+import helmet from 'helmet';
+import { randomUUID } from 'node:crypto';
+import { readEnvironment } from './config';
+import { HealthModule } from './health/health.module';
+import { TaxonomyModule } from './taxonomy/taxonomy.module';
+
+@Module({ imports: [HealthModule, TaxonomyModule] })
+class AppModule {}
+
+@Catch()
+class ApiErrorFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ApiErrorFilter.name);
+
+  catch(error: unknown, host: ArgumentsHost) {
+    const response = host.switchToHttp().getResponse<Response>();
+    const statusCode = error instanceof HttpException ? error.getStatus() : 500;
+    const details = error instanceof HttpException ? error.getResponse() : null;
+    const requestId = String(response.getHeader('X-Request-Id') ?? randomUUID());
+    const errorCode = details && typeof details === 'object' && 'errorCode' in details
+      ? details.errorCode
+      : statusCode === 404 ? 'NOT_FOUND' : statusCode >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR';
+    if (statusCode >= 500) this.logger.error(`${statusCode} ${errorCode} requestId=${requestId}`);
+    if (!response.headersSent) response.status(statusCode).json({ statusCode, errorCode, requestId });
+  }
+}
+
+async function bootstrap() {
+  const config = readEnvironment(process.env);
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
+  app.use(helmet({
+    strictTransportSecurity: false,
+    contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
+  }));
+  app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('X-Request-Id', randomUUID());
+    response.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+  app.useGlobalFilters(new ApiErrorFilter());
+  app.setGlobalPrefix('api/v1');
+  app.enableShutdownHooks();
+
+  if (config.development) {
+    const spec = new DocumentBuilder().setTitle('Index Logistics API').setVersion('1').build();
+    SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, spec));
+  }
+  await app.listen(config.port, '127.0.0.1');
+}
+
+void bootstrap().catch((error: unknown) => {
+  const message = error instanceof Error && /^(PORT|NODE_ENV|DATABASE_URL) must /.test(error.message)
+    ? error.message
+    : 'Backend startup failed. Check local configuration and port availability.';
+  Logger.error(message);
+  process.exitCode = 1;
+});
