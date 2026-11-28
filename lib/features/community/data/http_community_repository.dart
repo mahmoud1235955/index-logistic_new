@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../access/data/http_auth_repository.dart';
+import '../../access/domain/auth_repository.dart';
 import '../domain/community_repository.dart';
 
 class HttpCommunityRepository implements CommunityRepository {
@@ -17,7 +18,19 @@ class HttpCommunityRepository implements CommunityRepository {
     final response = await auth.client
         .get(url)
         .timeout(const Duration(seconds: 8));
-    if (response.statusCode != 200) throw StateError('COMMUNITY_UNAVAILABLE');
+    if (response.statusCode != 200) {
+      if (response.statusCode == 503) {
+        try {
+          final body = jsonDecode(utf8.decode(response.bodyBytes));
+          if (body is Map && body['errorCode'] == 'COMMUNITY_LOCAL_ONLY') {
+            throw const AuthFailure('COMMUNITY_LOCAL_ONLY');
+          }
+        } on FormatException {
+          throw const AuthFailure('COMMUNITY_UNAVAILABLE');
+        }
+      }
+      throw const AuthFailure('COMMUNITY_UNAVAILABLE');
+    }
     return (jsonDecode(utf8.decode(response.bodyBytes)) as Map)
         .cast<String, Object?>();
   }

@@ -87,6 +87,10 @@ Iterable<Widget> freightFeedback(
   if (state.busy) yield const LinearProgressIndicator();
   if (state.error != null) {
     yield Text(switch (state.error) {
+      'FREIGHT_LOCAL_ONLY' => copy.local(
+        'Freight requests are unavailable in this environment.',
+        'طلبات الشحن غير متاحة في هذه البيئة.',
+      ),
       'AUTH_REQUIRED' || 'INVALID_SESSION' => copy.local(
         'Sign in to access freight requests.',
         'سجل الدخول للوصول إلى طلبات الشحن.',
@@ -218,7 +222,7 @@ class _FreightScope extends StatelessWidget {
 
 String _status(AppCopy copy, Object? value) => switch (value) {
   'draft' => copy.local('Draft', 'مسودة'),
-  'submitted' => copy.local('Submitted', 'تم الإرسال'),
+  'submitted' => copy.local('Submitted locally', 'تم التقديم محلياً'),
   'closed' => copy.local('Closed', 'مغلق'),
   _ => copy.unavailable,
 };

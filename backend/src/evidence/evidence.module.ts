@@ -174,6 +174,13 @@ class EvidenceService {
 
   async download(session: Session, id: string, code: string) {
     return this.db.$transaction(async tx => {
+      const now = new Date();
+      const live = await tx.$queryRaw<{ id: string }[]> `
+        SELECT id FROM "Session"
+        WHERE id=${session.id}::uuid AND "userId"=${session.userId}::uuid
+          AND "revokedAt" IS NULL AND "expiresAt" > ${now} FOR SHARE
+      `;
+      if (!live.length) fail(401, 'INVALID_SESSION');
       const row = await this.document(tx, id);
       await this.scope(tx, session, row);
       const ciphertext = this.readable(row);

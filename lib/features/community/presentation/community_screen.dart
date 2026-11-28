@@ -157,6 +157,10 @@ class _CommunityViewState extends State<_CommunityView> {
           if (state.busy) const LinearProgressIndicator(),
           if (state.error != null)
             Text(switch (state.error) {
+              'COMMUNITY_LOCAL_ONLY' => copy.local(
+                'Community services are unavailable in this environment.',
+                'خدمات المجتمع غير متاحة في هذه البيئة.',
+              ),
               'AUTH_REQUIRED' || 'INVALID_SESSION' => copy.local(
                 'Sign in to continue.',
                 'سجل الدخول للمتابعة.',
@@ -190,7 +194,8 @@ class _CommunityViewState extends State<_CommunityView> {
             onPressed: state.busy ? null : cubit.load,
             child: Text(copy.local('Refresh', 'تحديث')),
           ),
-          if (screen == 'posts') ..._board(cubit, state),
+          if (screen == 'posts' && state.error != 'COMMUNITY_LOCAL_ONLY')
+            ..._board(cubit, state),
           if (screen == 'consent' && state.details['version'] is String) ...[
             CheckboxListTile(
               value: _posting ?? state.details['posting'] == true,

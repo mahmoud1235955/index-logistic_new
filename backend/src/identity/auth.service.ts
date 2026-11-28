@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database';
 import type { EmailPurpose } from '../generated/prisma/client';
 import { digest, expiresIn, fail, issueToken, matchesPassword, passwordHash } from './security';
@@ -15,10 +15,17 @@ function sessionTokens() {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly unknownPassword = passwordHash(issueToken());
   constructor(private readonly db: Database, private readonly staffMfa: StaffMfa) {}
 
+  private requireChallengeDelivery() {
+    // This gate is checked before consulting any account or creating data.
+    if (process.env.NODE_ENV === 'production') fail(503, 'EMAIL_UNAVAILABLE');
+  }
+
   async register(input: { email: string; name: string; password: string }) {
+    this.requireChallengeDelivery();
     const encoded = await passwordHash(input.password);
     const user = await this.db.user.upsert({
       where: { email: input.email },
@@ -32,8 +39,6 @@ export class AuthService {
   }
 
   private async sendChallenge(userId: string, recipient: string, purpose: EmailPurpose) {
-    // B2 captures messages in a local test mailbox.
-    if (process.env.NODE_ENV === 'production') fail(503, 'EMAIL_UNAVAILABLE');
     const code = issueToken();
     const challenge = { hash: digest(code), expiresAt: expiresIn(purpose === 'reset' ? 900 : 3600) };
     await this.db.emailChallenge.upsert({
@@ -49,7 +54,8 @@ export class AuthService {
       });
     } catch {
       await this.db.emailChallenge.deleteMany({ where: { hash: challenge.hash } });
-      fail(503, 'EMAIL_UNAVAILABLE');
+      // Keep acknowledgement independent of the existence or state of an account.
+      this.logger.warn('Local mailbox did not acknowledge an authentication challenge');
     }
   }
 
@@ -148,6 +154,7 @@ export class AuthService {
   }
 
   async requestReset(email: string) {
+    this.requireChallengeDelivery();
     const user = await this.db.user.findUnique({ where: { email }, select: { id: true } });
     if (user) await this.sendChallenge(user.id, email, 'reset');
   }

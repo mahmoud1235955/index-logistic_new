@@ -123,6 +123,16 @@ class FreightService {
     const input = parse(submitInput, body);
     return this.write(async tx => {
       const row = await this.locked(tx, actor, org, id);
+      if (row.ownerId !== org) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
+      if (row.status === 'submitted' && row.revision === input.revision + 1) {
+        const recipients = input.providerIds ?? [];
+        const sameRecipients = recipients.length === row.providerIds.length &&
+          recipients.every(recipient => row.providerIds.includes(recipient));
+        const sameConsent = row.leopardService
+          ? !!input.leopardConsent && !!row.consentAt && row.consentBy === actor
+          : input.leopardConsent === undefined;
+        if (sameRecipients && sameConsent) return { id, revision: row.revision, status: row.status };
+      }
       this.editable(row, org, input.revision);
       const { fields, packages, mode } = parse(draft, row.payload);
       if (!fields.origin || !fields.destination || !fields.cargo || !packages.length || !mode) fail(400, 'FREIGHT_INCOMPLETE');

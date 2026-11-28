@@ -22,7 +22,15 @@ class CalculatorApi {
           body: jsonEncode(payload),
         )
         .timeout(const Duration(seconds: 6));
-    if (response.statusCode != 200) throw StateError('CALCULATOR_UNAVAILABLE');
+    if (response.statusCode != 200) {
+      if (response.statusCode == 503) {
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
+        if (body is Map && body['errorCode'] == 'CALCULATORS_LOCAL_ONLY') {
+          return null;
+        }
+      }
+      throw StateError('CALCULATOR_UNAVAILABLE');
+    }
     final result = (jsonDecode(utf8.decode(response.bodyBytes)) as Map)
         .cast<String, Object?>();
     return result['status'] == 'available' || result['status'] == 'partial'

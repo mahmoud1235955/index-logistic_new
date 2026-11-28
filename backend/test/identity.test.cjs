@@ -126,6 +126,22 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     await locked.request('GET','/freight-organizations',503);
     await locked.request('POST','/calculators/customs',503,{});
     await locked.request('GET','/claim-evidence/assigned',503);
+    const pendingEmail = 'pending-production-gate@example.test';
+    const absentEmail = 'absent-production-gate@example.test';
+    await db.query('INSERT INTO "User"(id,email,name,"passwordHash") VALUES($1,$2,$3,$4)',
+      [randomUUID(), pendingEmail, 'Gate fixture', hash]);
+    const snapshot = async () => (await db.query(`SELECT
+      (SELECT jsonb_agg(to_jsonb(u) ORDER BY u.email) FROM "User" u WHERE u.email = ANY($1::text[])) AS users,
+      (SELECT count(*)::int FROM "EmailChallenge") AS challenges`,
+      [['owner@example.test', pendingEmail, absentEmail]])).rows[0];
+    const before = await snapshot();
+    for (const email of ['owner@example.test', pendingEmail, absentEmail]) {
+      const register = await locked.request('POST','/auth/register',503,{ email, name: 'Gate fixture', password: initialPassword });
+      const reset = await locked.request('POST','/auth/forgot-password',503,{ email });
+      assert.equal(register.errorCode,'EMAIL_UNAVAILABLE');
+      assert.equal(reset.errorCode,'EMAIL_UNAVAILABLE');
+    }
+    assert.deepEqual(await snapshot(), before);
   }
   finally { await locked.stop(); }
 
@@ -150,7 +166,14 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     const saved = await request('PUT', item, 200, { revision: 1, payload }, owner.token);
     await request('PUT', item, 409, { revision: 1, payload }, owner.token);
     assert.deepEqual((await request('GET', item, 200, undefined, owner.token)).payload, payload);
-    await request('POST', item + '/submit', 200, { revision: saved.revision, providerIds: [provider.id, second.id] }, owner.token);
+    const submissions = await Promise.all([
+      request('POST', item + '/submit', 200, { revision: saved.revision, providerIds: [provider.id, second.id] }, owner.token),
+      request('POST', item + '/submit', 200, { revision: saved.revision, providerIds: [second.id, provider.id] }, owner.token),
+    ]);
+    assert.deepEqual(submissions[0], submissions[1]);
+    assert.equal(submissions[0].revision, saved.revision + 1);
+    await request('POST', item + '/submit', 409, { revision: saved.revision, providerIds: [provider.id] }, owner.token);
+    await request('POST', firstInbox + '/submit', 404, { revision: saved.revision, providerIds: [provider.id, second.id] }, recipient.token);
     await request('GET', firstInbox, 404, undefined, moderator.token);
     const quote = { previousVersion: 0, amount: '91.0001', currency: 'USD', terms: 'Disposable quote fixture',
       validUntil: new Date(Date.now() + 86_400_000).toISOString() };
@@ -170,6 +193,7 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     await request('POST', leopardPath + '/submit', 400, { revision: 1 }, owner.token);
     await request('POST', leopardPath + '/submit', 400, { revision: 1, providerIds: [provider.id], leopardConsent: 'leopard-local-v1' }, owner.token);
     await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token);
+    assert.equal((await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token)).revision, 2);
     assert.ok((await request('GET', leopardPath, 200, undefined, owner.token)).consentAt);
     await request('GET', scope(provider.id) + '/' + leopard.id, 404, undefined, recipient.token);
   });
@@ -357,13 +381,25 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     await request('POST',base + '/assign',200,{ officerId: officer.id },reviewerToken);
     assert.equal((await request('GET','/claim-evidence/assigned',200,undefined,officerToken)).data[0].id,uploaded.id);
     await request('POST',base + '/verify',409,{ reference:'fixture-reviewed' },officerToken);
+    const expiration = await request('POST',base + '/access',200,{},officerToken);
+    const { digest } = require('../dist/identity/security');
+    await db.query(`UPDATE "EvidenceAccessGrant" SET "expiresAt"=(now() at time zone 'UTC')-interval '1 minute'
+      WHERE hash=$1`,[digest(expiration.code)]);
+    await request('POST',base + '/download',404,{ code:expiration.code },officerToken);
+    const temporary = await request('POST','/auth/login',200,{ email:'recipient@example.test', password:initialPassword });
+    const revokedGrant = await request('POST',base + '/access',200,{},temporary.accessToken);
+    await request('POST','/auth/logout',204,{ refreshToken:temporary.refreshToken });
+    await request('POST',base + '/download',401,{ code:revokedGrant.code },temporary.accessToken);
     const grant = await request('POST',base + '/access',200,{},officerToken);
     await request('POST',base + '/download',404,{ code:grant.code },recipient.token);
-    const downloaded = await fetch(`http://127.0.0.1:${port+10}/api/v1${base}/download`,{
+    await request('POST',base + '/download',401,{ code:grant.code });
+    const redeem = () => fetch(`http://127.0.0.1:${port+10}/api/v1${base}/download`,{
       method:'POST',headers:{ 'content-type':'application/json',authorization:'Bearer ' + officerToken },
       body:JSON.stringify({ code:grant.code }),signal:AbortSignal.timeout(10_000),
     });
-    assert.equal(downloaded.status,200);
+    const outcomes = await Promise.all([redeem(),redeem()]);
+    assert.deepEqual(outcomes.map(response => response.status).sort(),[200,404]);
+    const downloaded = outcomes.find(response => response.status === 200);
     assert.match(downloaded.headers.get('content-disposition'),/^attachment/);
     assert.equal(downloaded.headers.get('cache-control'),'no-store');
     assert.equal(await downloaded.text(),pdf);
@@ -668,10 +704,16 @@ test('real auth flows, session enforcement and organization isolation', async t 
 
   const offline = await startServer(port + 1, { MAILPIT_PORT: '1' });
   t.after(offline.stop);
-  const failed = await offline.request('POST', '/auth/register', 503, {
+  const failed = await offline.request('POST', '/auth/register', 202, {
     email: `failure-${runId}@example.test`, password: initialPassword, name: 'Mailbox failure test',
   });
-  assert.equal(failed.errorCode, 'EMAIL_UNAVAILABLE');
+  assert.deepEqual(failed, { status:'requestAccepted' });
+  const existingReset = await offline.request('POST','/auth/forgot-password',202,{ email:users[0] });
+  const unknownReset = await offline.request('POST','/auth/forgot-password',202,{ email:`unknown-${runId}@example.test` });
+  assert.deepEqual(existingReset,unknownReset);
+  const challenges = await db.query(`SELECT count(*)::int AS count FROM "EmailChallenge" c
+    JOIN "User" u ON u.id=c."userId" WHERE u.email=ANY($1::text[])`,[[users[0],`failure-${runId}@example.test`]]);
+  assert.equal(challenges.rows[0].count,0);
 });
 
 test('B3 taxonomy, authorized writing and published directory', async t => {
