@@ -13,6 +13,8 @@ import 'features/catalog/domain/service_category.dart';
 import 'features/claims/domain/claim_repository.dart';
 import 'features/community/domain/community_repository.dart';
 import 'features/journeys/domain/freight_repository.dart';
+import 'features/trade/domain/tariff_provider.dart';
+import 'features/vehicle/domain/country_rule_provider.dart';
 import 'features/data_import/domain/import_repository.dart';
 import 'features/search/domain/search_repository.dart';
 import 'features/directory/domain/directory_repository.dart';
@@ -34,6 +36,8 @@ class IndexLogisticsApp extends StatelessWidget {
     this.claimRepository,
     this.communityRepository,
     this.freightRepository,
+    this.tariffProvider,
+    this.vehicleRuleProvider,
   });
 
   final HomeRepository? homeRepository;
@@ -46,6 +50,8 @@ class IndexLogisticsApp extends StatelessWidget {
   final ClaimRepository? claimRepository;
   final CommunityRepository? communityRepository;
   final FreightRepository? freightRepository;
+  final TariffProvider? tariffProvider;
+  final CountryRuleProvider? vehicleRuleProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -106,10 +112,24 @@ class IndexLogisticsApp extends StatelessWidget {
       );
     }
     final freight = freightRepository;
-    return freight == null
+    if (freight != null) {
+      app = RepositoryProvider<FreightRepository>.value(
+        value: freight,
+        child: app,
+      );
+    }
+    final tariffs = tariffProvider;
+    if (tariffs != null) {
+      app = RepositoryProvider<TariffProvider>.value(
+        value: tariffs,
+        child: app,
+      );
+    }
+    final vehicle = vehicleRuleProvider;
+    return vehicle == null
         ? app
-        : RepositoryProvider<FreightRepository>.value(
-            value: freight,
+        : RepositoryProvider<CountryRuleProvider>.value(
+            value: vehicle,
             child: app,
           );
   }

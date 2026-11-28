@@ -23,6 +23,15 @@ class Decimal implements Comparable<Decimal> {
       },
     );
     if (!RegExp(r'^\d{1,12}(?:\.\d{1,6})?$').hasMatch(value)) return null;
+    return _fromDigits(value);
+  }
+
+  static Decimal? parseCalculated(String value) =>
+      RegExp(r'^\d{1,30}(?:\.\d{1,18})?$').hasMatch(value)
+      ? _fromDigits(value)
+      : null;
+
+  static Decimal _fromDigits(String value) {
     final parts = value.split('.');
     final digits = parts.length == 1 ? 0 : parts.last.length;
     return Decimal._(BigInt.parse(parts.join()), BigInt.from(10).pow(digits));

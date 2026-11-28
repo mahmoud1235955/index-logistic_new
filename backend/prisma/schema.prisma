@@ -58,6 +58,7 @@ model User {
   communityAppealReviewer Boolean           @default(false)
   communityConsent        CommunityConsent?
   communityPosts          CommunityPost[]
+  calculatorReviews      CalculatorRule[]
 }
 
 model Session {
@@ -100,6 +101,39 @@ model Organization {
   imports        ImportBatch[]
   communityPosts CommunityPost[]
   ownedFreightRequests FreightRequest[] @relation("FreightOwner")
+}
+
+enum CalculatorKind {
+  vehicleEligibility
+  vehicleCustoms
+  customs
+  freight
+  dangerousGoods
+  coldChain
+  cbam
+}
+
+model CalculatorRule {
+  id String @id @default(uuid()) @db.Uuid
+  kind CalculatorKind
+  scopeHash String @db.Char(64)
+  scope Json
+  version String @db.VarChar(48)
+  effectiveFrom DateTime @db.Date
+  effectiveThrough DateTime @db.Date
+  sourceTitle String @db.VarChar(180)
+  sourceUrl String @db.VarChar(550)
+  sourceEdition String @db.VarChar(80)
+  accessedAt DateTime
+  rightsReference String @db.VarChar(180)
+  verifiedBy String? @db.Uuid
+  reviewer User? @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
+  verifiedAt DateTime?
+  revokedAt DateTime?
+  data Json
+
+  @@unique([kind, scopeHash, version])
+  @@index([kind, scopeHash, effectiveFrom, effectiveThrough])
 }
 
 model FreightRequest {

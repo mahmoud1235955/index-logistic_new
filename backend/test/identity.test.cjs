@@ -100,6 +100,7 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
   try {
     await locked.request('GET','/community/posts',503);
     await locked.request('GET','/freight-organizations',503);
+    await locked.request('POST','/calculators/customs',503,{});
   }
   finally { await locked.stop(); }
 
@@ -159,6 +160,94 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     assert.deepEqual((await call('GET','/posts?kind=purchase&tradeDirection=export',200)).data.map(row => row.id), [wanted.id]);
     assert.deepEqual((await call('GET','/posts?kind=offer&country=XQ&product=test%20product',200)).data.map(row => row.id), [offer.id]);
     assert.deepEqual((await call('GET','/posts?kind=offer&country=XA&product=test%20product',200)).data, []);
+  });
+
+  await t.test('M5 exact calculators reject missing, expired, ambiguous and revoked coverage', async () => {
+    const { scopeHash } = require('../dist/calculators/calculator-rules');
+    const asOf = '2026-11-28';
+    const calc = (path, scope, extra = {}, status = 200, date = asOf) =>
+      running.request('POST', '/calculators/' + path, status, { asOf: date, scope, ...extra });
+    const tariff = { destination: 'XB', origin: 'XA', hs: '001234', currency: 'USD',
+      basis: 'declaredCustomsValue', arrangement: 'unspecified' };
+    const vehicle = { destination: 'XB', origin: 'XA', exportCountry: 'XA',
+      category: 'passenger', fuel: 'petrol', condition: 'used', manufacturer: 'Fixture', model: 'Example',
+      manufacturingYear: 2024, modelYear: 2024, engineCc: 1500, importer: 'company', use: 'commercial', regime: 'standard' };
+    const freight = { origin: 'XA', destination: 'XB', transport: 'air', currency: 'USD', service: 'test-service' };
+    const dg = { framework: 'imdg', mode: 'sea', jurisdiction: 'XA', operator: 'test-operator', classificationRef: 'fixture' };
+    const cold = { jurisdiction: 'XA', commodity: 'fixture', packaging: 'fixture', form: 'fixture', protocol: 'fixture' };
+    const cbam = { origin: 'XA', cnCode: '00123456', method: 'fixture', boundary: 'fixture' };
+    const landed = { customsValue: '100.1', invoice: '100.1', additional: {
+      origin: '0', freight: '0.11', insurance: '0', terminal: '0', clearance: '0', storageInspection: '0',
+      inland: '0', bank: '0', other: '0',
+    } };
+    const seed = async (kind, scope, data, options = {}) => {
+      const id = randomUUID();
+      await db.query(`INSERT INTO "CalculatorRule"
+        (id,kind,"scopeHash",scope,version,"effectiveFrom","effectiveThrough","sourceTitle","sourceUrl","sourceEdition","accessedAt","rightsReference","verifiedBy","verifiedAt",data)
+        VALUES($1,$2,$3,$4,$5,$6,$7,'Disposable test fixture',$8,'fixture edition',(now() at time zone 'UTC')-interval '1 day','test-only rights',$9,
+          CASE WHEN $10::boolean THEN NULL ELSE (now() at time zone 'UTC')-interval '10 minutes' END,$11)`,
+      [id,kind,scopeHash(scope),scope,options.version ?? 'v1','2026-11-01',options.through ?? '2026-11-30',
+        options.url ?? 'https://example.test/synthetic', options.pending ? null : moderator.id,
+        options.pending ?? false,data]);
+      return id;
+    };
+    const unavailableCases = [
+      ['vehicle-eligibility',vehicle,{}], ['vehicle-customs',vehicle,{}],
+      ['customs',tariff,{ customsValue: '0.1' }], ['landed-cost',tariff,landed], ['freight-cost',freight,{ grossKg: '0.1' }],
+      ['dangerous-goods',dg,{}], ['cold-chain',cold,{ targetMinC: '-3',targetMaxC: '8' }], ['cbam',cbam,{ tonnes: '0.1' }],
+    ];
+    for (const args of unavailableCases) assert.equal((await calc(...args)).status, 'unavailable');
+    await calc('customs', tariff, { customsValue: 0.1 }, 400);
+    await calc('customs', tariff, { customsValue: '0.1' }, 400, '2026-02-30');
+    await calc('cold-chain', cold, { targetMinC: '5',targetMaxC: '4' }, 400);
+    await calc('dangerous-goods', { ...dg, mode: 'air' }, {}, 400);
+    const rated = { duty: { status: 'rated', rate: '0.123456', basis: 'customsValue' },
+      taxes: { status: 'rated', rate: '0.1', basis: 'customsValuePlusDuty' } };
+    await seed('customs', tariff, rated, { version: 'pending', pending: true });
+    assert.equal((await calc('customs', tariff, { customsValue: '0.1' })).status,'unavailable');
+    const tariffId = await seed('customs', tariff, rated);
+    const computed = await calc('customs', { ...tariff, hs: '0012.34' }, { customsValue: '0.123456' });
+    assert.equal(computed.status, 'available', JSON.stringify(computed));
+    assert.equal(computed.data.duty.amount,'0.015241383936');
+    assert.equal(computed.data.taxes.amount,'0.0138697383936');
+    assert.equal(computed.source.version,'v1');
+    assert.equal(computed.source.verifiedBy,undefined);
+    assert.equal((await calc('landed-cost', tariff, landed)).data.total,'123.81374016');
+    assert.equal((await calc('customs', tariff, { customsValue: '1' },200,'2026-12-01')).status,'unavailable');
+    await assert.rejects(db.query('UPDATE "CalculatorRule" SET version=$1 WHERE id=$2',['changed',tariffId]),/immutable/u);
+    const conflict = await seed('customs',tariff,rated,{ version: 'v2' });
+    assert.equal((await calc('customs', tariff, { customsValue: '1' })).reason,'AMBIGUOUS_VERIFIED_RULES');
+    await db.query(`UPDATE "CalculatorRule" SET "revokedAt"=now() at time zone 'UTC' WHERE id=ANY($1::uuid[])`,[[tariffId,conflict]]);
+    const partial = { duty: { status: 'exempt' }, taxes: { status: 'unknown' } };
+    await seed('customs',tariff,partial,{ version: 'v3' });
+    const missing = await calc('landed-cost',tariff,landed);
+    assert.equal(missing.status,'partial');
+    assert.equal(missing.data.duty.status,'exempt');
+    assert.equal(missing.data.taxes.amount,null);
+    assert.equal(missing.data.total,undefined);
+    await seed('vehicleEligibility',vehicle,{ status: 'conditional', documents: ['originEvidence'], reason: { english: 'Test only', arabic: 'Test only' } });
+    assert.equal((await calc('vehicle-eligibility',vehicle)).data.status,'conditional');
+    assert.equal((await calc('vehicle-eligibility',{ ...vehicle, engineCc: 1501 })).status,'unavailable');
+    await seed('vehicleCustoms',vehicle,{ valuation: ['purchase','freight'], charges: [
+      { charge: 'duty', status: 'rated', rate: '0.123456', bases: ['customsValue'], dependencies: [] },
+      { charge: 'development', status: 'exempt' },{ charge: 'schedule', status: 'notApplicable' },
+      { charge: 'vat', status: 'unknown' },{ charge: 'other', status: 'zeroRated' },
+    ] });
+    const vehicleCustoms = await calc('vehicle-customs',vehicle);
+    assert.equal(vehicleCustoms.status,'available',JSON.stringify(vehicleCustoms));
+    assert.equal(vehicleCustoms.data.charges[0].rate,'0.123456');
+    await seed('freight',freight,{ basis: 'grossKg', amount: '2.000001', minimum: '0.2', included: [], excluded: [] });
+    assert.equal((await calc('freight-cost',freight)).reason,'MISSING_RATE_BASIS_INPUT');
+    assert.equal((await calc('freight-cost',freight,{ grossKg: '0.1' })).data.amount,'0.2000001');
+    await seed('dangerousGoods',dg,{ guidanceType: 'referenceOnly' });
+    assert.equal((await calc('dangerous-goods',dg)).review,'needsSpecialistReview');
+    await seed('coldChain',cold,{ minC: '-5.1', maxC: '4.000001' });
+    assert.equal((await calc('cold-chain',cold,{ targetMinC: '-5.1',targetMaxC: '4.000001' })).data.rangeComparison,'withinReference');
+    await seed('cbam',cbam,{ factor: '0.123456', unit: 'tCO2e/t', methodology: 'Test fixture' });
+    const embedded = await calc('cbam',cbam,{ tonnes: '0.123456' });
+    assert.equal(embedded.status,'partial');
+    assert.equal(embedded.data.embeddedEmissionsTco2e,'0.015241383936');
+    assert.equal(embedded.data.charge,undefined);
   });
 });
 

@@ -19,18 +19,18 @@ Future<void> openVehicleImport(BuildContext context, AppCopy copy) =>
     );
 
 class VehicleImportScreen extends StatelessWidget {
-  const VehicleImportScreen({
-    super.key,
-    required this.copy,
-    this.repository = const LocalVehicleRules(),
-  });
+  const VehicleImportScreen({super.key, required this.copy, this.repository});
 
   final AppCopy copy;
-  final CountryRuleProvider repository;
+  final CountryRuleProvider? repository;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => VehicleCubit(repository),
+    create: (context) => VehicleCubit(
+      repository ??
+          context.read<CountryRuleProvider?>() ??
+          const LocalVehicleRules(),
+    ),
     child: _VehicleFlow(copy: VehicleCopy(liveFormCopy(context, copy))),
   );
 }

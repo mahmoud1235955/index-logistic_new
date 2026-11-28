@@ -6,6 +6,8 @@ import 'features/access/data/http_auth_repository.dart';
 import 'features/claims/data/http_claim_repository.dart';
 import 'features/community/data/http_community_repository.dart';
 import 'features/journeys/data/http_freight_repository.dart';
+import 'features/trade/data/http_tariffs.dart';
+import 'features/vehicle/data/http_vehicle_rules.dart';
 import 'features/data_import/data/http_import_repository.dart';
 import 'features/directory/data/http_directory_repository.dart';
 
@@ -18,6 +20,7 @@ void main() {
   final client = http.Client();
   final auth = HttpAuthRepository(url, client);
   final directory = HttpDirectoryRepository(url, client);
+  final calculators = CalculatorApi(url, client);
   runApp(
     IndexLogisticsApp(
       showSplash: true,
@@ -25,6 +28,8 @@ void main() {
       claimRepository: HttpClaimRepository(auth),
       communityRepository: HttpCommunityRepository(auth),
       freightRepository: HttpFreightRepository(auth),
+      tariffProvider: HttpTariffs(calculators),
+      vehicleRuleProvider: HttpVehicleRules(calculators),
       importRepository: HttpImportRepository(auth),
       homeRepository: directory,
       categoryRepository: directory,

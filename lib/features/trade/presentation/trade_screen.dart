@@ -30,16 +30,20 @@ class TradeScreen extends StatelessWidget {
     super.key,
     required this.copy,
     required this.mode,
-    this.provider = const LocalTariffs(),
+    this.provider,
   });
 
   final AppCopy copy;
   final TradeMode mode;
-  final TariffProvider provider;
+  final TariffProvider? provider;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => TradeCubit(mode, provider: provider),
+    create: (context) => TradeCubit(
+      mode,
+      provider:
+          provider ?? context.read<TariffProvider?>() ?? const LocalTariffs(),
+    ),
     child: _TradeFlow(copy: TradeCopy(liveFormCopy(context, copy))),
   );
 }
