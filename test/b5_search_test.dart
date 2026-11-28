@@ -21,44 +21,54 @@ http.Response _response(List<Map<String, String>> rows, [String? cursor]) =>
     );
 
 void main() {
-  testWidgets('Discover sends the existing search field to the indexed API', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final api = HttpDirectoryRepository(
-      _base,
-      MockClient((request) async {
-        if (request.url.path.endsWith('/countries')) return _response([]);
-        expect(request.url.path, '/api/v1/search');
-        expect(request.url.queryParameters['q'], 'شحن');
-        return _response([
-          {
-            'id': 'CAT-03',
-            'type': 'category',
-            'nameAr': 'قسم اختبار',
-            'nameEn': 'Server category',
-          },
-        ]);
-      }),
-    );
-    await tester.pumpWidget(IndexLogisticsApp(searchRepository: api));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discover'));
-    await tester.pumpAndSettle();
-    final field = find
-        .descendant(
-          of: find.byType(IndexSearchField),
-          matching: find.byType(TextField),
-        )
-        .first;
-    await tester.enterText(field, 'شحن');
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(find.text('Service category · Server category'), findsOneWidget);
-  });
+  testWidgets(
+    'Home search opens Discover with the query and collapsible filters',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = HttpDirectoryRepository(
+        _base,
+        MockClient((request) async {
+          if (request.url.path.endsWith('/countries')) return _response([]);
+          expect(request.url.path, '/api/v1/search');
+          expect(request.url.queryParameters['q'], 'شحن');
+          return _response([
+            {
+              'id': 'CAT-03',
+              'type': 'category',
+              'nameAr': 'قسم اختبار',
+              'nameEn': 'Server category',
+            },
+          ]);
+        }),
+      );
+      await tester.pumpWidget(IndexLogisticsApp(searchRepository: api));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-page-scroll')), findsOneWidget);
+      final field = find
+          .descendant(
+            of: find.byType(IndexSearchField),
+            matching: find.byType(TextField),
+          )
+          .first;
+      await tester.enterText(field, 'شحن');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('discover-page-scroll')),
+        findsOneWidget,
+      );
+      expect(find.text('شحن'), findsOneWidget);
+      expect(find.text('Service category · Server category'), findsOneWidget);
+      expect(find.byKey(const ValueKey('search-activity')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('discover-advanced-filters')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('search-activity')), findsOneWidget);
+    },
+  );
 
   test(
     'the search Cubit sends typed filters and preserves page order',

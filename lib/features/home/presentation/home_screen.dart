@@ -6,6 +6,7 @@ import '../../../core/state/app_view_state.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_state_panel.dart';
 import '../../../core/widgets/index_search_field.dart';
+import '../../../core/widgets/port_surface.dart';
 import '../../../core/widgets/section_heading.dart';
 import '../../catalog/presentation/catalog_screen.dart';
 import '../../journeys/domain/local_workspace.dart';
@@ -219,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 18),
-                _welcomeBanner(context, copy),
+                _welcomeBanner(context, copy, mobile: mobile),
                 const SizedBox(height: 22),
                 _entryPoints(
                   context,
@@ -312,17 +313,41 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 24),
-                _pageHeading(
-                  context,
-                  copy.discoverTab,
-                  copy.discoverDescription,
-                ),
-                const SizedBox(height: 20),
-                IndexSearchField(
-                  hint: copy.searchHint,
-                  controller: _searchController,
-                  onChanged: context.read<HomeCubit>().setSearchQuery,
-                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                Container(
+                  padding: EdgeInsets.all(mobile ? 18 : 26),
+                  decoration: BoxDecoration(
+                    color: AppTokens.navy,
+                    borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        copy.discoverTab,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(color: AppTokens.white),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        indexed
+                            ? copy.local(
+                                'Search the public directory, products, HS codes and services.',
+                                'ابحث في دليل الشركات العام والمنتجات والرموز الجمركية والخدمات.',
+                              )
+                            : copy.discoverDescription,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: AppTokens.onNavy,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      IndexSearchField(
+                        hint: copy.searchHint,
+                        controller: _searchController,
+                        onChanged: context.read<HomeCubit>().setSearchQuery,
+                        onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                      ),
+                    ],
+                  ),
                 ),
                 if (indexed) ...[
                   const SizedBox(height: 12),
@@ -422,9 +447,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   PreferredSizeWidget _mobileBar(BuildContext context, AppCopy copy) => AppBar(
+    backgroundColor: AppTokens.navyDeep,
+    foregroundColor: AppTokens.white,
+    surfaceTintColor: Colors.transparent,
     automaticallyImplyLeading: false,
     titleSpacing: 18,
-    title: _brand(copy, compact: true),
+    title: _brand(copy, compact: true, onDarkSurface: true),
     actions: [
       IconButton(
         tooltip: copy.searchHint,
@@ -455,7 +483,7 @@ class _HomeScreenState extends State<HomeScreen> {
       copy.myAccountTab,
     ];
     return Container(
-      color: AppTokens.white,
+      color: AppTokens.navyDeep,
       child: SafeArea(
         bottom: false,
         child: Center(
@@ -474,18 +502,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  _brand(copy),
-                  if (!tablet)
-                    SizedBox(
-                      width: 210,
-                      child: IndexSearchField(
-                        hint: copy.searchHint,
-                        compact: true,
-                        controller: _searchController,
-                        onChanged: cubit.setSearchQuery,
-                        onSubmitted: (_) => cubit.selectTab(1),
-                      ),
-                    ),
+                  _brand(copy, onDarkSurface: true),
                   for (var index = 0; index < labels.length; index++)
                     _navLink(
                       labels[index],
@@ -494,9 +511,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   TextButton(
                     onPressed: onToggleLanguage,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTokens.white,
+                    ),
                     child: Text(copy.languageButton),
                   ),
-                  _visitorBadge(context, copy),
                 ],
               ),
             ),
@@ -505,27 +524,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _visitorBadge(BuildContext context, AppCopy copy) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: BoxDecoration(
-      color: AppTokens.canvas,
-      borderRadius: BorderRadius.circular(AppTokens.radiusPill),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.visibility_outlined, size: 16, color: AppTokens.muted),
-        const SizedBox(width: 6),
-        Text(
-          copy.visitorMode,
-          style: Theme.of(
-            context,
-          ).textTheme.labelLarge?.copyWith(color: AppTokens.navy),
-        ),
-      ],
-    ),
-  );
 
   Widget _brand(
     AppCopy copy, {
@@ -577,8 +575,9 @@ class _HomeScreenState extends State<HomeScreen> {
       TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
-          foregroundColor: selected ? AppTokens.navy : AppTokens.muted,
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 12),
+          foregroundColor: selected ? AppTokens.gold : AppTokens.onNavy,
+          backgroundColor: selected ? AppTokens.navy : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
         ),
         child: Text(
           label,
@@ -588,33 +587,67 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
 
-  Widget _welcomeBanner(BuildContext context, AppCopy copy) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 19),
-    decoration: BoxDecoration(
-      color: AppTokens.navyDeep,
-      borderRadius: BorderRadius.circular(AppTokens.radiusLg),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          copy.homeWelcomeTitle,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            color: Colors.white,
-            fontSize: 25,
+  Widget _welcomeBanner(
+    BuildContext context,
+    AppCopy copy, {
+    required bool mobile,
+  }) {
+    final cubit = context.read<HomeCubit>();
+    void openSearch() {
+      FocusScope.of(context).unfocus();
+      cubit.selectTab(1);
+    }
+
+    return PortSurface(
+      radius: BorderRadius.circular(AppTokens.radiusLg),
+      alignment: Alignment(copy.isArabic ? -.45 : .5, .35),
+      scrim: LinearGradient(
+        begin: AlignmentDirectional.centerStart,
+        end: AlignmentDirectional.centerEnd,
+        colors: mobile
+            ? const [Color(0xED0A2035), Color(0x780A2035)]
+            : const [Color(0xF50A2035), Color(0xC60A2035), Color(0x140A2035)],
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(mobile ? 18 : 40),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 580),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  copy.homeWelcomeTitle,
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    color: AppTokens.white,
+                    fontSize: mobile ? 29 : 48,
+                    height: 1.13,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  copy.homeWelcomeBody,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: AppTokens.onNavy,
+                    fontSize: 14,
+                  ),
+                ),
+                SizedBox(height: mobile ? 14 : 22),
+                IndexSearchField(
+                  hint: copy.searchHint,
+                  controller: _searchController,
+                  onChanged: cubit.setSearchQuery,
+                  onSubmitted: (_) => openSearch(),
+                  onSearch: openSearch,
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 5),
-        Text(
-          copy.homeWelcomeBody,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            color: const Color(0xFFD7E1E8),
-            fontSize: 14,
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _entryPoints(
     BuildContext context,
@@ -629,7 +662,10 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         SectionHeading(
           title: copy.quickAccess,
-          subtitle: copy.entryPointSubtitle,
+          subtitle: copy.local(
+            'Choose what you want to do.',
+            'اختر ما تريد القيام به.',
+          ),
           action: copy.seeAll,
           onAction: onDiscover,
         ),
@@ -640,11 +676,11 @@ class _HomeScreenState extends State<HomeScreen> {
           itemCount: points.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: mobile
-                ? 2
-                : tablet
-                ? 3
-                : 3,
-            mainAxisExtent: _scaledCardHeight(context, mobile ? 94 : 98),
+                ? (MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 2 : 3)
+                : (tablet || MediaQuery.textScalerOf(context).scale(1) > 1.3
+                      ? 3
+                      : 6),
+            mainAxisExtent: _scaledCardHeight(context, mobile ? 96 : 104),
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
           ),
@@ -654,7 +690,6 @@ class _HomeScreenState extends State<HomeScreen> {
               context,
               copy,
               point,
-              mobile: mobile,
               onTap: () => _openEntryPoint(context, copy, point),
             );
           },
@@ -667,7 +702,6 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     AppCopy copy,
     HomeEntryPoint point, {
-    required bool mobile,
     required VoidCallback onTap,
   }) => Material(
     color: AppTokens.white,
@@ -677,81 +711,43 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
       child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: mobile ? 8 : 14,
-          vertical: mobile ? 5 : 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           border: Border.all(color: AppTokens.line),
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         ),
-        child: mobile
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppTokens.greenSoft,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      _entryIcon(point),
-                      color: AppTokens.navy,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    copy.entryPointTitle(point),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 14,
-                      height: 1.25,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppTokens.greenSoft,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      _entryIcon(point),
-                      color: AppTokens.navy,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Text(
-                      copy.entryPointTitle(point),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 14,
-                        height: 1.35,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? Icons.arrow_back_ios_new_rounded
-                        : Icons.arrow_forward_ios_rounded,
-                    size: 13,
-                    color: AppTokens.muted,
-                  ),
-                ],
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: point == HomeEntryPoint.leopard
+                    ? const Color(0xFFFFF3DC)
+                    : AppTokens.blueSoft,
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: Icon(
+                _entryIcon(point),
+                color: point == HomeEntryPoint.community
+                    ? AppTokens.green
+                    : AppTokens.navy,
+                size: 19,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              copy.entryPointTitle(point),
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontSize: 14, height: 1.25),
+              maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 3 : 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -1017,10 +1013,28 @@ class _HomeScreenState extends State<HomeScreen> {
         viewState == AppViewState.permissionDenied ||
         viewState == AppViewState.empty;
     final destinationTab = state.selectedTab == 0 ? 1 : 0;
+    final live = context.read<DirectoryRepository?>() != null;
+    final message = live
+        ? switch (viewState) {
+            AppViewState.loading => copy.local(
+              'Loading trade sectors and the public directory.',
+              'جارٍ تحميل قطاعات التجارة ودليل الشركات العام.',
+            ),
+            AppViewState.error => copy.local(
+              'We couldn’t load the directory. Try again.',
+              'تعذّر تحميل الدليل. أعد المحاولة.',
+            ),
+            AppViewState.empty => copy.local(
+              'No public records are available yet.',
+              'لا توجد سجلات عامة حتى الآن.',
+            ),
+            _ => null,
+          }
+        : (viewState == AppViewState.empty ? copy.homeEmpty : null);
     return AppStatePanel(
       state: viewState,
       copy: copy,
-      message: viewState == AppViewState.empty ? copy.homeEmpty : null,
+      message: message,
       actionLabel: canChangeDestination
           ? destinationTab == 1
                 ? copy.exploreSectors
@@ -1091,16 +1105,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ],
   );
-
-  Widget _pageHeading(BuildContext context, String title, String description) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 6),
-          Text(description, style: Theme.of(context).textTheme.bodyLarge),
-        ],
-      );
 
   Widget _contentFrame({
     required bool mobile,

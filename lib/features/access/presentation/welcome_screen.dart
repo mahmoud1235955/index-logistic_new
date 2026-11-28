@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../app/cubit/app_cubit.dart';
 import '../../../app/cubit/app_state.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/port_surface.dart';
 import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
 import 'access_brand.dart';
@@ -18,6 +19,7 @@ class WelcomeScreen extends StatelessWidget {
     builder: (context, appState) {
       final copy = AccessCopy(appState.language);
       return Scaffold(
+        backgroundColor: AppTokens.navyDeep,
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -25,7 +27,7 @@ class WelcomeScreen extends StatelessWidget {
               final content = ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: Padding(
-                  padding: EdgeInsets.all(wide ? 36 : 24),
+                  padding: EdgeInsets.all(wide ? 32 : 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -34,32 +36,44 @@ class WelcomeScreen extends StatelessWidget {
                         alignment: AlignmentDirectional.centerStart,
                         child: TextButton.icon(
                           onPressed: context.read<AppCubit>().toggleLanguage,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTokens.white,
+                            backgroundColor: AppTokens.navy,
+                          ),
                           icon: const Icon(Icons.language),
                           label: Text(copy.languageLabel),
                         ),
                       ),
-                      const SizedBox(height: 22),
-                      const AccessBrand(),
-                      const SizedBox(height: 42),
+                      const SizedBox(height: 16),
+                      if (!wide) const AccessBrand(inverse: true),
+                      const SizedBox(height: 16),
                       Text(
                         copy.welcome,
-                        style: Theme.of(context).textTheme.headlineMedium,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              color: AppTokens.white,
+                              fontSize: wide ? 38 : 28,
+                              height: 1.18,
+                            ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         copy.welcomeBody,
-                        style: Theme.of(context).textTheme.bodyLarge,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: AppTokens.onNavy,
+                        ),
                       ),
-                      const SizedBox(height: 24),
-                      _PreviewNotice(
-                        text: context.read<AuthRepository?>() == null
-                            ? copy.localOnly
-                            : copy.text(
-                                'Local development · email uses a test mailbox',
-                                'تطوير محلي · البريد يستخدم صندوق اختبار',
-                              ),
-                      ),
-                      const SizedBox(height: 20),
+                      if (!wide) ...[
+                        const SizedBox(height: 18),
+                        const PortSurface(
+                          radius: BorderRadius.all(
+                            Radius.circular(AppTokens.radiusMd),
+                          ),
+                          alignment: Alignment(.35, .55),
+                          child: SizedBox(height: 182),
+                        ),
+                      ],
+                      const SizedBox(height: 22),
                       Semantics(
                         button: true,
                         label: copy.continueGuest,
@@ -67,10 +81,15 @@ class WelcomeScreen extends StatelessWidget {
                           width: double.infinity,
                           child: FilledButton.icon(
                             key: const ValueKey('continue-as-guest'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppTokens.green,
+                              foregroundColor: AppTokens.white,
+                              minimumSize: const Size(48, 52),
+                            ),
                             onPressed: () => Navigator.of(
                               context,
                             ).pushNamedAndRemoveUntil('/home', (_) => false),
-                            icon: const Icon(Icons.explore_outlined),
+                            icon: const Icon(Icons.arrow_forward_rounded),
                             label: Text(copy.continueGuest),
                           ),
                         ),
@@ -79,17 +98,40 @@ class WelcomeScreen extends StatelessWidget {
                       Text(
                         copy.guestNote,
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppTokens.onNavy,
+                        ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 16),
                       OutlinedButton(
                         onPressed: () => _openAuth(context, AccessStep.signIn),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTokens.white,
+                          side: const BorderSide(color: AppTokens.onNavy),
+                          minimumSize: const Size(48, 48),
+                        ),
                         child: Text(copy.signIn),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       TextButton(
                         onPressed: () => _openAuth(context, AccessStep.signUp),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTokens.white,
+                        ),
                         child: Text(copy.signUp),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        context.read<AuthRepository?>() == null
+                            ? copy.localOnly
+                            : copy.text(
+                                'Local preview · test email only',
+                                'معاينة محلية · بريد تجريبي فقط',
+                              ),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppTokens.onNavy,
+                        ),
                       ),
                     ],
                   ),
@@ -97,14 +139,22 @@ class WelcomeScreen extends StatelessWidget {
               );
               if (wide) {
                 return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: Container(
-                        color: AppTokens.navy,
-                        padding: const EdgeInsets.all(56),
-                        child: const Align(
-                          alignment: AlignmentDirectional.bottomStart,
-                          child: AccessBrand(inverse: true),
+                      child: const PortSurface(
+                        alignment: Alignment(.35, 0),
+                        scrim: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.center,
+                          colors: [Color(0xB30A2035), Colors.transparent],
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(40),
+                          child: Align(
+                            alignment: AlignmentDirectional.topStart,
+                            child: AccessBrand(inverse: true),
+                          ),
                         ),
                       ),
                     ),
@@ -130,27 +180,4 @@ class WelcomeScreen extends StatelessWidget {
           builder: (_) => AuthPreviewScreen(initialStep: step),
         ),
       );
-}
-
-class _PreviewNotice extends StatelessWidget {
-  const _PreviewNotice({required this.text});
-  final String text;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AppTokens.greenSoft,
-      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-      border: Border.all(color: AppTokens.line),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.info_outline, color: AppTokens.green),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-      ],
-    ),
-  );
 }

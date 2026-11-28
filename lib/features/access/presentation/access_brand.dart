@@ -32,6 +32,7 @@ class AccessBrand extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(

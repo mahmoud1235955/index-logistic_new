@@ -85,137 +85,150 @@ class _IndexedSearchPanelState extends State<IndexedSearchPanel> {
       final companyFilters =
           filters.entity == null || filters.entity == SearchEntity.company;
       return ContentPanel(
-        title: copy.local('Search and filters', 'البحث والمرشحات'),
         children: [
-          AdaptiveGrid(
+          ExpansionTile(
+            key: const ValueKey('discover-advanced-filters'),
+            maintainState: true,
+            tilePadding: EdgeInsets.zero,
+            leading: const Icon(Icons.tune_rounded),
+            title: Text(copy.local('Advanced filters', 'عوامل تصفية متقدمة')),
             children: [
-              WorkspaceSelect(
-                title: copy.local('Record type', 'نوع السجل'),
-                options: SearchEntity.values,
-                selected: filters.entity,
-                copy: copy,
-                canClear: true,
-                label: _entity,
-                onChanged: (entity) {
-                  final keepCompany =
-                      entity == null || entity == SearchEntity.company;
-                  if (!keepCompany) _activity.clear();
-                  _cubit.change(
-                    SearchFilters(
-                      query: widget.query,
-                      entity: entity,
-                      country: entity == SearchEntity.category
-                          ? null
-                          : filters.country,
-                      sector: entity == SearchEntity.category
-                          ? null
-                          : filters.sector,
-                      activity: keepCompany ? filters.activity : '',
-                      verification: keepCompany ? filters.verification : null,
+              AdaptiveGrid(
+                children: [
+                  WorkspaceSelect(
+                    title: copy.local('Record type', 'نوع السجل'),
+                    options: SearchEntity.values,
+                    selected: filters.entity,
+                    copy: copy,
+                    canClear: true,
+                    label: _entity,
+                    onChanged: (entity) {
+                      final keepCompany =
+                          entity == null || entity == SearchEntity.company;
+                      if (!keepCompany) _activity.clear();
+                      _cubit.change(
+                        SearchFilters(
+                          query: widget.query,
+                          entity: entity,
+                          country: entity == SearchEntity.category
+                              ? null
+                              : filters.country,
+                          sector: entity == SearchEntity.category
+                              ? null
+                              : filters.sector,
+                          activity: keepCompany ? filters.activity : '',
+                          verification: keepCompany
+                              ? filters.verification
+                              : null,
+                        ),
+                      );
+                    },
+                  ),
+                  if (!category) ...[
+                    WorkspaceSelect(
+                      title: copy.local(
+                        'Country / HS jurisdiction',
+                        'الدولة / النطاق الجمركي',
+                      ),
+                      options: state.countries.map((item) => item.code),
+                      selected: filters.country,
+                      copy: copy,
+                      canClear: true,
+                      label: (code) {
+                        final value = state.countries.firstWhere(
+                          (item) => item.code == code,
+                        );
+                        return copy.local(value.nameEn, value.nameAr);
+                      },
+                      onChanged: (country) => _cubit.change(
+                        SearchFilters(
+                          query: widget.query,
+                          country: country,
+                          entity: filters.entity,
+                          sector: filters.sector,
+                          activity: filters.activity,
+                          verification: filters.verification,
+                        ),
+                      ),
                     ),
-                  );
-                },
+                    WorkspaceSelect(
+                      title: copy.local('Industry sector', 'القطاع الصناعي'),
+                      options: widget.sectors.map((item) => item.id),
+                      selected: filters.sector,
+                      copy: copy,
+                      canClear: true,
+                      label: (id) {
+                        final value = widget.sectors.firstWhere(
+                          (item) => item.id == id,
+                        );
+                        return copy.local(value.titleEn, value.titleAr);
+                      },
+                      onChanged: (sector) => _cubit.change(
+                        SearchFilters(
+                          query: widget.query,
+                          country: filters.country,
+                          entity: filters.entity,
+                          sector: sector,
+                          activity: filters.activity,
+                          verification: filters.verification,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (companyFilters) ...[
+                    TextField(
+                      key: const ValueKey('search-activity'),
+                      controller: _activity,
+                      maxLength: 100,
+                      decoration: InputDecoration(
+                        labelText: copy.local(
+                          'Company activity',
+                          'نشاط الشركة',
+                        ),
+                        counterText: '',
+                      ),
+                      onChanged: (activity) => _cubit.change(
+                        SearchFilters(
+                          query: widget.query,
+                          country: filters.country,
+                          entity: filters.entity,
+                          sector: filters.sector,
+                          activity: activity,
+                          verification: filters.verification,
+                        ),
+                        debounce: true,
+                      ),
+                    ),
+                    WorkspaceSelect(
+                      title: copy.local('Company verification', 'توثيق الشركة'),
+                      options: SearchVerification.values,
+                      selected: filters.verification,
+                      copy: copy,
+                      canClear: true,
+                      label: _verification,
+                      onChanged: (verification) => _cubit.change(
+                        SearchFilters(
+                          query: widget.query,
+                          country: filters.country,
+                          entity: filters.entity,
+                          sector: filters.sector,
+                          activity: filters.activity,
+                          verification: verification,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (!category) ...[
-                WorkspaceSelect(
-                  title: copy.local(
-                    'Country / HS jurisdiction',
-                    'الدولة / النطاق الجمركي',
-                  ),
-                  options: state.countries.map((item) => item.code),
-                  selected: filters.country,
-                  copy: copy,
-                  canClear: true,
-                  label: (code) {
-                    final value = state.countries.firstWhere(
-                      (item) => item.code == code,
-                    );
-                    return copy.local(value.nameEn, value.nameAr);
-                  },
-                  onChanged: (country) => _cubit.change(
-                    SearchFilters(
-                      query: widget.query,
-                      country: country,
-                      entity: filters.entity,
-                      sector: filters.sector,
-                      activity: filters.activity,
-                      verification: filters.verification,
-                    ),
+              if (state.countriesFailed && !category)
+                TextButton(
+                  onPressed: _cubit.loadCountries,
+                  child: Text(
+                    copy.local('Retry loading countries', 'إعادة تحميل الدول'),
                   ),
                 ),
-                WorkspaceSelect(
-                  title: copy.local('Industry sector', 'القطاع الصناعي'),
-                  options: widget.sectors.map((item) => item.id),
-                  selected: filters.sector,
-                  copy: copy,
-                  canClear: true,
-                  label: (id) {
-                    final value = widget.sectors.firstWhere(
-                      (item) => item.id == id,
-                    );
-                    return copy.local(value.titleEn, value.titleAr);
-                  },
-                  onChanged: (sector) => _cubit.change(
-                    SearchFilters(
-                      query: widget.query,
-                      country: filters.country,
-                      entity: filters.entity,
-                      sector: sector,
-                      activity: filters.activity,
-                      verification: filters.verification,
-                    ),
-                  ),
-                ),
-              ],
-              if (companyFilters) ...[
-                TextField(
-                  key: const ValueKey('search-activity'),
-                  controller: _activity,
-                  maxLength: 100,
-                  decoration: InputDecoration(
-                    labelText: copy.local('Company activity', 'نشاط الشركة'),
-                    counterText: '',
-                  ),
-                  onChanged: (activity) => _cubit.change(
-                    SearchFilters(
-                      query: widget.query,
-                      country: filters.country,
-                      entity: filters.entity,
-                      sector: filters.sector,
-                      activity: activity,
-                      verification: filters.verification,
-                    ),
-                    debounce: true,
-                  ),
-                ),
-                WorkspaceSelect(
-                  title: copy.local('Company verification', 'توثيق الشركة'),
-                  options: SearchVerification.values,
-                  selected: filters.verification,
-                  copy: copy,
-                  canClear: true,
-                  label: _verification,
-                  onChanged: (verification) => _cubit.change(
-                    SearchFilters(
-                      query: widget.query,
-                      country: filters.country,
-                      entity: filters.entity,
-                      sector: filters.sector,
-                      activity: filters.activity,
-                      verification: verification,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
-          if (state.countriesFailed && !category)
-            TextButton(
-              onPressed: _cubit.loadCountries,
-              child: Text(
-                copy.local('Retry loading countries', 'إعادة تحميل الدول'),
-              ),
-            ),
           if (filters.active)
             TextButton(
               onPressed: () {

@@ -13,6 +13,9 @@ abstract final class AppTokens {
   static const line = Color(0xFFE3E9EE);
   static const white = Color(0xFFFFFFFF);
   static const danger = Color(0xFFB54745);
+  static const gold = Color(0xFFF3CC83);
+  static const blueSoft = Color(0xFFEAF1F7);
+  static const onNavy = Color(0xFFD8E8F2);
 
   static const radiusSm = 10.0;
   static const radiusMd = 16.0;

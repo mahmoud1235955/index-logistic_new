@@ -24,8 +24,35 @@ abstract final class IndexTheme {
       scaffoldBackgroundColor: AppTokens.canvas,
       focusColor: AppTokens.focus.withValues(alpha: .22),
       hoverColor: AppTokens.greenSoft,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppTokens.white,
+        surfaceTintColor: AppTokens.white,
+        indicatorColor: AppTokens.navy,
+        indicatorShape: const StadiumBorder(),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.focused)) {
+            return AppTokens.blue.withValues(alpha: .18);
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.pressed)) {
+            return AppTokens.navy.withValues(alpha: .08);
+          }
+          return Colors.transparent;
+        }),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? AppTokens.white
+                : AppTokens.navy,
+            size: 23,
+          ),
+        ),
+      ),
       filledButtonTheme: FilledButtonThemeData(
-        style: ButtonStyle(side: focusOutline),
+        style: ButtonStyle(
+          side: focusOutline,
+          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(side: focusOutline),
@@ -36,7 +63,7 @@ abstract final class IndexTheme {
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(side: focusOutline),
       ),
-      fontFamily: null, // Use platform Arabic fallbacks and Latin system fonts.
+      fontFamilyFallback: const ['Noto Sans Arabic'],
       textTheme: text.copyWith(
         displaySmall: text.displaySmall?.copyWith(
           fontSize: 40,

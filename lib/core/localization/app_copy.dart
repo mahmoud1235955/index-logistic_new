@@ -219,8 +219,8 @@ class AppCopy {
   String get opportunities => isArabic ? 'الفرص' : 'Opportunities';
   String get insights => isArabic ? 'رؤى السوق' : 'Market insights';
   String get searchHint => isArabic
-      ? 'ابحث عن شركات، منتجات، أو خدمات...'
-      : 'Search companies, products or services...';
+      ? 'شركات، منتجات، رموز جمركية، خدمات'
+      : 'Companies, products, HS codes, services';
   String get signIn => isArabic ? 'تسجيل الدخول' : 'Sign in';
   String get join => isArabic ? 'انضم إلى الشبكة' : 'Join the network';
   String get eyebrow => isArabic
