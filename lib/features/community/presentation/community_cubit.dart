@@ -13,16 +13,20 @@ typedef CommunityState = ({
 });
 
 class CommunityCubit extends Cubit<CommunityState> {
-  CommunityCubit(this.repository, this.screen, {String? kind})
-    : _filters = {'kind': ?kind},
-      super((
-        busy: false,
-        rows: [],
-        details: {},
-        next: null,
-        error: null,
-        saved: false,
-      ));
+  CommunityCubit(
+    this.repository,
+    this.screen, {
+    String? kind,
+    Map<String, String> initialFilters = const {},
+  }) : _filters = {'kind': ?kind, ...initialFilters},
+       super((
+         busy: false,
+         rows: [],
+         details: {},
+         next: null,
+         error: null,
+         saved: false,
+       ));
   final CommunityRepository repository;
   final String screen;
   Map<String, String> _filters;

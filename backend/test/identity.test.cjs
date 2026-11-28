@@ -97,8 +97,69 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
   await call('PUT','/consent',200,consent,owner.token);
   assert.deepEqual((await call('GET','/posts',200)).data, []);
   const locked = await startServer(port + 9, { ...env,NODE_ENV: 'production' });
-  try { await locked.request('GET','/community/posts',503); }
+  try {
+    await locked.request('GET','/community/posts',503);
+    await locked.request('GET','/freight-organizations',503);
+  }
   finally { await locked.stop(); }
+
+  await t.test('M4 freight drafts, scoped quotes and Leopard consent', async () => {
+    const provider = await running.request('POST', '/organizations', 201, { name: 'Test provider A' }, recipient.token);
+    const second = await running.request('POST', '/organizations', 201, { name: 'Test provider B' }, outsider.token);
+    const scope = id => '/organizations/' + id + '/freight';
+    const ownerPath = scope(organizationId);
+    const { request } = running;
+    const payload = { mode: 'sea', fields: { origin: 'Test origin', destination: 'Test destination', cargo: 'Disposable cargo fixture' },
+      services: ['pickup'], packages: [{ type: 'carton', measure: 'centimetre', mass: 'kilogram',
+        count: '2', length: '20', width: '20', height: '20', gross: '10' }] };
+    await request('POST', ownerPath, 401, { payload });
+    await request('POST', ownerPath, 404, { payload }, outsider.token);
+    assert.equal((await request('GET', '/freight-organizations', 200, undefined, owner.token)).data[0].organization.id, organizationId);
+    const created = await request('POST', ownerPath, 201, { payload: { fields: {}, packages: [], services: [] } }, owner.token);
+    const item = ownerPath + '/' + created.id;
+    const firstInbox = scope(provider.id) + '/' + created.id;
+    const secondInbox = scope(second.id) + '/' + created.id;
+    await request('GET', firstInbox, 404, undefined, recipient.token);
+    await request('POST', item + '/submit', 400, { revision: 1, providerIds: [provider.id] }, owner.token);
+    const saved = await request('PUT', item, 200, { revision: 1, payload }, owner.token);
+    await request('PUT', item, 409, { revision: 1, payload }, owner.token);
+    assert.deepEqual((await request('GET', item, 200, undefined, owner.token)).payload, payload);
+    await request('POST', item + '/submit', 200, { revision: saved.revision, providerIds: [provider.id, second.id] }, owner.token);
+    await request('GET', firstInbox, 404, undefined, moderator.token);
+    const quote = { previousVersion: 0, amount: '91.0001', currency: 'USD', terms: 'Disposable quote fixture',
+      validUntil: new Date(Date.now() + 86_400_000).toISOString() };
+    await request('POST', item + '/quotes', 403, quote, owner.token);
+    const v1 = await request('POST', firstInbox + '/quotes', 201, quote, recipient.token);
+    assert.equal(v1.amount, '91.0001');
+    await request('POST', firstInbox + '/quotes', 409, quote, recipient.token);
+    await request('POST', firstInbox + '/quotes', 201, { ...quote, previousVersion: 1, amount: '91.0002' }, recipient.token);
+    await request('POST', secondInbox + '/quotes', 201, { ...quote, currency: 'EGP' }, outsider.token);
+    assert.equal((await request('GET', item, 200, undefined, owner.token)).quotes.length, 3);
+    assert.equal((await request('GET', secondInbox, 200, undefined, outsider.token)).quotes.length, 1);
+    await assert.rejects(db.query('DELETE FROM "FreightQuotation" WHERE "requestId"=$1', [created.id]), /append-only/u);
+    await request('POST', item + '/close', 200, {}, owner.token);
+    await request('POST', firstInbox + '/quotes', 409, { ...quote, previousVersion: 2 }, recipient.token);
+    const leopard = await request('POST', ownerPath, 201, { payload, leopardService: 'sea' }, owner.token);
+    const leopardPath = ownerPath + '/' + leopard.id;
+    await request('POST', leopardPath + '/submit', 400, { revision: 1 }, owner.token);
+    await request('POST', leopardPath + '/submit', 400, { revision: 1, providerIds: [provider.id], leopardConsent: 'leopard-local-v1' }, owner.token);
+    await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token);
+    assert.ok((await request('GET', leopardPath, 200, undefined, owner.token)).consentAt);
+    await request('GET', scope(provider.id) + '/' + leopard.id, 404, undefined, recipient.token);
+  });
+
+  await t.test('M4 purchase requests match published offers by product and country', async () => {
+    await db.query(`INSERT INTO "Country" (code,"nameAr","nameEn",published) VALUES ('XQ','Test','Test',true)`);
+    const common = { organizationId, title: 'Disposable trade fixture', description: 'Local integration fixture',
+      countryCode: 'XQ', product: 'Synthetic test product', expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+    const purchase = { ...common, kind: 'purchase', tradeDirection: 'export', quantity: '24.5', unit: 'kg' };
+    await call('POST','/posts',400,{ ...purchase, quantity: undefined },owner.token);
+    const wanted = await call('POST','/posts',201,purchase,owner.token);
+    const offer = await call('POST','/posts',201,{ ...common, kind: 'offer' },owner.token);
+    assert.deepEqual((await call('GET','/posts?kind=purchase&tradeDirection=export',200)).data.map(row => row.id), [wanted.id]);
+    assert.deepEqual((await call('GET','/posts?kind=offer&country=XQ&product=test%20product',200)).data.map(row => row.id), [offer.id]);
+    assert.deepEqual((await call('GET','/posts?kind=offer&country=XA&product=test%20product',200)).data, []);
+  });
 });
 
 test('B6 claim authorization, independent review and immutable history', async t => {

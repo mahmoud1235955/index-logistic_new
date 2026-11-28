@@ -18,6 +18,10 @@ const _kinds = [
   'job',
 ];
 
+String _directionLabel(AppCopy copy, String direction) => direction == 'import'
+    ? copy.local('Import purchase request', 'طلب شراء للاستيراد')
+    : copy.local('Export purchase request', 'طلب شراء للتصدير');
+
 String _kindLabel(AppCopy copy, String kind) => switch (kind) {
   'offer' => copy.local('Offer', 'عرض'),
   'purchase' => copy.local('Purchase request', 'طلب شراء'),
@@ -35,10 +39,12 @@ class CommunityScreen extends StatelessWidget {
     required this.copy,
     this.screen = 'posts',
     this.initialKind,
+    this.initialFilters = const {},
   });
   final AppCopy copy;
   final String screen;
   final String? initialKind;
+  final Map<String, String> initialFilters;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -46,8 +52,14 @@ class CommunityScreen extends StatelessWidget {
       context.read<CommunityRepository>(),
       screen,
       kind: initialKind,
+      initialFilters: initialFilters,
     )..load(),
-    child: _CommunityView(copy: copy, screen: screen, initialKind: initialKind),
+    child: _CommunityView(
+      copy: copy,
+      screen: screen,
+      initialKind: initialKind,
+      initialFilters: initialFilters,
+    ),
   );
 }
 
@@ -56,10 +68,12 @@ class _CommunityView extends StatefulWidget {
     required this.copy,
     required this.screen,
     this.initialKind,
+    required this.initialFilters,
   });
   final AppCopy copy;
   final String screen;
   final String? initialKind;
+  final Map<String, String> initialFilters;
 
   @override
   State<_CommunityView> createState() => _CommunityViewState();
@@ -79,6 +93,9 @@ class _CommunityViewState extends State<_CommunityView> {
   void initState() {
     super.initState();
     _kind = widget.initialKind;
+    _product.text = widget.initialFilters['product'] ?? '';
+    _country.text = widget.initialFilters['country'] ?? '';
+    _sector.text = widget.initialFilters['sector'] ?? '';
   }
 
   @override
@@ -351,10 +368,29 @@ class _CommunityViewState extends State<_CommunityView> {
     title: row['title'] as String,
     children: [
       Text(_kindLabel(copy, row['kind'] as String)),
+      if (row['tradeDirection'] case final String direction)
+        Text(_directionLabel(copy, direction)),
       Text(row['description'] as String),
       for (final key in ['product', 'countryCode', 'sectorId', 'workMode'])
         if (row[key] is String) Text(row[key] as String),
       if (row['quantity'] != null) Text('${row['quantity']} ${row['unit']}'),
+      if (screen == 'posts' && row['tradeDirection'] != null)
+        TextButton(
+          onPressed: () => openWorkspace(
+            context,
+            CommunityScreen(
+              copy: copy,
+              initialKind: 'offer',
+              initialFilters: {
+                'product': row['product'] as String,
+                'country': row['countryCode'] as String,
+              },
+            ),
+          ),
+          child: Text(
+            copy.local('Find matching offers', 'ابحث عن عروض مطابقة'),
+          ),
+        ),
       if (row['expiresAt'] is String)
         Text(
           "${copy.local('Closes', 'ينتهي')} ${(row['expiresAt'] as String).split('T').first}",
@@ -642,6 +678,7 @@ class _PostFormState extends State<_PostForm> {
   };
   late String _kind = widget.initialKind ?? 'opportunity';
   String _workMode = 'onsite';
+  String _direction = 'import';
   String? _organization;
   AppCopy get copy => widget.copy;
 
@@ -735,15 +772,42 @@ class _PostFormState extends State<_PostForm> {
                 1500,
                 required: true,
               ),
-              _field('product', copy.local('Product', 'المنتج'), 120),
+              if (_kind == 'purchase')
+                WorkspaceSelect(
+                  title: copy.local('Trade direction', 'اتجاه التجارة'),
+                  options: const ['import', 'export'],
+                  selected: _direction,
+                  copy: copy,
+                  label: (value) => _directionLabel(copy, value),
+                  onChanged: (value) {
+                    if (value != null) setState(() => _direction = value);
+                  },
+                ),
+              _field(
+                'product',
+                copy.local('Product', 'المنتج'),
+                120,
+                required: _kind == 'purchase',
+              ),
               _field(
                 'countryCode',
                 copy.local('Country code', 'رمز الدولة'),
                 2,
+                required: _kind == 'purchase',
               ),
               _field('sectorId', copy.local('Sector code', 'رمز القطاع'), 6),
-              _field('quantity', copy.local('Quantity', 'الكمية'), 16),
-              _field('unit', copy.local('Unit', 'الوحدة'), 25),
+              _field(
+                'quantity',
+                copy.local('Quantity', 'الكمية'),
+                16,
+                required: _kind == 'purchase',
+              ),
+              _field(
+                'unit',
+                copy.local('Unit', 'الوحدة'),
+                25,
+                required: _kind == 'purchase',
+              ),
               if (_kind == 'job')
                 WorkspaceSelect(
                   title: copy.local('Work mode', 'نمط العمل'),
@@ -784,6 +848,7 @@ class _PostFormState extends State<_PostForm> {
                 Navigator.pop(context, <String, Object?>{
                   'organizationId': _organization,
                   'kind': _kind,
+                  if (_kind == 'purchase') 'tradeDirection': _direction,
                   for (final entry in _fields.entries)
                     if (entry.key != 'days' &&
                         entry.value.text.trim().isNotEmpty)

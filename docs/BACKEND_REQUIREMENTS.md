@@ -62,3 +62,5 @@ The current application has no production mailbox proof or approved operational 
 ## M3 local community
 
 The community API is disabled in production mode. Matching uses user-selected country, sector and product fields. Member messages are plain text and stay within accepted contacts. Reports keep protected text evidence and decision history. Production requires staff MFA, an approved retention policy and an operational moderation and appeals process.
+
+M4 commercial APIs are also disabled in production. Invited organizations use IDs shared privately by their members. Leopard consent creates a local tracking record only. External delivery requires a verified recipient, a secure integration, and reviewed consent and retention requirements.

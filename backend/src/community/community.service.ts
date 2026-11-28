@@ -10,20 +10,23 @@ const version = 'm3-local-v1';
 const kind = z.enum(['offer', 'purchase', 'freight', 'opportunity', 'insight', 'question', 'job']);
 const country = z.string().regex(/^[A-Z]{2}$/);
 const sector = z.string().regex(/^SEC-0[1-8]$/);
+const tradeDirection = z.enum(['import', 'export']);
 const text = (max: number) => z.string().trim().min(1).max(max).refine(v => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(v));
 const expiry = z.iso.datetime({ offset: true }).transform(value => new Date(value))
   .refine(value => value > new Date() && value.getTime() <= Date.now() + 366 * 86_400_000);
 const postInput = z.strictObject({
   organizationId: uuid, kind, title: text(120), description: text(1500), product: text(120).optional(),
   countryCode: country.optional(), sectorId: sector.optional(),
+  tradeDirection: tradeDirection.optional(),
   quantity: z.string().regex(/^(?:[1-9]\d{0,11}(?:\.\d{1,4})?|0\.\d{1,4})$/).refine(v => Number(v) > 0).optional(),
   unit: text(25).optional(), workMode: z.enum(['onsite', 'remote', 'hybrid']).optional(),
   expiresAt: expiry.optional(),
-}).refine(v => Boolean(v.quantity) === Boolean(v.unit) && (v.kind === 'job') === Boolean(v.workMode) &&
+}).refine(v => (!v.tradeDirection || (v.kind === 'purchase' && !!v.product && !!v.countryCode && !!v.quantity)) &&
+  Boolean(v.quantity) === Boolean(v.unit) && (v.kind === 'job') === Boolean(v.workMode) &&
   (!['offer', 'purchase', 'freight', 'opportunity', 'job'].includes(v.kind) || Boolean(v.expiresAt)));
 const publicPost = {
   id: true, kind: true, title: true, description: true, countryCode: true, sectorId: true,
-  product: true, quantity: true, unit: true, workMode: true, expiresAt: true, createdAt: true,
+  product: true, quantity: true, unit: true, workMode: true, tradeDirection: true, expiresAt: true, createdAt: true,
 } as const;
 const reportSummary = { id: true, targetType: true, state: true, reason: true, createdAt: true } as const;
 
@@ -75,11 +78,12 @@ export class CommunityService {
 
   async posts(raw: unknown) {
     const input = parse(z.strictObject({ kind: kind.optional(), country: country.optional(), sector: sector.optional(),
-      product: text(120).optional(), after: uuid.optional() }), raw);
+      tradeDirection: tradeDirection.optional(), product: text(120).optional(), after: uuid.optional() }), raw);
     const { kind: type, country: whereCountry, sector: whereSector, product, after } = input;
     const matches = product ? product.replace(/[\\%_]/g, '\\$&') : undefined;
     const rows = await this.db.communityPost.findMany({ where: {
-      ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, id: after ? { gt: after } : undefined,
+      ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, tradeDirection: input.tradeDirection,
+      id: after ? { gt: after } : undefined,
       product: matches ? { contains: matches, mode: 'insensitive' } : undefined,
     }, select: publicPost, orderBy: { id: 'asc' }, take: 21 });
     return { data: rows.slice(0, 20).map(row => ({ ...row, matchedBy: [

@@ -62,7 +62,11 @@ class LeopardWorkspace extends StatelessWidget {
         label: copy.local('Freight quotation draft', 'مسودة طلب سعر الشحن'),
         onTap: () => openWorkspace(
           context,
-          QuoteWorkspace(copy: copy, workspace: workspace),
+          QuoteWorkspace(
+            copy: copy,
+            workspace: workspace,
+            leopardService: 'logistics',
+          ),
         ),
       ),
       WorkspaceLink(
@@ -114,6 +118,7 @@ class LeopardWorkspace extends StatelessWidget {
               QuoteWorkspace(
                 copy: copy,
                 workspace: workspace,
+                leopardService: service.name,
                 mode: switch (service) {
                   _Service.sea => FreightMode.sea,
                   _Service.air => FreightMode.air,
@@ -250,7 +255,11 @@ class _FeedWorkspace extends StatelessWidget {
                   );
                   await openWorkspace(
                     context,
-                    QuoteWorkspace(copy: copy, workspace: workspace),
+                    QuoteWorkspace(
+                      copy: copy,
+                      workspace: workspace,
+                      leopardService: 'feed',
+                    ),
                   );
                 }
               },

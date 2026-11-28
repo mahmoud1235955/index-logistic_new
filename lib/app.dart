@@ -12,6 +12,7 @@ import 'features/access/domain/auth_repository.dart';
 import 'features/catalog/domain/service_category.dart';
 import 'features/claims/domain/claim_repository.dart';
 import 'features/community/domain/community_repository.dart';
+import 'features/journeys/domain/freight_repository.dart';
 import 'features/data_import/domain/import_repository.dart';
 import 'features/search/domain/search_repository.dart';
 import 'features/directory/domain/directory_repository.dart';
@@ -32,6 +33,7 @@ class IndexLogisticsApp extends StatelessWidget {
     this.searchRepository,
     this.claimRepository,
     this.communityRepository,
+    this.freightRepository,
   });
 
   final HomeRepository? homeRepository;
@@ -43,6 +45,7 @@ class IndexLogisticsApp extends StatelessWidget {
   final SearchRepository? searchRepository;
   final ClaimRepository? claimRepository;
   final CommunityRepository? communityRepository;
+  final FreightRepository? freightRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -96,10 +99,17 @@ class IndexLogisticsApp extends StatelessWidget {
       );
     }
     final community = communityRepository;
-    return community == null
+    if (community != null) {
+      app = RepositoryProvider<CommunityRepository>.value(
+        value: community,
+        child: app,
+      );
+    }
+    final freight = freightRepository;
+    return freight == null
         ? app
-        : RepositoryProvider<CommunityRepository>.value(
-            value: community,
+        : RepositoryProvider<FreightRepository>.value(
+            value: freight,
             child: app,
           );
   }

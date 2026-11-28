@@ -5,6 +5,7 @@ import 'app.dart';
 import 'features/access/data/http_auth_repository.dart';
 import 'features/claims/data/http_claim_repository.dart';
 import 'features/community/data/http_community_repository.dart';
+import 'features/journeys/data/http_freight_repository.dart';
 import 'features/data_import/data/http_import_repository.dart';
 import 'features/directory/data/http_directory_repository.dart';
 
@@ -23,6 +24,7 @@ void main() {
       authRepository: auth,
       claimRepository: HttpClaimRepository(auth),
       communityRepository: HttpCommunityRepository(auth),
+      freightRepository: HttpFreightRepository(auth),
       importRepository: HttpImportRepository(auth),
       homeRepository: directory,
       categoryRepository: directory,

@@ -99,6 +99,45 @@ model Organization {
   companies      Company[]
   imports        ImportBatch[]
   communityPosts CommunityPost[]
+  ownedFreightRequests FreightRequest[] @relation("FreightOwner")
+}
+
+model FreightRequest {
+  id String @id @default(uuid()) @db.Uuid
+  ownerId String @db.Uuid
+  owner Organization @relation("FreightOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  providerIds String[] @default([]) @db.Uuid
+  leopardService String? @db.VarChar(12)
+  consentAt DateTime?
+  consentBy String? @db.Uuid
+  payload Json
+  status FreightRequestStatus @default(draft)
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  submittedAt DateTime?
+  quotes FreightQuotation[]
+  @@index([ownerId, createdAt, id])
+  @@index([providerIds], type: Gin)
+}
+
+enum FreightRequestStatus {
+  draft
+  submitted
+  closed
+}
+
+model FreightQuotation {
+  requestId String @db.Uuid
+  request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  version Int
+  currency String @db.Char(3)
+  amount Decimal @db.Decimal(18, 4)
+  terms String @db.VarChar(700)
+  validUntil DateTime
+  providerId String @db.Uuid
+  submittedBy String @db.Uuid
+  createdAt DateTime @default(now())
+  @@id([requestId, providerId, version])
 }
 
 model CommunityConsent {
@@ -121,6 +160,7 @@ enum CommunityKind {
 }
 
 model CommunityPost {
+  tradeDirection String? @db.VarChar(6)
   id             String        @id @default(uuid()) @db.Uuid
   authorId       String        @db.Uuid
   author         User          @relation(fields: [authorId], references: [id], onDelete: Restrict)

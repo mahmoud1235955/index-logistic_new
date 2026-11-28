@@ -14,6 +14,9 @@ import 'package_editor.dart';
 import 'quote_comparison.dart';
 import '../domain/commercial_models.dart';
 import '../domain/local_workspace.dart';
+import '../domain/freight_repository.dart';
+import 'freight_cubit.dart';
+import 'freight_tracker.dart';
 import 'workspace_widgets.dart';
 
 enum _QuoteStep { route, cargo, services, review }
@@ -155,18 +158,58 @@ class QuoteWorkspace extends StatelessWidget {
     required this.copy,
     required this.workspace,
     this.mode,
+    this.leopardService,
+    this.savedDraft,
+    this.serverPath,
+    this.serverRevision,
   });
   final AppCopy copy;
   final LocalWorkspace workspace;
   final FreightMode? mode;
+  final String? leopardService;
+  final QuoteDraft? savedDraft;
+  final String? serverPath;
+  final int? serverRevision;
+
+  static Future<void> track(
+    BuildContext context,
+    AppCopy copy,
+    LocalWorkspace workspace, {
+    QuoteDraft? draft,
+    String? leopard,
+  }) => openWorkspace(
+    context,
+    FreightTracker(
+      copy: copy,
+      draft: draft,
+      leopard: leopard,
+      edit: (context, stored, path, revision, service) => openWorkspace(
+        context,
+        QuoteWorkspace(
+          copy: copy,
+          workspace: workspace,
+          savedDraft: stored,
+          serverPath: path,
+          serverRevision: revision,
+          leopardService: service,
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppCubit?>();
     final copy = app == null ? this.copy : AppCopy(app.state.language);
+    final freight = context.read<FreightRepository?>();
     return BlocProvider(
-      create: (_) =>
-          _QuoteCubit(workspace.state.quote ?? QuoteDraft(mode: mode)),
+      create: (_) => _QuoteCubit(
+        savedDraft ??
+            (leopardService == null || leopardService == 'feed'
+                ? workspace.state.quote
+                : null) ??
+            QuoteDraft(mode: mode),
+      ),
       child: BlocBuilder<_QuoteCubit, _QuoteState>(
         builder: (context, form) {
           final cubit = context.read<_QuoteCubit>();
@@ -179,10 +222,76 @@ class QuoteWorkspace extends StatelessWidget {
               WorkspaceNotice(
                 copy: copy,
                 message: copy.local(
-                  'Drafts stay in this app session. Requests and quotations are unavailable for transmission.',
-                  'تبقى المسودات خلال جلسة التطبيق. إرسال الطلبات وعروض الأسعار غير متاح.',
+                  freight == null
+                      ? 'Drafts stay in this app session. Requests and quotations are unavailable for transmission.'
+                      : 'Organization drafts and quotations are available on the local server.',
+                  freight == null
+                      ? 'تبقى المسودات خلال جلسة التطبيق. إرسال الطلبات وعروض الأسعار غير متاح.'
+                      : 'تتوفر المسودات وعروض الأسعار الخاصة بالمؤسسات على الخادم المحلي.',
                 ),
               ),
+              if (freight != null && serverPath == null) ...[
+                WorkspaceLink(
+                  label: copy.local(
+                    'Track freight requests',
+                    'متابعة طلبات الشحن',
+                  ),
+                  onTap: () => track(context, copy, workspace),
+                ),
+                WorkspaceLink(
+                  label: copy.local(
+                    'Save organization draft',
+                    'حفظ مسودة المؤسسة',
+                  ),
+                  onTap: () => track(
+                    context,
+                    copy,
+                    workspace,
+                    draft: draft,
+                    leopard: leopardService,
+                  ),
+                ),
+              ],
+              if (freight != null && serverPath != null)
+                BlocProvider(
+                  create: (_) => FreightCubit(freight),
+                  child: BlocConsumer<FreightCubit, FreightState>(
+                    listener: (context, state) {
+                      if (!state.busy && state.data['id'] != null) {
+                        Navigator.pop(context);
+                      }
+                    },
+                    builder: (context, state) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (state.busy) const LinearProgressIndicator(),
+                        if (state.error != null)
+                          Text(
+                            copy.local(
+                              'Unable to save. Reopen the request to check its current version.',
+                              'تعذر الحفظ. أعد فتح الطلب للتحقق من نسخته الحالية.',
+                            ),
+                          ),
+                        OutlinedButton(
+                          onPressed: state.busy
+                              ? null
+                              : () => context
+                                    .read<FreightCubit>()
+                                    .write(serverPath!, {
+                                      'revision': serverRevision,
+                                      'payload': encodeFreightDraft(draft),
+                                    }, replace: true),
+                          child: Text(
+                            copy.local(
+                              'Save server changes',
+                              'حفظ التعديلات على الخادم',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               Text(
                 copy.local(
                   'Step $progress of 4 · ${_step(copy, form.step)}',
@@ -213,7 +322,8 @@ class QuoteWorkspace extends StatelessWidget {
                       '??? ?????? ???? ????? ??? ?????.',
                     ),
                   ),
-                _PackageStorage(copy: copy, cubit: cubit),
+                if (serverPath == null)
+                  _PackageStorage(copy: copy, cubit: cubit),
               ],
               if (form.step == _QuoteStep.route)
                 WorkspaceSelect(
@@ -310,14 +420,15 @@ class QuoteWorkspace extends StatelessWidget {
                     ),
                   ],
                 ),
-                WorkspaceLink(
-                  label: copy.local(
-                    'Quotation comparison preview',
-                    'معاينة مقارنة العروض',
+                if (freight == null)
+                  WorkspaceLink(
+                    label: copy.local(
+                      'Quotation comparison preview',
+                      'معاينة مقارنة العروض',
+                    ),
+                    onTap: () =>
+                        openWorkspace(context, QuoteComparison(copy: copy)),
                   ),
-                  onTap: () =>
-                      openWorkspace(context, QuoteComparison(copy: copy)),
-                ),
                 WorkspaceLink(
                   label: copy.local(
                     'Open freight estimate',
@@ -342,25 +453,26 @@ class QuoteWorkspace extends StatelessWidget {
                       onPressed: cubit.next,
                       child: Text(copy.local('Next', 'التالي')),
                     ),
-                  OutlinedButton(
-                    key: const ValueKey('quote-save'),
-                    onPressed: () {
-                      workspace.saveQuote(cubit.state.draft);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            copy.local(
-                              'Draft saved for this session.',
-                              'حُفظت المسودة لهذه الجلسة.',
+                  if (serverPath == null)
+                    OutlinedButton(
+                      key: const ValueKey('quote-save'),
+                      onPressed: () {
+                        workspace.saveQuote(cubit.state.draft);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              copy.local(
+                                'Draft saved for this session.',
+                                'حُفظت المسودة لهذه الجلسة.',
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                    child: Text(
-                      copy.local('Save local draft', 'احفظ المسودة محليًا'),
+                        );
+                      },
+                      child: Text(
+                        copy.local('Save local draft', 'احفظ المسودة محليًا'),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],
