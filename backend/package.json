@@ -24,6 +24,7 @@
     "dotenv": "17.4.2",
     "helmet": "8.3.0",
     "libphonenumber-js": "1.13.17",
+    "otpauth": "9.4.1",
     "pg": "8.16.3",
     "read-excel-file": "6.0.3",
     "reflect-metadata": "0.2.2",
@@ -36,7 +37,7 @@
     "@types/multer": "2.3.0",
     "@types/node": "24.19.4",
     "@types/yauzl": "2.10.3",
-    "fflate": "0.8.2",
+    "fflate": "0.8.3",
     "prisma": "7.10.1",
     "typescript": "5.9.3"
   },

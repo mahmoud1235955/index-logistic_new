@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { Database, DatabaseModule } from '../database';
 import { AuthService, publicProfile } from './auth.service';
+import { StaffMfa } from './staff-mfa';
 import { accountType, email, fail, loginPassword, name, parse, password, token, uuid } from './security';
 
 @Injectable()
@@ -27,14 +28,15 @@ class AuthRateLimit {
   }
 }
 
-const credentials = z.strictObject({ email, password: loginPassword });
+const otp = z.string().regex(/^\d{6}$/);
+const credentials = z.strictObject({ email, password: loginPassword, staffCode: otp.optional() });
 const challenge = z.strictObject({ code: token, password });
 const refreshBody = z.strictObject({ refreshToken: token });
 
 @ApiTags('Authentication')
 @Controller('auth')
 class AuthController {
-  constructor(private readonly auth: AuthService, private readonly rate: AuthRateLimit) {}
+  constructor(private readonly auth: AuthService, private readonly rate: AuthRateLimit, private readonly staff: StaffMfa) {}
 
   @Post('register')
   @HttpCode(202)
@@ -57,7 +59,22 @@ class AuthController {
   login(@Req() req: Request, @Body() body: unknown) {
     this.rate.check(req.ip ?? 'local', 'credentials', 15);
     const input = parse(credentials, body);
-    return this.auth.login(input.email, input.password);
+    return this.auth.login(input.email, input.password, input.staffCode);
+  }
+
+  @Post('staff-mfa/enroll')
+  @HttpCode(200)
+  async enroll(@Req() req: Request, @Headers('authorization') auth: string | undefined, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'staff-mfa', 8);
+    return this.staff.start(await this.auth.identify(auth), parse(z.strictObject({ password: loginPassword }), body).password);
+  }
+
+  @Post('staff-mfa/confirm')
+  @HttpCode(204)
+  async confirm(@Req() req: Request, @Headers('authorization') auth: string | undefined, @Body() body: unknown) {
+    this.rate.check(req.ip ?? 'local', 'staff-mfa', 8);
+    const session = await this.auth.session(auth);
+    await this.staff.confirm(session.userId, session.id, parse(z.strictObject({ code: otp }), body).code);
   }
 
   @Post('refresh')
@@ -191,7 +208,7 @@ class OrganizationsController {
 @Module({
   imports: [DatabaseModule],
   controllers: [AuthController, ProfileController, OrganizationsController],
-  providers: [AuthService, AuthRateLimit],
+  providers: [AuthService, AuthRateLimit, StaffMfa],
   exports: [AuthService],
 })
 export class IdentityModule {}

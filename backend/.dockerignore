@@ -1,0 +1,10 @@
+.env
+.env.*
+node_modules
+dist
+src/generated
+test
+secrets
+*.dump
+*.pem
+*.key

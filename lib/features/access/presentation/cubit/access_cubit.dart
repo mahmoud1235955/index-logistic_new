@@ -52,12 +52,20 @@ class AccessCubit extends Cubit<AccessState> {
     return AccessStep.signIn;
   }, feedback: 'EMAIL_VERIFIED');
 
-  Future<void> signIn(String email, String password) => _perform(() async {
-    final profile = await repository!.signIn(email, password);
-    return profile.accountType == null
-        ? AccessStep.accountType
-        : AccessStep.signedIn;
-  });
+  Future<void> signIn(String email, String password, {String? code}) =>
+      _perform(() async {
+        final auth = repository!;
+        final profile = code != null && auth is StaffMfaRepository
+            ? await (auth as StaffMfaRepository).signInWithCode(
+                email,
+                password,
+                code,
+              )
+            : await auth.signIn(email, password);
+        return profile.accountType == null
+            ? AccessStep.accountType
+            : AccessStep.signedIn;
+      });
 
   Future<void> requestReset(String email) => _perform(() async {
     await repository!.requestReset(email);

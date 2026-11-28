@@ -1,0 +1,69 @@
+name: index-logistics-production-profile
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: index_logistics
+      POSTGRES_USER: index_logistics
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "index_logistics", "-d", "index_logistics"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  migrate:
+    build:
+      context: .
+      target: migration
+    secrets:
+      - source: migration_database_url
+        target: database_url
+    networks: [private]
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+  api:
+    build:
+      context: .
+      target: runtime
+    environment:
+      PORT: "3000"
+      M6_KEY_FILE: /run/secrets/security_key
+    secrets: [database_url, security_key]
+    networks: [private, ingress]
+    ports:
+      - "127.0.0.1:${M6_HTTP_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+networks:
+  private:
+    internal: true
+  ingress: {}
+volumes:
+  database:
+secrets:
+  postgres_password:
+    file: ${M6_POSTGRES_PASSWORD_FILE:?Set the PostgreSQL password file path}
+  database_url:
+    file: ${M6_DATABASE_URL_FILE:?Set the private database URL file path}
+  migration_database_url:
+    file: ${M6_MIGRATION_DATABASE_URL_FILE:?Set the migration database URL file path}
+  security_key:
+    file: ${M6_SECURITY_KEY_FILE:?Set the AES key file path}

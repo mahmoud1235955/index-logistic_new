@@ -58,6 +58,7 @@ class _AuthBodyState extends State<_AuthBody> {
   final _password = TextEditingController();
   final _company = TextEditingController();
   final _code = TextEditingController();
+  final _staffCode = TextEditingController();
   AccessCopy get copy => AccessCopy(widget.language);
   AccessCubit get cubit => context.read<AccessCubit>();
 
@@ -68,6 +69,7 @@ class _AuthBodyState extends State<_AuthBody> {
     _password.dispose();
     _company.dispose();
     _code.dispose();
+    _staffCode.dispose();
     super.dispose();
   }
 
@@ -164,6 +166,12 @@ class _AuthBodyState extends State<_AuthBody> {
 
   Widget _credentials({required bool isSignUp}) {
     final title = isSignUp ? copy.signUp : copy.signIn;
+    final needsStaffCode =
+        !isSignUp &&
+        [
+          'STAFF_MFA_REQUIRED',
+          'STAFF_MFA_INVALID',
+        ].contains(widget.state.feedback);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -192,6 +200,18 @@ class _AuthBodyState extends State<_AuthBody> {
               ? _required
               : _passwordValidator,
         ),
+        if (needsStaffCode) ...[
+          const SizedBox(height: 14),
+          _field(
+            _staffCode,
+            copy.text('Authenticator code', 'رمز تطبيق المصادقة'),
+            keyboard: TextInputType.number,
+            validator: (value) =>
+                RegExp(r'^\d{6}$').hasMatch(value?.trim() ?? '')
+                ? null
+                : copy.text('Enter six digits', 'أدخل ستة أرقام'),
+          ),
+        ],
         if (!isSignUp)
           Align(
             alignment: AlignmentDirectional.centerEnd,
@@ -210,10 +230,15 @@ class _AuthBodyState extends State<_AuthBody> {
                 if (isSignUp) {
                   await cubit.register(_name.text, _email.text, _password.text);
                 } else {
-                  await cubit.signIn(_email.text, _password.text);
+                  await cubit.signIn(
+                    _email.text,
+                    _password.text,
+                    code: needsStaffCode ? _staffCode.text.trim() : null,
+                  );
                 }
                 if (mounted && cubit.profile != null) {
                   _password.clear();
+                  _staffCode.clear();
                   _name.text = cubit.profile!.name;
                 }
                 return;

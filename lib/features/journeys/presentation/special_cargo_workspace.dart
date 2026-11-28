@@ -5,6 +5,7 @@ import '../../../core/widgets/adaptive_content.dart';
 import '../../dangerous_goods/presentation/dg_hub.dart';
 import '../../trade/domain/shipment.dart';
 import '../../trade/presentation/trade_screen.dart';
+import '../../trade/presentation/verified_provider_screen.dart';
 import '../domain/logistics_tools.dart';
 import 'closure_widgets.dart';
 import 'container_planner.dart';
@@ -44,6 +45,14 @@ class ColdChainWorkspace extends StatelessWidget {
       return WorkspacePage(
         title: copy.local('Cold chain preparation', 'تجهيز سلسلة التبريد'),
         children: [
+          VerifiedProviderLink(
+            copy: copy,
+            provider: VerifiedProvider.coldChain,
+            initial: {
+              'targetMinC': state.value('min'),
+              'targetMaxC': state.value('max'),
+            },
+          ),
           WorkspaceNotice(
             copy: copy,
             message: copy.local(

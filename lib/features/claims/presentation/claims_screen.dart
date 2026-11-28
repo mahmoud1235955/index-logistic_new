@@ -6,6 +6,8 @@ import '../../../core/widgets/adaptive_content.dart';
 import '../../access/domain/auth_repository.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
 import '../domain/claim_repository.dart';
+import '../domain/evidence_repository.dart';
+import 'evidence_screen.dart';
 
 typedef ClaimState = ({
   bool busy,
@@ -170,6 +172,7 @@ class ClaimsScreen extends StatelessWidget {
       builder: (context, state) {
         final cubit = context.read<ClaimCubit>();
         final repo = cubit.repository;
+        final protectedEvidence = context.read<EvidenceRepository?>() != null;
         return WorkspacePage(
           title: review
               ? copy.local('Review company claims', 'مراجعة مطالبات الشركات')
@@ -178,8 +181,12 @@ class ClaimsScreen extends StatelessWidget {
             WorkspaceNotice(
               copy: copy,
               message: copy.local(
-                'Representation requires independent review of trusted evidence. Document uploads are unavailable. Representation does not verify company information or professional licenses.',
-                'يتطلب التمثيل مراجعة مستقلة لدليل موثوق. رفع المستندات غير متاح. التمثيل لا يوثّق بيانات الشركة أو التراخيص المهنية.',
+                protectedEvidence
+                    ? 'Representation requires independent review of trusted evidence. Private evidence handling is available for local testing.'
+                    : 'Representation requires independent review of trusted evidence. Document uploads are unavailable. Representation does not verify company information or professional licenses.',
+                protectedEvidence
+                    ? 'يتطلب التمثيل مراجعة مستقلة لدليل موثوق. معالجة الأدلة الخاصة متاحة للاختبار المحلي.'
+                    : 'يتطلب التمثيل مراجعة مستقلة لدليل موثوق. رفع المستندات غير متاح. التمثيل لا يوثّق بيانات الشركة أو التراخيص المهنية.',
               ),
             ),
             if (state.busy) const LinearProgressIndicator(),
@@ -234,6 +241,24 @@ class ClaimsScreen extends StatelessWidget {
                 title: copy.local(entry.nameEn, entry.nameAr),
                 children: [
                   Text(_label(entry.state)),
+                  if (protectedEvidence && !state.busy)
+                    WorkspaceLink(
+                      label: copy.local('Private evidence', 'الأدلة الخاصة'),
+                      onTap: () => openWorkspace(
+                        context,
+                        EvidenceScreen(
+                          copy: copy,
+                          claimId: entry.id,
+                          reviewer: review,
+                          canUpload:
+                              !review &&
+                              [
+                                'pending',
+                                'needsEvidence',
+                              ].contains(entry.state),
+                        ),
+                      ),
+                    ),
                   for (final step in entry.history) Text(_label(step)),
                   if (!state.busy && review)
                     ..._reviewActions(context, cubit, entry),

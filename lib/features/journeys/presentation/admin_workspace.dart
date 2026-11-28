@@ -3,8 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../access/domain/auth_repository.dart';
+import '../../access/presentation/staff_mfa_screen.dart';
 import '../../data_import/domain/import_repository.dart';
 import '../../claims/domain/claim_repository.dart';
+import '../../claims/domain/evidence_repository.dart';
+import '../../claims/presentation/evidence_screen.dart';
 import '../../claims/presentation/claims_screen.dart';
 import '../../community/domain/community_repository.dart';
 import '../../community/presentation/community_screen.dart';
@@ -72,6 +76,26 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<EvidenceRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local(
+                'Assigned private evidence',
+                'الأدلة الخاصة المسندة',
+              ),
+              onTap: () => openWorkspace(context, EvidenceScreen(copy: copy)),
+            ),
+          if (context.read<AuthRepository?>()
+              case final StaffMfaRepository repo)
+            WorkspaceLink(
+              label: copy.local(
+                'Staff authenticator setup',
+                'إعداد مصادقة الموظفين',
+              ),
+              onTap: () => openWorkspace(
+                context,
+                StaffMfaScreen(copy: copy, repo: repo),
+              ),
+            ),
           if (context.read<CommunityRepository?>() != null)
             for (final (screen, label) in [
               (
@@ -81,6 +105,13 @@ class AdminWorkspace extends StatelessWidget {
               (
                 'review/appeals',
                 copy.local('Review community appeals', 'مراجعة تظلمات المجتمع'),
+              ),
+              (
+                'review/retention',
+                copy.local(
+                  'Moderation evidence retention',
+                  'الاحتفاظ بأدلة الإشراف',
+                ),
               ),
             ])
               WorkspaceLink(

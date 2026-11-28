@@ -5,6 +5,7 @@ export interface Environment {
   development: boolean;
   databaseUrl: string;
   webOrigin?: string;
+  bindHost: string;
 }
 
 export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
@@ -18,11 +19,13 @@ export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
   }
   const databaseUrl = env.DATABASE_URL;
   const url = databaseUrl ? URL.parse(databaseUrl) : null;
+  const container = env.INDEX_CONTAINER === '1';
+  const databaseHosts = container ? ['db'] : ['127.0.0.1', 'localhost', '[::1]'];
   if (!databaseUrl || !url || !['postgres:', 'postgresql:'].includes(url.protocol) ||
-      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      !databaseHosts.includes(url.hostname) ||
       !url.username || !url.password || url.pathname.length < 2 ||
       url.searchParams.has('host') || url.searchParams.has('hostaddr')) {
-    throw new Error('DATABASE_URL must identify a local PostgreSQL database with credentials');
+    throw new Error('DATABASE_URL must identify the configured private PostgreSQL database with credentials');
   }
   const webOrigin = env.WEB_ORIGIN ?? (mode === 'development' ? 'http://127.0.0.1:8765' : undefined);
   if (webOrigin && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}$/.test(webOrigin)) {
@@ -32,5 +35,5 @@ export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
   if (!Number.isInteger(mailpitPort) || mailpitPort < 1 || mailpitPort > 65535) {
     throw new Error('MAILPIT_PORT must be an integer from 1 to 65535');
   }
-  return { port, development: mode === 'development', databaseUrl, webOrigin };
+  return { port, development: mode === 'development', databaseUrl, webOrigin, bindHost: container ? '0.0.0.0' : '127.0.0.1' };
 }

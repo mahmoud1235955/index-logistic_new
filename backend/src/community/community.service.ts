@@ -250,8 +250,14 @@ export class CommunityService {
       if (actor === subjectId) fail(400, 'SELF_REPORT_NOT_ALLOWED');
       return tx.communityReport.create({ data: { reporterId: actor, subjectId, organizationId, targetId, targetType, reason,
         snapshot, snapshotHash: createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),
+        snapshotRetainUntil: this.retentionDeadline(),
         events: { create: { actorId: actor, action: 'reported' } } }, select: reportSummary });
     });
+  }
+
+  private retentionDeadline() {
+    const hours = Number(process.env.M6_REPORT_RETENTION_HOURS);
+    return Number.isInteger(hours) && hours >= 1 && hours <= 8760 ? new Date(Date.now() + hours * 3600_000) : undefined;
   }
 
   async myReports(actor: string) {
@@ -300,9 +306,38 @@ export class CommunityService {
       const row = await this.caseLock(tx, id);
       await this.independent(tx, actor, row, appeal);
       if (row.state !== (appeal ? 'appealed' : 'open')) fail(409, 'REPORT_TRANSITION_INVALID');
+      if (row.snapshotPurgedAt || (!row.snapshotLegalHold && row.snapshotRetainUntil && row.snapshotRetainUntil <= new Date())) {
+        fail(409, 'REPORT_EVIDENCE_UNAVAILABLE');
+      }
       await tx.communityReportEvent.create({ data: { reportId: id, actorId: actor, action: 'evidenceViewed' } });
       return { ...reportSummaryView(row), snapshot: row.snapshot, snapshotHash: row.snapshotHash };
     });
+  }
+
+  reviewRetention(actor: string, id: string, action: 'hold' | 'release' | 'purge') {
+    return this.write(async tx => {
+      const row = await this.caseLock(tx, id);
+      await this.independent(tx, actor, row, false);
+      if (!row.snapshotRetainUntil || row.snapshotPurgedAt) fail(409, 'REPORT_RETENTION_UNAVAILABLE');
+      const now = new Date();
+      if (action === 'purge' && (row.snapshotLegalHold || row.snapshotRetainUntil > now ||
+          !['upheld', 'overturned'].includes(row.state))) fail(409, 'REPORT_RETENTION_ACTIVE');
+      return tx.communityReport.update({ where: { id }, data: {
+        ...(action === 'purge' ? { snapshot: {}, snapshotPurgedAt: now } : { snapshotLegalHold: action === 'hold' }),
+        events: { create: { actorId: actor, action: `retention-${action}` } },
+      }, select: { id: true, snapshotLegalHold: true, snapshotPurgedAt: true, snapshotRetainUntil: true } });
+    });
+  }
+
+  async retentionQueue(actor: string) {
+    await this.reviewer(this.db, actor, false);
+    const memberships = await this.db.membership.findMany({ where: { userId: actor }, select: { organizationId: true } });
+    return this.db.communityReport.findMany({ where: {
+      snapshotRetainUntil: { not: null }, snapshotPurgedAt: null, state: { in: ['upheld', 'overturned'] },
+      reporterId: { not: actor }, subjectId: { not: actor },
+      OR: [{ organizationId: null }, { organizationId: { notIn: memberships.map(row => row.organizationId) } }],
+    }, select: { ...reportSummary, snapshotLegalHold: true, snapshotRetainUntil: true },
+    orderBy: { snapshotRetainUntil: 'asc' }, take: 50 });
   }
 
   decision(actor: string, id: string, input: unknown) {

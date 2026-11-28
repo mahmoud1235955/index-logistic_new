@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../trade/domain/decimal.dart';
+import '../../trade/presentation/verified_provider_screen.dart';
 import '../domain/logistics_tools.dart';
 import 'closure_widgets.dart';
 import 'workspace_widgets.dart';
@@ -183,6 +184,7 @@ class EmissionsWorkspace extends StatelessWidget {
               ],
             ),
           if (section == _Section.cbam) ...[
+            VerifiedProviderLink(copy: copy, provider: VerifiedProvider.cbam),
             closureChecklist(state, cubit, {
               'classification': copy.local(
                 'Product classification ready for verification',

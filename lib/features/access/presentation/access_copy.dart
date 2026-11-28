@@ -71,6 +71,14 @@ class AccessCopy {
   String text(String english, String arabic) => ar ? arabic : english;
 
   String feedback(String code) => switch (code) {
+    'STAFF_MFA_REQUIRED' => text(
+      'Enter the code from your authenticator app.',
+      'أدخل الرمز من تطبيق المصادقة.',
+    ),
+    'STAFF_MFA_INVALID' => text(
+      'Enter a current authenticator code that has not been used.',
+      'أدخل رمز مصادقة حالياً لم يُستخدم من قبل.',
+    ),
     'REQUEST_ACCEPTED' => text(
       'Request accepted. If eligible, check the local test mailbox for a code.',
       'تم قبول الطلب. إذا كان مؤهلاً، فتحقق من صندوق البريد المحلي بحثاً عن الرمز.',

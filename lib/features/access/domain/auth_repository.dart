@@ -27,3 +27,13 @@ abstract interface class AuthRepository {
   Future<AuthProfile> saveProfile(String name, AccountType type);
   Future<void> signOut();
 }
+
+abstract interface class StaffMfaRepository {
+  Future<AuthProfile> signInWithCode(
+    String email,
+    String password,
+    String code,
+  );
+  Future<String> beginStaffEnrollment(String password);
+  Future<void> confirmStaffEnrollment(String code);
+}

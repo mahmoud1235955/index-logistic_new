@@ -10,6 +10,7 @@ import 'dg_reference_widgets.dart';
 import 'dg_search.dart';
 import 'dg_widgets.dart';
 import 'dg_wizard.dart';
+import '../../trade/presentation/verified_provider_screen.dart';
 
 Future<void> openDgHub(BuildContext context, AppCopy copy, {DgMode? mode}) =>
     Navigator.of(context).push<void>(
@@ -43,6 +44,10 @@ class DangerousGoodsHub extends StatelessWidget {
       title: labels.title,
       children: [
         DgNotice(copy: labels),
+        VerifiedProviderLink(
+          copy: copy,
+          provider: VerifiedProvider.dangerousGoods,
+        ),
         if (mode case final selected?) _ModePanel(copy: labels, mode: selected),
         ContentPanel(
           title: labels.tr('Search and prepare', 'البحث وتجهيز الشحنة'),

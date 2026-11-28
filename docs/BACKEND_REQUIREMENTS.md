@@ -66,3 +66,13 @@ The community API is disabled in production mode. Matching uses user-selected co
 M4 commercial APIs are also disabled in production. Invited organizations use IDs shared privately by their members. Leopard consent creates a local tracking record only. External delivery requires a verified recipient, a secure integration, and reviewed consent and retention requirements.
 
 M5 calculator APIs are local-only and ship with no regulatory or carrier datasets. Availability requires an exact scope, an effective version, a recorded reviewer, a source edition and verified display rights. Production requires approved dataset provisioning and review, carrier integration for any live rates, and validated coverage for the jurisdictions and products supported. Dangerous-goods responses direct users to specialist review. CBAM certificate charges and compliance determinations remain unavailable.
+
+## M6 launch preparation
+
+Staff enroll with their current password and a time-based authenticator. New evidence routes require MFA for staff actions. The legacy local review paths continue to support existing development fixtures. Production restrictions and the **M2 NOT READY** gate still apply.
+
+Local evidence testing requires a randomly generated base64-encoded 32-byte `M6_KEY` or key file, `M6_EVIDENCE_RETENTION_HOURS`, and ClamAV on loopback via `M6_CLAMAV_HOST` and `M6_CLAMAV_PORT`. Unavailable scanning leaves files quarantined. Keep the key separate from PostgreSQL dumps. `M6_REPORT_RETENTION_HOURS` applies to new reports when configured. Purge preserves the evidence hash and audit history, and a legal hold prevents purging.
+
+From `backend/`, `node --env-file=.env scripts/verify-restore.cjs` runs the synthetic restore drill against the existing local Compose database. The production profile uses `compose.production.yaml` with separate PostgreSQL bootstrap, migration, runtime and AES-key secrets. Keep them outside the repository and provision a least-privilege runtime role before release. The profile exposes the API on loopback and applies migrations before starting it. The production email adapter expects an HTTPS relay, a verified sender and a bearer token file. Authentication challenge delivery remains disabled in production pending staging verification.
+
+Release requires owner-approved staff enrollment and recovery, verified evidence sources and independent reviewers, supported scanner updates and monitoring, approved retention and legal-hold procedures, and an encrypted off-site backup and recovery policy. Hosting and rollout still require explicit owner approval.

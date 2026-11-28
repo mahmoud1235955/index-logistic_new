@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { spawnSync } = require('node:child_process');
-const { randomUUID, createHash } = require('node:crypto');
+const { randomUUID, randomBytes, createHash } = require('node:crypto');
 const { once } = require('node:events');
 const { setTimeout: wait } = require('node:timers/promises');
 const { test } = require('node:test');
@@ -13,6 +13,30 @@ const users = ['owner', 'member', 'outsider'].map(role => `${role}-${runId}@exam
 const initialPassword = 'Local-test-password-1';
 const replacementPassword = 'Local-test-password-2';
 const port = Number(process.env.B2_TEST_PORT || 3102);
+
+test('local Mailpit retries transient failures with the same challenge', async () => {
+  const { sendLocalChallenge } = require('../dist/identity/challenge-mail');
+  const message = { to: 'fixture@example.test', subject: 'Test', text: 'Fixture code' };
+  for (const first of [
+    async () => { throw new DOMException('Timed out', 'TimeoutError'); },
+    async () => new Response(null, { status: 503 }),
+    async () => Response.json({ ID: '' }),
+  ]) {
+    const requests = [];
+    await sendLocalChallenge(message, async (url, options) => {
+      requests.push({ url, body: options.body });
+      return requests.length === 1 ? first() : Response.json({ ID: 'fixture-ack' });
+    });
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[0], requests[1]);
+  }
+  let rejected = 0;
+  await assert.rejects(sendLocalChallenge(message, async () => {
+    rejected++;
+    return new Response(null, { status: 400 });
+  }));
+  assert.equal(rejected, 1);
+});
 
 test('M3 consent, tenant isolation, private messaging and independent appeals', async t => {
   const connection = new URL(process.env.DATABASE_URL);
@@ -101,6 +125,7 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     await locked.request('GET','/community/posts',503);
     await locked.request('GET','/freight-organizations',503);
     await locked.request('POST','/calculators/customs',503,{});
+    await locked.request('GET','/claim-evidence/assigned',503);
   }
   finally { await locked.stop(); }
 
@@ -248,6 +273,129 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     assert.equal(embedded.status,'partial');
     assert.equal(embedded.data.embeddedEmissionsTco2e,'0.015241383936');
     assert.equal(embedded.data.charge,undefined);
+  });
+
+  await t.test('M6 staff MFA and private evidence enforce quarantine, scope and retention', async t => {
+    const { Secret, TOTP } = require('otpauth');
+    const { createServer } = require('node:net');
+    let scannerPort = process.env.M6_TEST_CLAMAV_PORT;
+    if (!scannerPort) {
+      const scanner = createServer(socket => {
+        let bytes = Buffer.alloc(0);
+        socket.on('data', data => {
+          bytes = Buffer.concat([bytes, data]);
+          if (bytes.length < 14 || !bytes.subarray(-4).equals(Buffer.alloc(4))) return;
+          assert.equal(bytes.subarray(0, 10).toString(), 'zINSTREAM\0');
+          socket.end(bytes.includes(Buffer.from('EICAR')) ? 'stream: TestFixture FOUND\0' : 'stream: OK\0');
+        });
+      }).listen(0, '127.0.0.1');
+      await once(scanner,'listening');
+      scannerPort = String(scanner.address().port);
+      t.after(() => new Promise(resolve => scanner.close(resolve)));
+    }
+    const config = { ...env,M6_KEY: randomBytes(32).toString('base64'),M6_EVIDENCE_RETENTION_HOURS: '1',
+      M6_CLAMAV_HOST: '127.0.0.1',M6_CLAMAV_PORT: scannerPort,M6_REPORT_RETENTION_HOURS: '1' };
+    const secure = await startServer(port + 10, config);
+    t.after(secure.stop);
+    const { request } = secure;
+    const officer = actors.appeal;
+    const reviewer = actors.moderator;
+    await db.query('UPDATE "User" SET "evidenceOfficer"=true WHERE id=$1',[officer.id]);
+    await db.query('UPDATE "User" SET "claimReviewer"=true WHERE id=$1',[reviewer.id]);
+    const login = (actor, status, staffCode) => request('POST','/auth/login',status,{
+      email: (actor === officer ? 'appeal' : 'moderator') + '@example.test', password: initialPassword, staffCode,
+    });
+    const enroll = async actor => {
+      const { secret } = await request('POST','/auth/staff-mfa/enroll',200,{ password: initialPassword },actor.token);
+      const authenticator = new TOTP({ secret: Secret.fromBase32(secret) });
+      const code = authenticator.generate({ timestamp: Date.now() - 30_000 });
+      await request('POST','/auth/staff-mfa/confirm',204,{ code },actor.token);
+      assert.equal((await login(actor,401)).errorCode,'STAFF_MFA_REQUIRED');
+      assert.equal((await login(actor,401,code)).errorCode,'STAFF_MFA_INVALID');
+      const current = await login(actor,200,authenticator.generate());
+      return current.accessToken;
+    };
+    await request('POST','/auth/staff-mfa/enroll',403,{ password: initialPassword },recipient.token);
+    const reviewerToken = await enroll(reviewer);
+    const officerToken = await enroll(officer);
+    assert.equal((await db.query('SELECT count(*)::int AS count FROM "StaffSecurityEvent"')).rows[0].count,6);
+    await assert.rejects(db.query('DELETE FROM "StaffSecurityEvent"'));
+    const companyId = randomUUID(), claimId = randomUUID();
+    await db.query(`INSERT INTO "Company" (id,"organizationId","countryCode","nameAr","nameEn","normalizedName","activityAr","activityEn",source,"sourceReference",
+      "reviewStatus","reviewedAt","reviewedBy","publicReviewReference",published)
+      VALUES($1,$2,'XQ','Fixture','M6 fixture','m6 fixture','Fixture','Fixture','Fixture','Private','reviewed',now(),$3,'Fixture',true)`,
+      [companyId,organizationId,reviewer.id]);
+    await db.query(`INSERT INTO "CompanyClaim" (id,"companyId","applicantId","updatedAt",state)
+      VALUES($1,$2,$3,now(),'needsEvidence')`, [claimId,companyId,recipient.id]);
+    const uploadPath = '/claim-evidence/claims/' + claimId;
+    const upload = async (content, expected, token, runningPort = port + 10) => {
+      const form = new FormData();
+      form.append('file',new Blob([content],{ type:'application/pdf' }),'private-fixture.pdf');
+      const response = await fetch(`http://127.0.0.1:${runningPort}/api/v1${uploadPath}`,{
+        method:'POST',body:form,headers: token ? { authorization:'Bearer ' + token } : {},signal:AbortSignal.timeout(10_000),
+      });
+      const data = await response.json();
+      assert.equal(response.status,expected,JSON.stringify(data));
+      return data;
+    };
+    const pdf = '%PDF-1.7\nLocal M6 verification fixture\n%%EOF';
+    await upload(pdf,401);
+    await upload('Wrong file type',415,recipient.token);
+    await upload(pdf,404,outsider.token);
+    const offline = await startServer(port + 11,{ ...config,M6_CLAMAV_PORT:'1' });
+    try {
+      const quarantined = await upload(pdf,201,recipient.token,port + 11);
+      assert.equal(quarantined.status,'quarantined');
+      await offline.request('POST',`/claim-evidence/${quarantined.id}/access`,409,{},recipient.token);
+    } finally { await offline.stop(); }
+    const uploaded = await upload(pdf,201,recipient.token);
+    assert.equal(uploaded.status,'clean');
+    assert.equal(uploaded.encryptedContent,undefined);
+    const base = '/claim-evidence/' + uploaded.id;
+    await request('POST',base + '/access',404,{},outsider.token);
+    await request('POST',base + '/assign',403,{ officerId: reviewer.id },reviewerToken);
+    await request('POST',base + '/assign',200,{ officerId: officer.id },reviewerToken);
+    assert.equal((await request('GET','/claim-evidence/assigned',200,undefined,officerToken)).data[0].id,uploaded.id);
+    await request('POST',base + '/verify',409,{ reference:'fixture-reviewed' },officerToken);
+    const grant = await request('POST',base + '/access',200,{},officerToken);
+    await request('POST',base + '/download',404,{ code:grant.code },recipient.token);
+    const downloaded = await fetch(`http://127.0.0.1:${port+10}/api/v1${base}/download`,{
+      method:'POST',headers:{ 'content-type':'application/json',authorization:'Bearer ' + officerToken },
+      body:JSON.stringify({ code:grant.code }),signal:AbortSignal.timeout(10_000),
+    });
+    assert.equal(downloaded.status,200);
+    assert.match(downloaded.headers.get('content-disposition'),/^attachment/);
+    assert.equal(downloaded.headers.get('cache-control'),'no-store');
+    assert.equal(await downloaded.text(),pdf);
+    await request('POST',base + '/download',404,{ code:grant.code },officerToken);
+    await request('POST',base + '/verify',200,{ reference:'fixture-reviewed' },officerToken);
+    await request('POST','/company-claims/' + claimId + '/decision',200,{
+      action:'approve', reason:'authorityConfirmed',
+    },reviewerToken);
+    assert.equal((await request('GET','/company-claims/' + claimId + '/representation',200,undefined,recipient.token)).verifiedRepresentative,true);
+    await request('POST',base + '/retention/hold',200,{},officerToken);
+    await db.query(`UPDATE "EvidenceDocument" SET "retainUntil"=(now() at time zone 'UTC')-interval '1 minute' WHERE id=$1`,[uploaded.id]);
+    await request('POST',base + '/retention/purge',409,{},officerToken);
+    await request('POST',base + '/retention/release',200,{},officerToken);
+    assert.equal((await request('POST',base + '/retention/purge',200,{},officerToken)).status,'purged');
+    await request('POST',base + '/access',409,{},recipient.token);
+    await request('GET','/company-claims/' + claimId + '/representation',409,undefined,recipient.token);
+    await assert.rejects(db.query('DELETE FROM "EvidenceDocumentEvent"'));
+    const reportId = randomUUID();
+    const snapshot = { title:'Private retention fixture' };
+    const snapshotHash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+    await db.query(`INSERT INTO "CommunityReport" (id,"reporterId","subjectId","targetId","targetType",reason,state,snapshot,"snapshotHash","snapshotRetainUntil")
+      VALUES($1,$2,$3,$4,'post','other','overturned',$5,$6,(now() at time zone 'UTC')-interval '1 minute')`,
+      [reportId,recipient.id,owner.id,randomUUID(),snapshot,snapshotHash]);
+    const retention = '/community/review/' + reportId + '/retention';
+    await request('GET','/community/review/retention',403,undefined,recipient.token);
+    assert.equal((await request('GET','/community/review/retention',200,undefined,reviewerToken)).data[0].id,reportId);
+    await request('POST',retention + '/hold',200,{},reviewerToken);
+    await request('POST',retention + '/purge',409,{},reviewerToken);
+    await request('POST',retention + '/release',200,{},reviewerToken);
+    await request('POST',retention + '/purge',200,{},reviewerToken);
+    const retained = (await db.query('SELECT snapshot,"snapshotHash" FROM "CommunityReport" WHERE id=$1',[reportId])).rows[0];
+    assert.deepEqual(retained,{ snapshot:{},snapshotHash });
   });
 });
 

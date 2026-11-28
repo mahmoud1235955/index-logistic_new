@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
 
-class HttpAuthRepository implements AuthRepository {
+class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
   HttpAuthRepository(this.baseUrl, this.client);
 
   final Uri baseUrl;
@@ -79,11 +80,25 @@ class HttpAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AuthProfile> signIn(String email, String password) async {
+  Future<AuthProfile> signIn(String email, String password) =>
+      _signIn(email, password);
+
+  @override
+  Future<AuthProfile> signInWithCode(
+    String email,
+    String password,
+    String code,
+  ) => _signIn(email, password, code);
+
+  Future<AuthProfile> _signIn(
+    String email,
+    String password, [
+    String? staffCode,
+  ]) async {
     final tokens = await _send(
       'POST',
       'auth/login',
-      data: {'email': email, 'password': password},
+      data: {'email': email, 'password': password, 'staffCode': ?staffCode},
     );
     _setTokens(tokens);
     try {
@@ -96,6 +111,18 @@ class HttpAuthRepository implements AuthRepository {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<String> beginStaffEnrollment(String password) async =>
+      (await _authorized('POST', 'auth/staff-mfa/enroll', {
+            'password': password,
+          }))['secret']
+          as String;
+
+  @override
+  Future<void> confirmStaffEnrollment(String code) async {
+    await _authorized('POST', 'auth/staff-mfa/confirm', {'code': code});
   }
 
   @override
@@ -139,12 +166,48 @@ class HttpAuthRepository implements AuthRepository {
   Future<Map<String, dynamic>> requestWithSession(
     String path,
     http.BaseRequest Function(Uri url) build,
+  ) => _sessionRequest(path, build, _sendRequest);
+
+  Future<Uint8List> privateBytesWithSession(
+    String path,
+    Map<String, String> data,
+  ) => _sessionRequest(path, (url) => _jsonRequest('POST', url, data), (
+    request,
+    access,
+  ) async {
+    try {
+      request.headers['Authorization'] = 'Bearer $access';
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        final error = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+        throw AuthFailure(error['errorCode'] as String? ?? 'UNAVAILABLE');
+      }
+      if (!(response.headers['content-type'] ?? '').startsWith(
+        'application/octet-stream',
+      )) {
+        throw const AuthFailure('UNAVAILABLE');
+      }
+      return response.bodyBytes;
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      throw const AuthFailure('UNAVAILABLE');
+    }
+  });
+
+  Future<T> _sessionRequest<T>(
+    String path,
+    http.BaseRequest Function(Uri url) build,
+    Future<T> Function(http.BaseRequest request, String access) send,
   ) async {
     final url = baseUrl.resolve(path);
     final sent = _access;
     if (sent == null) throw const AuthFailure('AUTH_REQUIRED');
     try {
-      return await _sendRequest(build(url), sent);
+      return await send(build(url), sent);
     } on AuthFailure catch (error) {
       if (error.code != 'INVALID_SESSION') rethrow;
       if (_access == sent) {
@@ -152,7 +215,7 @@ class HttpAuthRepository implements AuthRepository {
       }
       final refreshed = _access;
       if (refreshed == null) throw const AuthFailure('AUTH_REQUIRED');
-      return _sendRequest(build(url), refreshed);
+      return send(build(url), refreshed);
     }
   }
 

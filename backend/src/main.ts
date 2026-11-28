@@ -17,8 +17,9 @@ import { ClaimsModule } from './claims/claims.module';
 import { CommunityModule } from './community/community.module';
 import { FreightModule } from './freight/freight.module';
 import { CalculatorsModule } from './calculators/calculators.module';
+import { EvidenceModule } from './evidence/evidence.module';
 
-@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule, CommunityModule, FreightModule, CalculatorsModule] })
+@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule, CommunityModule, FreightModule, CalculatorsModule, EvidenceModule] })
 class AppModule {}
 
 @Catch()
@@ -61,7 +62,7 @@ async function bootstrap() {
     const spec = new DocumentBuilder().setTitle('Index Logistics API').setVersion('1').addBearerAuth().build();
     SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, spec));
   }
-  await app.listen(config.port, '127.0.0.1');
+  await app.listen(config.port, config.bindHost);
 }
 
 void bootstrap().catch((error: unknown) => {

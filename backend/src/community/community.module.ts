@@ -102,20 +102,32 @@ class CommunityController {
     return this.service.appeal(await this.auth.identify(auth), parse(uuid, id));
   }
 
+  @Get('review/retention')
+  async retentionQueue(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.retentionQueue((await this.auth.identifyStaff(auth, true)).userId) };
+  }
+
   @Get('review/:mode')
   async queue(@Headers('authorization') auth: string | undefined, @Param('mode') mode: string) {
-    return { data: await this.service.queue(await this.auth.identify(auth), this.isAppeal(mode)) };
+    return { data: await this.service.queue((await this.auth.identifyStaff(auth)).userId, this.isAppeal(mode)) };
   }
 
   @Get('review/:mode/:id')
   async evidence(@Headers('authorization') auth: string | undefined, @Param('mode') mode: string, @Param('id') id: string) {
-    return this.service.evidence(await this.auth.identify(auth), parse(uuid, id), this.isAppeal(mode));
+    return this.service.evidence((await this.auth.identifyStaff(auth)).userId, parse(uuid, id), this.isAppeal(mode));
   }
 
   @Post('review/:id/decision')
   @HttpCode(200)
   async decision(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
-    return this.service.decision(await this.auth.identify(auth), parse(uuid, id), body);
+    return this.service.decision((await this.auth.identifyStaff(auth)).userId, parse(uuid, id), body);
+  }
+
+  @Post('review/:id/retention/:action')
+  @HttpCode(200)
+  async retention(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Param('action') action: string) {
+    return this.service.reviewRetention((await this.auth.identifyStaff(auth, true)).userId, parse(uuid, id),
+      parse(z.enum(['hold', 'release', 'purge']), action));
   }
 
   private isAppeal(mode: string) { return parse(z.enum(['reports', 'appeals']), mode) === 'appeals'; }

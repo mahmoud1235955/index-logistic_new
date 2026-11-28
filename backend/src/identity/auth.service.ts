@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Database } from '../database';
 import type { EmailPurpose } from '../generated/prisma/client';
 import { digest, expiresIn, fail, issueToken, matchesPassword, passwordHash } from './security';
+import { StaffMfa, hasStaffRole, staffFlags, staffMfaValid } from './staff-mfa';
+import { sendLocalChallenge } from './challenge-mail';
 
 export const publicProfile = { id: true, email: true, name: true, accountType: true } as const;
 const activeFor = 10 * 60;
@@ -14,7 +16,7 @@ function sessionTokens() {
 @Injectable()
 export class AuthService {
   private readonly unknownPassword = passwordHash(issueToken());
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly staffMfa: StaffMfa) {}
 
   async register(input: { email: string; name: string; password: string }) {
     const encoded = await passwordHash(input.password);
@@ -40,22 +42,11 @@ export class AuthService {
       update: challenge,
     });
     try {
-      const port = Number(process.env.MAILPIT_PORT ?? '8025');
-      const delivery = await fetch(`http://127.0.0.1:${port}/api/v1/send`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        redirect: 'error',
-        signal: AbortSignal.timeout(5000),
-        body: JSON.stringify({
-          From: { Email: 'auth@index-logistics.test' },
-          To: [{ Email: recipient }],
-          Subject: purpose === 'reset' ? 'Index Logistics password reset' : 'Verify your Index Logistics email',
-          Text: `Paste this code into Index Logistics: ${code}`,
-        }),
+      await sendLocalChallenge({
+        to: recipient,
+        subject: purpose === 'reset' ? 'Index Logistics password reset' : 'Verify your Index Logistics email',
+        text: `Paste this code into Index Logistics: ${code}`,
       });
-      if (!delivery.ok || !(await delivery.json() as { ID?: string }).ID) {
-        throw new Error('Local mailbox did not accept the message');
-      }
     } catch {
       await this.db.emailChallenge.deleteMany({ where: { hash: challenge.hash } });
       fail(503, 'EMAIL_UNAVAILABLE');
@@ -77,7 +68,7 @@ export class AuthService {
     });
   }
 
-  async login(email: string, password: string) {
+  async login(email: string, password: string, staffCode?: string) {
     const user = await this.db.user.findUnique({ where: { email } });
     if (!await matchesPassword(user?.passwordHash ?? await this.unknownPassword, password) || !user) {
       fail(401, 'INVALID_CREDENTIALS');
@@ -91,9 +82,10 @@ export class AuthService {
         data: { passwordHash: user.passwordHash },
       });
       if (!current.count) fail(401, 'INVALID_CREDENTIALS');
+      const staffMfaAt = await this.staffMfa.validateLogin(tx, user.id, staffCode);
       await tx.session.create({ data: {
         userId: user.id, accessHash: digest(tokens.accessToken), accessExpiresAt: expiresIn(activeFor),
-        expiresAt: expiresIn(sessionFor), refreshTokens: { create: { hash: digest(tokens.refreshToken) } },
+        expiresAt: expiresIn(sessionFor), staffMfaAt, refreshTokens: { create: { hash: digest(tokens.refreshToken) } },
       } });
     });
     return tokens;
@@ -129,15 +121,30 @@ export class AuthService {
   }
 
   async identify(header: string | undefined) {
+    return (await this.session(header)).userId;
+  }
+
+  async identifyStaff(header: string | undefined, required = false) {
+    const session = await this.session(header);
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: session.userId },
+      select: { ...staffFlags, staffFactor: { select: { enabledAt: true } } } });
+    if (!hasStaffRole(user)) fail(403, 'STAFF_REQUIRED');
+    if ((required || process.env.NODE_ENV === 'production' || user.staffFactor?.enabledAt) && !staffMfaValid(session.staffMfaAt)) {
+      fail(403, 'STAFF_MFA_REQUIRED');
+    }
+    return session;
+  }
+
+  async session(header: string | undefined) {
     const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header ?? '');
     if (!match) fail(401, 'AUTH_REQUIRED');
     const now = new Date();
     const session = await this.db.session.findFirst({
       where: { accessHash: digest(match[1]), accessExpiresAt: { gt: now }, expiresAt: { gt: now }, revokedAt: null },
-      select: { userId: true },
+      select: { id: true, userId: true, staffMfaAt: true },
     });
     if (!session) fail(401, 'INVALID_SESSION');
-    return session.userId;
+    return session;
   }
 
   async requestReset(email: string) {

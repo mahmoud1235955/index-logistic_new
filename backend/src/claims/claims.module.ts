@@ -220,7 +220,7 @@ class ClaimController {
 
   @Get('review')
   async queue(@Headers('authorization') auth: string | undefined) {
-    return { data: await this.claims.queue(await this.auth.identify(auth)) };
+    return { data: await this.claims.queue((await this.auth.identifyStaff(auth)).userId) };
   }
 
   @Post('company/:id')
@@ -247,7 +247,12 @@ class ClaimController {
   @Post(':id/decision')
   @HttpCode(200)
   async decide(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
-    return this.claims.decide(await this.auth.identify(auth), parse(uuid, id), parse(decision, body));
+    const input = parse(decision, body);
+    if (process.env.NODE_ENV === 'production' && input.action === 'approve') {
+      await this.auth.identify(auth);
+      fail(503, 'CLAIM_VERIFICATION_UNAVAILABLE');
+    }
+    return this.claims.decide((await this.auth.identifyStaff(auth)).userId, parse(uuid, id), input);
   }
 
   @Post(':id/actions/:action')

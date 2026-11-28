@@ -1,0 +1,32 @@
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+Future<void> savePrivatePdf(Future<Uint8List> Function() download) async {
+  const name = 'claim-evidence.pdf';
+  if ({
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+  }.contains(defaultTargetPlatform)) {
+    final bytes = await download();
+    try {
+      await const MethodChannel(
+        'index_logistics/private_pdf',
+      ).invokeMethod<bool>('save', bytes);
+    } finally {
+      bytes.fillRange(0, bytes.length, 0);
+    }
+    return;
+  }
+  final destination = await getSaveLocation(suggestedName: name);
+  if (destination == null) return;
+  final bytes = await download();
+  try {
+    await XFile.fromData(
+      bytes,
+      mimeType: 'application/pdf',
+    ).saveTo(destination.path);
+  } finally {
+    bytes.fillRange(0, bytes.length, 0);
+  }
+}

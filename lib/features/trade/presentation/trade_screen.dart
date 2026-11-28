@@ -17,6 +17,7 @@ import 'trade_copy.dart';
 import 'trade_cubit.dart';
 import 'trade_results.dart';
 import 'trade_widgets.dart';
+import 'verified_provider_screen.dart';
 
 Future<void> openTrade(BuildContext context, AppCopy copy, TradeMode mode) =>
     Navigator.of(context).push<void>(
@@ -165,6 +166,28 @@ class _TradeFlowState extends State<_TradeFlow> {
                               TradeResults(copy: copy, state: state),
                             ],
                           },
+                          if (state.step == TradeStep.freight &&
+                              !state.shipment.synthetic)
+                            VerifiedProviderLink(
+                              copy: copy.app,
+                              provider: VerifiedProvider.freight,
+                              initial: {
+                                'origin': state.shipment.text(Field.departure),
+                                'destination': state.shipment.text(
+                                  Field.arrival,
+                                ),
+                                'transport': state.shipment.transport.name,
+                                'currency': state.shipment.currency,
+                                'grossKg': state.shipment.text(Field.gross),
+                                'volumeM3': state.shipment.text(Field.volume),
+                                'distanceKm': state.shipment.text(
+                                  Field.distance,
+                                ),
+                                'equipmentCount': state.shipment.text(
+                                  Field.containers,
+                                ),
+                              },
+                            ),
                           const SizedBox(height: AppTokens.space4),
                           Wrap(
                             spacing: AppTokens.space3,

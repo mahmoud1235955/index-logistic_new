@@ -11,9 +11,11 @@ import 'features/access/presentation/welcome_screen.dart';
 import 'features/access/domain/auth_repository.dart';
 import 'features/catalog/domain/service_category.dart';
 import 'features/claims/domain/claim_repository.dart';
+import 'features/claims/domain/evidence_repository.dart';
 import 'features/community/domain/community_repository.dart';
 import 'features/journeys/domain/freight_repository.dart';
 import 'features/trade/domain/tariff_provider.dart';
+import 'features/trade/data/http_tariffs.dart';
 import 'features/vehicle/domain/country_rule_provider.dart';
 import 'features/data_import/domain/import_repository.dart';
 import 'features/search/domain/search_repository.dart';
@@ -34,9 +36,11 @@ class IndexLogisticsApp extends StatelessWidget {
     this.importRepository,
     this.searchRepository,
     this.claimRepository,
+    this.evidenceRepository,
     this.communityRepository,
     this.freightRepository,
     this.tariffProvider,
+    this.calculatorApi,
     this.vehicleRuleProvider,
   });
 
@@ -48,9 +52,11 @@ class IndexLogisticsApp extends StatelessWidget {
   final ImportRepository? importRepository;
   final SearchRepository? searchRepository;
   final ClaimRepository? claimRepository;
+  final EvidenceRepository? evidenceRepository;
   final CommunityRepository? communityRepository;
   final FreightRepository? freightRepository;
   final TariffProvider? tariffProvider;
+  final CalculatorApi? calculatorApi;
   final CountryRuleProvider? vehicleRuleProvider;
 
   @override
@@ -104,6 +110,13 @@ class IndexLogisticsApp extends StatelessWidget {
         child: app,
       );
     }
+    final evidence = evidenceRepository;
+    if (evidence != null) {
+      app = RepositoryProvider<EvidenceRepository>.value(
+        value: evidence,
+        child: app,
+      );
+    }
     final community = communityRepository;
     if (community != null) {
       app = RepositoryProvider<CommunityRepository>.value(
@@ -119,6 +132,9 @@ class IndexLogisticsApp extends StatelessWidget {
       );
     }
     final tariffs = tariffProvider;
+    if (calculatorApi case final api?) {
+      app = RepositoryProvider<CalculatorApi>.value(value: api, child: app);
+    }
     if (tariffs != null) {
       app = RepositoryProvider<TariffProvider>.value(
         value: tariffs,

@@ -117,6 +117,7 @@ class _CommunityViewState extends State<_CommunityView> {
     'my-posts' => copy.local('My community posts', 'منشوراتي'),
     'review/reports' => copy.local('Review reports', 'مراجعة البلاغات'),
     'review/appeals' => copy.local('Review appeals', 'مراجعة التظلمات'),
+    'review/retention' => copy.local('Evidence retention', 'الاحتفاظ بالأدلة'),
     _ => copy.local('Conversation', 'المحادثة'),
   };
 
@@ -520,7 +521,42 @@ class _CommunityViewState extends State<_CommunityView> {
           ),
           child: Text(copy.local('Appeal', 'تظلم')),
         ),
-      if (!state.busy && screen.startsWith('review/'))
+      if (screen == 'review/retention') ...[
+        if (row['snapshotRetainUntil'] case final String date)
+          Text(date.split('T').first),
+        if (!state.busy)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (action, label) in [
+                if (row['snapshotLegalHold'] == true)
+                  (
+                    'release',
+                    copy.local('Release legal hold', 'رفع التعليق القانوني'),
+                  )
+                else
+                  ('hold', copy.local('Place legal hold', 'فرض تعليق قانوني')),
+                (
+                  'purge',
+                  copy.local('Purge expired evidence', 'حذف الأدلة المنتهية'),
+                ),
+              ])
+                TextButton(
+                  onPressed: () => _confirm(
+                    label,
+                    () => cubit.mutate(
+                      'review/${row['id']}/retention/$action',
+                      {},
+                    ),
+                  ),
+                  child: Text(label),
+                ),
+            ],
+          ),
+      ],
+      if (!state.busy &&
+          screen.startsWith('review/') &&
+          screen != 'review/retention')
         TextButton(
           onPressed: () => cubit.inspect('$screen/${row['id']}'),
           child: Text(

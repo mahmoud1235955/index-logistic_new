@@ -25,7 +25,7 @@ export class DirectoryAccess {
   constructor(private readonly db: Database, private readonly auth: AuthService) {}
 
   async reviewer(authorization: string | undefined, db: Prisma.TransactionClient = this.db) {
-    const id = await this.auth.identify(authorization);
+    const { userId: id } = await this.auth.identifyStaff(authorization);
     const user = await db.user.findUnique({ where: { id }, select: { directoryReviewer: true } });
     if (!user?.directoryReviewer) fail(403, 'DIRECTORY_REVIEW_REQUIRED');
     return id;
