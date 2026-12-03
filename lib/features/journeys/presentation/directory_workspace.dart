@@ -296,8 +296,10 @@ class DirectoryWorkspace extends StatelessWidget {
                     item.sector,
                     item.category,
                   ))
-                WorkspaceLink(
-                  label: copy.local(item.english, item.arabic),
+                WorkspaceCard(
+                  title: copy.local(item.english, item.arabic),
+                  icon: Icons.inventory_2_outlined,
+                  subtitle: item.hs.isEmpty ? null : item.hs,
                   onTap: () => _product(context, item, live: live),
                 ),
           if (!products)
@@ -309,28 +311,41 @@ class DirectoryWorkspace extends StatelessWidget {
                     company.sectorId,
                     company.productCategory,
                   ))
-                WorkspaceLink(
-                  label: company.localizedName(copy.isArabic),
+                WorkspaceCard(
+                  title: company.localizedName(copy.isArabic),
+                  icon: Icons.business_outlined,
+                  subtitle: copy.isArabic
+                      ? company.businessActivityAr ?? company.businessActivity
+                      : company.businessActivity,
                   onTap: () => _company(context, company),
                 ),
         ];
+        final title = sectorsFirst && exporter == null
+            ? copy.local('Industry sector filters', 'مرشحات قطاعات الصناعة')
+            : copy.local('Commercial discovery', 'الاكتشاف التجاري');
         return WorkspacePage(
-          title: sectorsFirst && exporter == null
-              ? copy.local('Industry sector filters', 'مرشحات قطاعات الصناعة')
-              : copy.local('Commercial discovery', 'الاكتشاف التجاري'),
+          title: title,
+          header: WorkspaceHeader(title: title, icon: Icons.business_outlined),
           children: [
-            WorkspaceNotice(
-              copy: copy,
-              message: live
-                  ? copy.local(
+            if (live)
+              ContentPanel(
+                children: [
+                  Text(
+                    copy.local(
                       'Published directory records. Company activity does not establish documented trade.',
                       'سجلات الدليل المنشورة. نشاط الشركة لا يُثبت عمليات تجارة موثقة.',
-                    )
-                  : copy.local(
-                      'Sample profiles represent potential contacts. Sample product codes are for search practice.',
-                      'تمثل الملفات التوضيحية جهات اتصال محتملة. رموز المنتجات مخصصة لتجربة البحث.',
                     ),
-            ),
+                  ),
+                ],
+              )
+            else
+              WorkspaceNotice(
+                copy: copy,
+                message: copy.local(
+                  'Sample profiles represent potential contacts. Sample product codes are for search practice.',
+                  'تمثل الملفات التوضيحية جهات اتصال محتملة. رموز المنتجات مخصصة لتجربة البحث.',
+                ),
+              ),
             if (exporter != null)
               ContentPanel(
                 title: exporter!

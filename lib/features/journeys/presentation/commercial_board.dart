@@ -160,6 +160,12 @@ class CommercialBoard extends StatelessWidget {
                       ? copy.communityTab
                       : commercialTypeLabel(copy, initialType!),
                   embedded: embedded,
+                  header: WorkspaceHeader(
+                    title: initialType == null
+                        ? copy.communityTab
+                        : commercialTypeLabel(copy, initialType!),
+                    icon: Icons.groups_outlined,
+                  ),
                   children: [
                     WorkspaceNotice(
                       copy: copy,
@@ -189,14 +195,11 @@ class CommercialBoard extends StatelessWidget {
                     if (posts.isEmpty)
                       ContentPanel(children: [Text(copy.noResults)]),
                     for (final post in posts)
-                      ContentPanel(
-                        title: commercialTypeLabel(copy, post.type),
-                        children: [
-                          WorkspaceLink(
-                            label: copy.local(post.english, post.arabic),
-                            onTap: () => _detail(context, post),
-                          ),
-                        ],
+                      WorkspaceCard(
+                        title: copy.local(post.english, post.arabic),
+                        subtitle: commercialTypeLabel(copy, post.type),
+                        icon: Icons.article_outlined,
+                        onTap: () => _detail(context, post),
                       ),
                     WorkspaceLink(
                       label: copy.local(

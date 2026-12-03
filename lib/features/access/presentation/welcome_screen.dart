@@ -44,7 +44,7 @@ class WelcomeScreen extends StatelessWidget {
                           label: Text(copy.languageLabel),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: wide ? 16 : 10),
                       if (!wide) const AccessBrand(inverse: true),
                       const SizedBox(height: 16),
                       Text(
@@ -65,15 +65,20 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       if (!wide) ...[
                         const SizedBox(height: 18),
-                        const PortSurface(
-                          radius: BorderRadius.all(
+                        PortSurface(
+                          asset: 'assets/images/multimodal-logistics.jpg',
+                          radius: const BorderRadius.all(
                             Radius.circular(AppTokens.radiusMd),
                           ),
                           alignment: Alignment(.35, .55),
-                          child: SizedBox(height: 182),
+                          child: SizedBox(
+                            height: (constraints.maxHeight * .25)
+                                .clamp(146.0, 218.0)
+                                .toDouble(),
+                          ),
                         ),
                       ],
-                      const SizedBox(height: 22),
+                      SizedBox(height: wide ? 22 : 14),
                       Semantics(
                         button: true,
                         label: copy.continueGuest,
@@ -143,6 +148,7 @@ class WelcomeScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: const PortSurface(
+                        asset: 'assets/images/multimodal-logistics.jpg',
                         alignment: Alignment(.35, 0),
                         scrim: LinearGradient(
                           begin: Alignment.topCenter,
@@ -166,7 +172,10 @@ class WelcomeScreen extends StatelessWidget {
                   ],
                 );
               }
-              return Center(child: SingleChildScrollView(child: content));
+              return Align(
+                alignment: Alignment.topCenter,
+                child: SingleChildScrollView(child: content),
+              );
             },
           ),
         ),

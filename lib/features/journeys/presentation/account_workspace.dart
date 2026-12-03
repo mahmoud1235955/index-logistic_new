@@ -35,6 +35,10 @@ class MessagesWorkspace extends StatelessWidget {
           bloc: workspace,
           builder: (context, state) => WorkspacePage(
             title: copy.messagesTab,
+            header: WorkspaceHeader(
+              title: copy.messagesTab,
+              icon: Icons.forum_outlined,
+            ),
             children: [
               WorkspaceNotice(
                 copy: copy,
@@ -60,8 +64,9 @@ class MessagesWorkspace extends StatelessWidget {
                 ),
               ])
                 if (!state.blocked.contains(id))
-                  WorkspaceLink(
-                    label: title,
+                  WorkspaceCard(
+                    title: title,
+                    icon: Icons.edit_note_outlined,
                     onTap: () => _conversation(context, id, title),
                   ),
               if (state.blocked.containsAll({
@@ -78,88 +83,72 @@ class MessagesWorkspace extends StatelessWidget {
           ),
         );
 
-  void _conversation(
-    BuildContext context,
-    String id,
-    String title,
-  ) => openWorkspace(
-    context,
-    WorkspacePage(
-      title: title,
-      children: [
-        WorkspaceNotice(
-          copy: copy,
-          message: copy.local(
-            'Fictional conversation. Recipient identity is unavailable.',
-            'محادثة خيالية. هوية المستلم غير متاحة.',
-          ),
-        ),
-        ContentPanel(
-          title: copy.local('Example message', 'رسالة توضيحية'),
+  void _conversation(BuildContext context, String id, String title) =>
+      openWorkspace(
+        context,
+        WorkspacePage(
+          title: title,
           children: [
-            Text(
-              id == 'thread-freight'
-                  ? copy.local(
-                      'Could you confirm the route and service scope for review?',
-                      'هل يمكنك تأكيد المسار ونطاق الخدمة للمراجعة؟',
-                    )
-                  : copy.local(
-                      'Could you share the product specification for review?',
-                      'هل يمكنك مشاركة مواصفات المنتج للمراجعة؟',
-                    ),
+            WorkspaceNotice(
+              copy: copy,
+              message: copy.local(
+                'Fictional conversation. Recipient identity is unavailable.',
+                'محادثة خيالية. هوية المستلم غير متاحة.',
+              ),
+            ),
+            TextFormField(
+              key: const ValueKey('local-message-draft'),
+              initialValue: workspace.state.drafts[id] ?? '',
+              minLines: 2,
+              maxLines: 4,
+              decoration: InputDecoration(
+                labelText: copy.local(
+                  'Unsent local draft',
+                  'مسودة محلية غير مرسلة',
+                ),
+              ),
+              onChanged: (value) => workspace.draft(id, value),
+            ),
+            Builder(
+              builder: (context) => WorkspaceLink(
+                label: copy.local(
+                  'Review delivery requirement',
+                  'راجع متطلبات الإرسال',
+                ),
+                onTap: () => guestPreview(
+                  context,
+                  copy,
+                  copy.local(
+                    'Message delivery preview',
+                    'معاينة إرسال الرسالة',
+                  ),
+                ),
+              ),
+            ),
+            ReportWorkspaceLink(
+              copy: copy,
+              workspace: workspace,
+              id: id,
+              title: title,
+            ),
+            BlocBuilder<LocalWorkspace, WorkspaceState>(
+              bloc: workspace,
+              builder: (context, state) => WorkspaceLink(
+                label: state.blocked.contains(id)
+                    ? copy.local(
+                        'Unhide sample conversation',
+                        'أظهر المحادثة التوضيحية',
+                      )
+                    : copy.local(
+                        'Hide sample conversation',
+                        'أخفِ المحادثة التوضيحية',
+                      ),
+                onTap: () => workspace.toggleBlocked(id),
+              ),
             ),
           ],
         ),
-        TextFormField(
-          key: const ValueKey('local-message-draft'),
-          initialValue: workspace.state.drafts[id] ?? '',
-          minLines: 2,
-          maxLines: 4,
-          decoration: InputDecoration(
-            labelText: copy.local(
-              'Unsent local draft',
-              'مسودة محلية غير مرسلة',
-            ),
-          ),
-          onChanged: (value) => workspace.draft(id, value),
-        ),
-        Builder(
-          builder: (context) => WorkspaceLink(
-            label: copy.local(
-              'Review delivery requirement',
-              'راجع متطلبات الإرسال',
-            ),
-            onTap: () => guestPreview(
-              context,
-              copy,
-              copy.local('Message delivery preview', 'معاينة إرسال الرسالة'),
-            ),
-          ),
-        ),
-        ReportWorkspaceLink(
-          copy: copy,
-          workspace: workspace,
-          id: id,
-          title: title,
-        ),
-        BlocBuilder<LocalWorkspace, WorkspaceState>(
-          bloc: workspace,
-          builder: (context, state) => WorkspaceLink(
-            label: state.blocked.contains(id)
-                ? copy.local(
-                    'Unhide sample conversation',
-                    'أظهر المحادثة التوضيحية',
-                  )
-                : copy.local(
-                    'Hide sample conversation',
-                    'أخفِ المحادثة التوضيحية',
-                  ),
-            onTap: () => workspace.toggleBlocked(id),
-          ),
-        ),
-      ],
-    ),
-  );
+      );
 }
 
 class AccountWorkspace extends StatelessWidget {
@@ -176,20 +165,26 @@ class AccountWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WorkspacePage(
     title: copy.myAccountTab,
+    header: WorkspaceHeader(
+      title: copy.myAccountTab,
+      description: copy.accountDescription,
+      icon: Icons.manage_accounts_outlined,
+    ),
     children: [
-      WorkspaceNotice(copy: copy, message: copy.accountDescription),
       AdaptiveGrid(
         children: [
           if (context.read<CommunityRepository?>() != null) ...[
-            WorkspaceLink(
-              label: copy.local('Community consent', 'الموافقات للمجتمع'),
+            WorkspaceCard(
+              icon: Icons.fact_check_outlined,
+              title: copy.local('Community consent', 'الموافقات للمجتمع'),
               onTap: () => openWorkspace(
                 context,
                 CommunityScreen(copy: copy, screen: 'consent'),
               ),
             ),
-            WorkspaceLink(
-              label: copy.local('My reports and appeals', 'بلاغاتي وتظلماتي'),
+            WorkspaceCard(
+              icon: Icons.report_outlined,
+              title: copy.local('My reports and appeals', 'بلاغاتي وتظلماتي'),
               onTap: () => openWorkspace(
                 context,
                 CommunityScreen(copy: copy, screen: 'reports'),
@@ -197,16 +192,18 @@ class AccountWorkspace extends StatelessWidget {
             ),
           ],
           if (context.read<ClaimRepository?>() != null)
-            WorkspaceLink(
-              label: copy.local(
+            WorkspaceCard(
+              icon: Icons.business_outlined,
+              title: copy.local(
                 'My company claims',
                 'مطالبات الشركات الخاصة بي',
               ),
               onTap: () => openWorkspace(context, ClaimsScreen(copy: copy)),
             ),
           if (context.read<AuthRepository?>() != null)
-            WorkspaceLink(
-              label: copy.local(
+            WorkspaceCard(
+              icon: Icons.login,
+              title: copy.local(
                 'Account sign-in and profile',
                 'تسجيل الدخول والملف الشخصي',
               ),
@@ -218,40 +215,46 @@ class AccountWorkspace extends StatelessWidget {
                 ),
               ),
             ),
-          WorkspaceLink(
-            label: copy.local(
+          WorkspaceCard(
+            icon: Icons.menu_book_outlined,
+            title: copy.local(
               'Walkthrough and glossary',
               'دليل الاستخدام والمصطلحات',
             ),
             onTap: () => openWorkspace(context, UserGuides(copy: copy)),
           ),
-          WorkspaceLink(
-            label: copy.local('Saved items', 'المحفوظات'),
+          WorkspaceCard(
+            icon: Icons.bookmark_border,
+            title: copy.local('Saved items', 'المحفوظات'),
             onTap: () => openWorkspace(
               context,
               SavedWorkspace(copy: copy, workspace: workspace),
             ),
           ),
-          WorkspaceLink(
-            label: copy.local(
+          WorkspaceCard(
+            icon: Icons.person_outline,
+            title: copy.local(
               'Profile management preview',
               'معاينة إدارة الملف',
             ),
             onTap: () => _profile(context),
           ),
-          WorkspaceLink(
-            label: copy.local('Notification preferences', 'تفضيلات الإشعارات'),
+          WorkspaceCard(
+            icon: Icons.notifications_outlined,
+            title: copy.local('Notification preferences', 'تفضيلات الإشعارات'),
             onTap: () => _settings(context, privacy: false),
           ),
-          WorkspaceLink(
-            label: copy.local(
+          WorkspaceCard(
+            icon: Icons.shield_outlined,
+            title: copy.local(
               'Privacy and blocked sources',
               'الخصوصية والمصادر المخفية',
             ),
             onTap: () => _settings(context, privacy: true),
           ),
-          WorkspaceLink(
-            label: copy.local(
+          WorkspaceCard(
+            icon: Icons.local_shipping_outlined,
+            title: copy.local(
               'Resume freight quotation draft',
               'استأنف مسودة طلب سعر الشحن',
             ),
@@ -260,8 +263,9 @@ class AccountWorkspace extends StatelessWidget {
               QuoteWorkspace(copy: copy, workspace: workspace),
             ),
           ),
-          WorkspaceLink(
-            label: copy.local('Administration preview', 'معاينة الإدارة'),
+          WorkspaceCard(
+            icon: Icons.admin_panel_settings_outlined,
+            title: copy.local('Administration preview', 'معاينة الإدارة'),
             onTap: () => openWorkspace(
               context,
               AdminWorkspace(copy: copy, workspace: workspace),

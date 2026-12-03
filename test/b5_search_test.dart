@@ -22,7 +22,7 @@ http.Response _response(List<Map<String, String>> rows, [String? cursor]) =>
 
 void main() {
   testWidgets(
-    'Home search opens Discover with the query and collapsible filters',
+    'Home search opens Discover with the exact category code and a filter sheet',
     (tester) async {
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
@@ -33,13 +33,20 @@ void main() {
         MockClient((request) async {
           if (request.url.path.endsWith('/countries')) return _response([]);
           expect(request.url.path, '/api/v1/search');
-          expect(request.url.queryParameters['q'], 'شحن');
+          expect(request.url.queryParameters['q'], 'CAT-03');
+          expect(request.url.queryParameters['type'], 'category');
           return _response([
             {
               'id': 'CAT-03',
               'type': 'category',
               'nameAr': 'قسم اختبار',
               'nameEn': 'Server category',
+            },
+            {
+              'id': 'CAT-04',
+              'type': 'category',
+              'nameAr': 'قسم قريب',
+              'nameEn': 'Fuzzy category',
             },
           ]);
         }),
@@ -53,7 +60,7 @@ void main() {
             matching: find.byType(TextField),
           )
           .first;
-      await tester.enterText(field, 'شحن');
+      await tester.enterText(field, 'CAT-03');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
@@ -61,12 +68,20 @@ void main() {
         find.byKey(const ValueKey('discover-page-scroll')),
         findsOneWidget,
       );
-      expect(find.text('شحن'), findsOneWidget);
-      expect(find.text('Service category · Server category'), findsOneWidget);
+      expect(find.text('CAT-03'), findsOneWidget);
+      expect(find.text('Server category'), findsOneWidget);
+      expect(find.text('Fuzzy category'), findsNothing);
+      expect(find.text('Service category · CAT-03'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('discover-catalog-shortcut')),
+        findsOneWidget,
+      );
+      expect(find.text('Browse the catalog'), findsOneWidget);
       expect(find.byKey(const ValueKey('search-activity')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('discover-advanced-filters')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('search-activity')), findsOneWidget);
+      expect(find.byType(BottomSheet), findsOneWidget);
     },
   );
 

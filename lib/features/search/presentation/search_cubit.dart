@@ -24,6 +24,8 @@ class SearchState {
 }
 
 class SearchCubit extends Cubit<SearchState> {
+  static final _categoryCode = RegExp(r'^CAT-[0-9]{2}$', caseSensitive: false);
+
   SearchCubit(this.repository) : super(const SearchState(SearchFilters()));
 
   final SearchRepository repository;
@@ -96,16 +98,34 @@ class SearchCubit extends Cubit<SearchState> {
     String? after,
   }) async {
     try {
-      final page = await repository.find(filters, after: after);
+      final query = filters.query.trim();
+      final exactCategory =
+          (filters.entity == SearchEntity.category ||
+              (filters.entity == null &&
+                  filters.country == null &&
+                  filters.sector == null &&
+                  filters.activity.trim().isEmpty &&
+                  filters.verification == null)) &&
+          _categoryCode.hasMatch(query);
+      final page = await repository.find(
+        exactCategory
+            ? SearchFilters(query: query, entity: SearchEntity.category)
+            : filters,
+        after: after,
+      );
       if (!isClosed && generation == _generation) {
         final unique = <(SearchEntity, String), SearchHit>{};
         for (final hit in [...previous, ...page.items]) {
-          unique.putIfAbsent((hit.entity, hit.id), () => hit);
+          if (!exactCategory ||
+              (hit.entity == SearchEntity.category &&
+                  hit.id == query.toUpperCase())) {
+            unique.putIfAbsent((hit.entity, hit.id), () => hit);
+          }
         }
         _emit(
           filters,
           results: unique.values.toList(growable: false),
-          next: page.next == after ? null : page.next,
+          next: exactCategory || page.next == after ? null : page.next,
         );
       }
     } catch (_) {

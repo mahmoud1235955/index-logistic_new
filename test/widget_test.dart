@@ -116,7 +116,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Initial UI · local preview'), findsOneWidget);
+    expect(
+      find.textContaining('No live services or transactions.'),
+      findsOneWidget,
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-page-scroll')), findsOneWidget);

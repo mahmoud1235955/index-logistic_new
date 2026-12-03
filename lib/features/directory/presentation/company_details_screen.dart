@@ -6,6 +6,7 @@ import '../../claims/presentation/claims_screen.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../domain/company.dart';
+import '../../journeys/presentation/workspace_widgets.dart';
 
 class CompanyDetailsScreen extends StatelessWidget {
   const CompanyDetailsScreen({
@@ -22,13 +23,7 @@ class CompanyDetailsScreen extends StatelessWidget {
     final reviewedAt = company.effectiveReviewedAt;
     final source = company.effectiveDataSource;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          company.localizedName(copy.isArabic),
-          textDirection: company.nameAr == null ? TextDirection.ltr : null,
-          textAlign: TextAlign.end,
-        ),
-      ),
+      appBar: AppBar(),
       body: SafeArea(
         top: false,
         child: Center(
@@ -37,6 +32,17 @@ class CompanyDetailsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                WorkspaceHeader(
+                  title: company.localizedName(copy.isArabic),
+                  titleDirection: company.nameAr == null
+                      ? TextDirection.ltr
+                      : null,
+                  icon: Icons.business_outlined,
+                  description: copy.isArabic
+                      ? company.businessActivityAr ?? company.businessActivity
+                      : company.businessActivity,
+                ),
+                const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -47,15 +53,6 @@ class CompanyDetailsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        company.localizedName(copy.isArabic),
-                        textDirection: company.nameAr == null
-                            ? TextDirection.ltr
-                            : null,
-                        textAlign: TextAlign.end,
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 8),
                       Text(
                         company.id != null && company.isVerified
                             ? (copy.isArabic

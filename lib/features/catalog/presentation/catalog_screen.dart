@@ -10,6 +10,7 @@ import '../../dangerous_goods/domain/dg_models.dart';
 import '../../dangerous_goods/presentation/dg_copy.dart';
 import '../../dangerous_goods/presentation/dg_hub.dart';
 import '../../journeys/presentation/category_workspace.dart';
+import '../../journeys/presentation/workspace_widgets.dart';
 import '../../trade/domain/shipment.dart';
 import '../../trade/presentation/trade_copy.dart';
 import '../../trade/presentation/trade_screen.dart';
@@ -200,6 +201,13 @@ class _CategoryResults extends StatelessWidget {
   );
 }
 
+IconData _categoryIcon(CategoryType type) => switch (type) {
+  CategoryType.directory => Icons.business_outlined,
+  CategoryType.journey => Icons.route_outlined,
+  CategoryType.reference => Icons.menu_book_outlined,
+  CategoryType.tool => Icons.calculate_outlined,
+};
+
 class _CategoryCard extends StatelessWidget {
   const _CategoryCard({
     super.key,
@@ -213,44 +221,11 @@ class _CategoryCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    elevation: 0,
-    color: AppTokens.white,
-    shape: RoundedRectangleBorder(
-      side: const BorderSide(color: AppTokens.line),
-      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 120),
-        child: Padding(
-          padding: const EdgeInsets.all(AppTokens.space4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _CategoryId(id: category.id),
-                    const SizedBox(height: AppTokens.space2),
-                    Text(
-                      copy.name(category),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(copy.type(category.type)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppTokens.space2),
-              const Icon(Icons.arrow_forward_ios, size: 16),
-            ],
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => WorkspaceCard(
+    title: copy.name(category),
+    subtitle: '${category.id} · ${copy.type(category.type)}',
+    icon: _categoryIcon(category.type),
+    onTap: onTap,
   );
 }
 
@@ -291,15 +266,12 @@ class CategoryDetailsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _CategoryId(id: category.id),
+          WorkspaceHeader(
+            title: copy.name(category),
+            icon: _categoryIcon(category.type),
+            description: '${category.id} · ${copy.type(category.type)}',
           ),
-          const SizedBox(height: AppTokens.space2),
-          Text(copy.name(category), style: typography.headlineMedium),
-          const SizedBox(height: AppTokens.space1),
-          Text(copy.type(category.type), style: typography.bodyLarge),
-          const SizedBox(height: AppTokens.space6),
+          const SizedBox(height: AppTokens.space4),
           _PreviewNotice(copy: copy),
           const SizedBox(height: AppTokens.space6),
           _DetailPanel(
@@ -450,22 +422,6 @@ class _CatalogPage extends StatelessWidget {
           ),
         ],
       ),
-    ),
-  );
-}
-
-class _CategoryId extends StatelessWidget {
-  const _CategoryId({required this.id});
-
-  final String id;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    id,
-    textDirection: TextDirection.ltr,
-    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-      color: AppTokens.navy,
-      fontWeight: FontWeight.w700,
     ),
   );
 }

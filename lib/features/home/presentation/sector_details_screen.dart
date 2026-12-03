@@ -8,6 +8,7 @@ import '../../../features/directory/domain/company.dart';
 import '../../../features/directory/presentation/company_card.dart';
 import '../../../features/directory/presentation/company_details_screen.dart';
 import '../domain/sector.dart';
+import 'sector_photo.dart';
 
 class SectorDetailsScreen extends StatelessWidget {
   const SectorDetailsScreen({
@@ -56,6 +57,14 @@ class SectorDetailsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+                  child: SizedBox(
+                    height: MediaQuery.sizeOf(context).width < 700 ? 112 : 190,
+                    child: SectorPhoto(sectorId: sector.id),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(

@@ -9,12 +9,14 @@ class PortSurface extends StatelessWidget {
     this.radius = BorderRadius.zero,
     this.alignment = Alignment.center,
     this.scrim,
+    this.asset = 'assets/images/port-at-dusk.jpg',
   });
 
   final Widget child;
   final BorderRadius radius;
   final Alignment alignment;
   final Gradient? scrim;
+  final String asset;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -26,7 +28,7 @@ class PortSurface extends StatelessWidget {
         children: [
           Positioned.fill(
             child: Image.asset(
-              'assets/images/port-at-dusk.jpg',
+              asset,
               fit: BoxFit.cover,
               alignment: alignment,
               excludeFromSemantics: true,

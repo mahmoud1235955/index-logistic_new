@@ -145,6 +145,14 @@ class _CommunityViewState extends State<_CommunityView> {
       final cubit = context.read<CommunityCubit>();
       return WorkspacePage(
         title: _title,
+        header: screen == 'posts' || screen == 'contacts'
+            ? WorkspaceHeader(
+                title: _title,
+                icon: screen == 'posts'
+                    ? Icons.groups_outlined
+                    : Icons.forum_outlined,
+              )
+            : null,
         children: [
           if (screen == 'posts')
             WorkspaceNotice(
@@ -492,6 +500,7 @@ class _CommunityViewState extends State<_CommunityView> {
     CommunityState state,
     CommunityRecord row,
   ) => ContentPanel(
+    highlight: row['mine'] == true,
     title: row['mine'] == true
         ? copy.local('You', 'أنت')
         : copy.local('Other member', 'العضو الآخر'),

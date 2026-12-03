@@ -17,6 +17,8 @@ import '../../journeys/presentation/workspace_widgets.dart';
 import '../../search/domain/search_repository.dart';
 import '../../search/presentation/indexed_search_panel.dart';
 import '../../vehicle/presentation/vehicle_screen.dart';
+import '../../trade/domain/shipment.dart';
+import '../../trade/presentation/trade_screen.dart';
 import '../../../features/directory/domain/company.dart';
 import '../../../features/directory/domain/directory_repository.dart';
 import '../../../features/directory/presentation/company_card.dart';
@@ -28,6 +30,7 @@ import 'cubit/home_state.dart';
 import 'entry_point_preview_screen.dart';
 import 'initial_tab_screen.dart';
 import 'sector_details_screen.dart';
+import 'sector_photo.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -134,14 +137,14 @@ class _HomeScreenState extends State<HomeScreen> {
         title: copy.communityTab,
         description: copy.communityDescription,
         icon: Icons.groups_outlined,
-        emptyMessage: copy.communityDescription,
         copy: copy,
         actionLabel: copy.discoverTab,
         onAction: () => context.read<HomeCubit>().selectTab(1),
         actions: [
-          WorkspaceLink(
+          WorkspaceCard(
             key: const ValueKey('community-board-entry'),
-            label: copy.local(
+            icon: Icons.groups_outlined,
+            title: copy.local(
               'Browse commercial community preview',
               'تصفح معاينة المجتمع التجاري',
             ),
@@ -156,14 +159,14 @@ class _HomeScreenState extends State<HomeScreen> {
         title: copy.messagesTab,
         description: copy.messagesDescription,
         icon: Icons.forum_outlined,
-        emptyMessage: copy.messagesDescription,
         copy: copy,
         actionLabel: copy.homeLabel,
         onAction: () => context.read<HomeCubit>().selectTab(0),
         actions: [
-          WorkspaceLink(
+          WorkspaceCard(
             key: const ValueKey('messages-preview-entry'),
-            label: copy.local(
+            icon: Icons.forum_outlined,
+            title: copy.local(
               'Open local conversations',
               'افتح المحادثات المحلية',
             ),
@@ -180,13 +183,13 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: Icons.person_outline_rounded,
         showVisitorMode: true,
         copy: copy,
-        emptyMessage: copy.accountDescription,
         actionLabel: copy.homeLabel,
         onAction: () => context.read<HomeCubit>().selectTab(0),
         actions: [
-          WorkspaceLink(
+          WorkspaceCard(
             key: const ValueKey('account-preview-entry'),
-            label: copy.local('Open account workspace', 'افتح مساحة الحساب'),
+            icon: Icons.manage_accounts_outlined,
+            title: copy.local('Open account workspace', 'افتح مساحة الحساب'),
             onTap: () => openWorkspace(
               context,
               AccountWorkspace(
@@ -239,7 +242,36 @@ class _HomeScreenState extends State<HomeScreen> {
                     companies: state.featuredCompanies,
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final (mode, label, icon) in [
+                      (
+                        TradeMode.landed,
+                        copy.local('Landed cost', 'تكلفة الوصول'),
+                        Icons.calculate_outlined,
+                      ),
+                      (
+                        TradeMode.export,
+                        copy.local('Export pricing', 'تسعير التصدير'),
+                        Icons.price_check_outlined,
+                      ),
+                      (
+                        TradeMode.freight,
+                        copy.local('Freight estimate', 'تقدير تكلفة الشحن'),
+                        Icons.local_shipping_outlined,
+                      ),
+                    ])
+                      ActionChip(
+                        avatar: Icon(icon, size: 18),
+                        label: Text(label),
+                        onPressed: () => openTrade(context, copy, mode),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
                 if (state.status == HomeStatus.loaded) ...[
                   _sectors(
                     context,
@@ -254,7 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     onSeeAll: () => cubit.selectTab(1),
                   ),
-                  const SizedBox(height: 38),
+                  const SizedBox(height: 24),
                   _companies(
                     context,
                     copy,
@@ -364,6 +396,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
                 const SizedBox(height: 16),
+                if (indexed)
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      copy.local('Browse the catalog', 'تصفح الدليل'),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
                 CatalogShortcut(
                   key: const ValueKey('discover-catalog-shortcut'),
                   copy: copy,
@@ -720,8 +760,8 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 36,
-              height: 36,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
                 color: point == HomeEntryPoint.leopard
                     ? const Color(0xFFFFF3DC)
@@ -733,7 +773,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: point == HomeEntryPoint.community
                     ? AppTokens.green
                     : AppTokens.navy,
-                size: 19,
+                size: 25,
               ),
             ),
             const SizedBox(height: 5),
@@ -814,7 +854,7 @@ class _HomeScreenState extends State<HomeScreen> {
         itemCount: sectors.length,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: mobile ? 2 : 4,
-          mainAxisExtent: _scaledCardHeight(context, mobile ? 94 : 98),
+          mainAxisExtent: _scaledCardHeight(context, mobile ? 142 : 158),
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
         ),
@@ -843,41 +883,42 @@ class _HomeScreenState extends State<HomeScreen> {
       key: ValueKey('sector-${sector.id}'),
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Ink(
         decoration: BoxDecoration(
           border: Border.all(color: AppTokens.line),
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: sector.tint,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(sector.icon, color: AppTokens.navy, size: 21),
-            ),
-            const SizedBox(width: 9),
             Expanded(
-              child: Text(
-                arabic ? sector.titleAr : sector.titleEn,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontSize: 13, height: 1.3),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppTokens.radiusMd),
+                ),
+                child: SectorPhoto(sectorId: sector.id),
               ),
             ),
-            const SizedBox(width: 4),
-            Icon(
-              Directionality.of(context) == TextDirection.rtl
-                  ? Icons.arrow_back_ios_new_rounded
-                  : Icons.arrow_forward_ios_rounded,
-              size: 12,
-              color: AppTokens.muted,
+            Padding(
+              padding: const EdgeInsets.all(9),
+              child: Row(
+                children: [
+                  Icon(sector.icon, size: 20, color: AppTokens.navy),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      arabic ? sector.titleAr : sector.titleEn,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 13,
+                        height: 1.25,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, size: 17),
+                ],
+              ),
             ),
           ],
         ),

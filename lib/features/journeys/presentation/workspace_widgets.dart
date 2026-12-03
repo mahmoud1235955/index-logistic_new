@@ -21,10 +21,12 @@ class WorkspacePage extends StatelessWidget {
     required this.title,
     required this.children,
     this.embedded = false,
+    this.header,
   });
   final String title;
   final List<Widget> children;
   final bool embedded;
+  final WorkspaceHeader? header;
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +40,12 @@ class WorkspacePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (embedded)
+                if (embedded && header == null)
                   Text(
                     title,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                for (final child in children)
+                for (final child in [?header, ...children])
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppTokens.space3),
                     child: child,
@@ -57,10 +59,113 @@ class WorkspacePage extends StatelessWidget {
     return embedded
         ? body
         : Scaffold(
-            appBar: AppBar(title: Text(title)),
+            appBar: AppBar(title: header == null ? Text(title) : null),
             body: SafeArea(child: body),
           );
   }
+}
+
+class WorkspaceCard extends StatelessWidget {
+  const WorkspaceCard({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.subtitle,
+    this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    color: AppTokens.white,
+    shape: RoundedRectangleBorder(
+      side: const BorderSide(color: AppTokens.line),
+      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      leading: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppTokens.blueSoft,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, color: AppTokens.navy, size: 22),
+        ),
+      ),
+      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+    ),
+  );
+}
+
+class WorkspaceHeader extends StatelessWidget {
+  const WorkspaceHeader({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.description,
+    this.titleDirection,
+  });
+
+  final String title;
+  final IconData icon;
+  final String? description;
+  final TextDirection? titleDirection;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AppTokens.navy,
+      borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: AppTokens.onNavy, size: 30),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    textDirection: titleDirection,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppTokens.white,
+                    ),
+                  ),
+                ),
+                if (description != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    description!,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.copyWith(color: AppTokens.onNavy),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class WorkspaceNotice extends StatelessWidget {

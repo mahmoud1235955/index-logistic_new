@@ -69,6 +69,8 @@ flutter:
 
   assets:
     - assets/images/port-at-dusk.jpg
+    - assets/images/multimodal-logistics.jpg
+    - assets/images/sectors/
     - assets/fonts/NotoSansArabic-OFL.txt
 
   fonts:
