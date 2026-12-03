@@ -784,6 +784,59 @@ test('B3 taxonomy, authorized writing and published directory', async t => {
   };
   const hs = await request('POST', '/directory/reference/hs-codes', 201, hsFields, reviewer);
   await request('POST', '/directory/reference/hs-codes', 409, hsFields, reviewer);
+  await t.test('reference templates preview and import only validated drafts', async () => {
+    const { readFileSync } = require('node:fs');
+    const { unzipSync, zipSync, strFromU8, strToU8 } = require('fflate');
+    const template = name => readFileSync('templates/reference-import/' + name);
+    const send = async (kind, mode, name, contents, token, status = 200) => {
+      const form = new FormData();
+      form.append('file', new Blob([contents]), name);
+      const response = await fetch(`http://127.0.0.1:${port + 2}/api/v1/directory/reference/imports/${kind}/${mode}`, {
+        method: 'POST', body: form, headers: token ? { authorization: 'Bearer ' + token } : {},
+        signal: AbortSignal.timeout(10000),
+      });
+      const result = await response.json();
+      assert.equal(response.status, status, JSON.stringify(result));
+      return result;
+    };
+    const slug = 'draft-' + nonce;
+    const productRow = `${slug},منتج اختبار,Test draft,اسم بديل|Alias,SEC-01|SEC-02,Test source,${nonce}\r\n`;
+    const csv = template('products.csv').toString('utf8') + productRow;
+    await send('products', 'preview', 'products.csv', csv, undefined, 401);
+    await send('products', 'apply', 'products.csv', csv, owner, 403);
+    assert.equal((await send('products', 'apply', 'products.csv', csv + productRow, reviewer)).errors[0].code, 'DUPLICATE_PRODUCT');
+    assert.equal((await send('products', 'preview', 'products.csv', csv, reviewer)).valid, 1);
+    assert.equal((await db.query('SELECT id FROM "Product" WHERE slug=$1', [slug])).rowCount, 0);
+    assert.equal((await send('products', 'apply', 'products.csv', csv, reviewer)).imported, 1);
+    const { rows: [draft] } = await db.query('SELECT id,published,"reviewedAt",aliases FROM "Product" WHERE slug=$1', [slug]);
+    cleanup.products.push(draft.id);
+    assert.deepEqual(draft, { id: draft.id, published: false, reviewedAt: null, aliases: ['اسم بديل', 'alias'] });
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM "_ProductToSector" WHERE "A"=$1', [draft.id])).rows[0].n, 2);
+    assert.equal((await send('products', 'apply', 'products.csv', csv, reviewer)).errors[0].code, 'DUPLICATE_PRODUCT');
+    await request('GET', '/directory/products/' + draft.id, 404);
+
+    const sheet = 'xl/worksheets/sheet1.xml';
+    const hsCells = ['TEST', nonce, 'XA', '000012', date, '', 'رمز اختبار', 'Test draft code', 'Test source', nonce];
+    const workbook = asNumber => {
+      const files = unzipSync(template('hs-codes.xlsx'));
+      const cells = hsCells.map((value, index) => {
+        const address = String.fromCharCode(65 + index) + '2';
+        return asNumber && index === 3 ? `<c r="${address}"><v>12</v></c>`
+          : `<c r="${address}" t="inlineStr"><is><t>${value}</t></is></c>`;
+      }).join('');
+      files[sheet] = strToU8(strFromU8(files[sheet]).replace('</sheetData>', `<row r="2">${cells}</row></sheetData>`));
+      return zipSync(files);
+    };
+    assert.equal((await send('hs-codes', 'preview', 'hs-codes.xlsx', workbook(true), reviewer, 400)).errorCode, 'IMPORT_TEXT_CELL_REQUIRED');
+    assert.equal((await send('hs-codes', 'apply', 'hs-codes.xlsx', workbook(false), reviewer)).imported, 1);
+    const { rows: [draftCode] } = await db.query('SELECT id,code,published FROM "HsCode" WHERE edition=$1', [nonce.toUpperCase()]);
+    assert.deepEqual(draftCode, { id: draftCode.id, code: '000012', published: false });
+    const map = template('classifications.csv').toString('utf8') + `${slug},test,${nonce},XA,000012,${date},${nonce}\r\n`;
+    assert.equal((await send('classifications', 'apply', 'classifications.csv', map, reviewer)).imported, 1);
+    const linked = await db.query('SELECT confirmed,"reviewedAt" FROM "ProductHsClassification" WHERE "productId"=$1 AND "hsCodeId"=$2', [draft.id, draftCode.id]);
+    assert.deepEqual(linked.rows, [{ confirmed: false, reviewedAt: null }]);
+    assert.equal((await send('classifications', 'preview', 'classifications.csv', map, reviewer)).errors[0].code, 'DUPLICATE_CLASSIFICATION');
+  });
   const classification = { sourceReference: nonce, reviewedAt: date, confirmed: false };
   const crosswalk = `/directory/reference/products/${product.id}/hs-codes/${hs.id}`;
   await request('PUT', crosswalk, 200, classification, reviewer);

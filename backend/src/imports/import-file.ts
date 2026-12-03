@@ -68,7 +68,7 @@ async function scanWorkbook(bytes: Buffer) {
   }
 }
 
-export async function readImportFile(file: Express.Multer.File | undefined) {
+export async function readImportFile(file: Express.Multer.File | undefined, textColumns: string[] = []) {
   if (!file?.buffer?.length || file.buffer.length > fileLimit) fail(400, 'INVALID_IMPORT_FILE');
   // The name is display-only and is never used as a filesystem path.
   const name = (file.originalname.split(/[\\/]/).at(-1) ?? '').normalize('NFKC');
@@ -93,6 +93,12 @@ export async function readImportFile(file: Express.Multer.File | undefined) {
   if (cells.length < 2 || cells.length > maxRows + 1 ||
       cells[0].length === 0 || cells[0].length > maxColumns ||
       cells.some(row => row.length > cells[0].length)) fail(400, 'IMPORT_LIMIT_OR_EMPTY');
+  for (const column of textColumns) {
+    const index = cells[0].findIndex(value => typeof value === 'string' && value.trim() === column);
+    if (index >= 0 && cells.slice(1).some(row => row[index] != null && typeof row[index] !== 'string')) {
+      fail(400, 'IMPORT_TEXT_CELL_REQUIRED');
+    }
+  }
   const rows = cells.map(row => Array.from({ length: cells[0].length }, (_, index) => {
     const value = row[index];
     return value instanceof Date ? value.toISOString().slice(0, 10) : String(value ?? '');

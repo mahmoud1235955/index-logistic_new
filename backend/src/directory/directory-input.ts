@@ -59,14 +59,21 @@ const productFields = {
 
 export const productInput = z.strictObject({ ...productFields, parentId: uuid.nullable().optional() });
 export const productUpdate = z.strictObject(productFields);
-export const hsInput = z.strictObject({
+const hsFields = {
   system: z.string().trim().min(1).max(60),
   edition: z.string().trim().min(1).max(40),
   code: z.string().regex(/^\d{2}(?:\d{2}){0,5}$/),
   countryCode, nameAr: label, nameEn: label,
   effectiveFrom: date, effectiveUntil: date.nullable(),
   source: label, sourceReference: reference, published: z.boolean(),
-}).refine(value => value.effectiveUntil === null || value.effectiveFrom <= value.effectiveUntil);
+};
+export const hsKeyInput = z.strictObject({
+  system: hsFields.system, edition: hsFields.edition, countryCode, code: hsFields.code,
+  effectiveFrom: hsFields.effectiveFrom,
+});
+export const hsInput = z.strictObject(hsFields)
+  .refine(value => value.effectiveUntil === null || value.effectiveFrom <= value.effectiveUntil,
+    { path: ['effectiveUntil'] });
 
 export const classificationInput = z.strictObject({
   sourceReference: reference,
