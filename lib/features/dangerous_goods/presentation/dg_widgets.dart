@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_content.dart' show ContentPanel;
+import '../../journeys/presentation/workspace_widgets.dart';
 import 'dg_copy.dart';
 
 export '../../../core/widgets/adaptive_content.dart'
@@ -14,16 +15,20 @@ class DgPage extends StatelessWidget {
     required this.children,
     this.controller,
     this.actions = const [],
+    this.icon,
   });
   final String title;
   final List<Widget> children;
   final ScrollController? controller;
   final List<Widget> actions;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: icon == null
+          ? Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)
+          : null,
       actions: actions,
     ),
     body: SafeArea(
@@ -38,6 +43,10 @@ class DgPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (icon != null) ...[
+                    WorkspaceHeader(title: title, icon: icon!, compact: true),
+                    const SizedBox(height: AppTokens.space3),
+                  ],
                   for (final (index, child) in children.indexed) ...[
                     if (index > 0) const SizedBox(height: AppTokens.space3),
                     child,
@@ -73,26 +82,8 @@ class DgAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    onPressed: onTap,
-    style: OutlinedButton.styleFrom(
-      backgroundColor: AppTokens.white,
-      padding: const EdgeInsets.all(AppTokens.space4),
-      minimumSize: const Size.fromHeight(64),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-      ),
-    ),
-    child: Row(
-      children: [
-        Icon(icon),
-        const SizedBox(width: AppTokens.space3),
-        Expanded(child: Text(title)),
-        const SizedBox(width: AppTokens.space2),
-        const Icon(Icons.arrow_forward_ios, size: 15),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) =>
+      WorkspaceCard(title: title, icon: icon, onTap: onTap);
 }
 
 class DgChoice<T extends Enum> extends StatelessWidget {

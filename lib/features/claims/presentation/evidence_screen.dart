@@ -62,6 +62,7 @@ class EvidenceScreen extends StatelessWidget {
       builder: (context, state) {
         final cubit = context.read<_EvidenceCubit>();
         return WorkspacePage(
+          icon: Icons.lock_outline,
           title: copy.local('Private claim evidence', 'أدلة المطالبات الخاصة'),
           children: [
             WorkspaceNotice(

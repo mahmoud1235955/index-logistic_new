@@ -58,7 +58,8 @@ class TradeResults extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TradePanel(
-          highlight: true,
+          highlight: result.total != null,
+          icon: Icons.calculate_outlined,
           title: copy.option(shipment.mode),
           children: [
             TradeValue(
@@ -157,6 +158,7 @@ class TradeResults extends StatelessWidget {
         if (showFreight) ...[
           const SizedBox(height: AppTokens.space3),
           TradePanel(
+            icon: Icons.local_shipping_outlined,
             title: copy.tr('Freight breakdown', 'تفاصيل الشحن'),
             children: [
               if (shipment.number(Field.gross) case final gross?)
@@ -198,6 +200,7 @@ class TradeResults extends StatelessWidget {
         if (result.lines.isNotEmpty) ...[
           const SizedBox(height: AppTokens.space3),
           TradePanel(
+            icon: Icons.receipt_long_outlined,
             title: copy.tr('Itemized costs', 'التكاليف المفصلة'),
             children: [
               if (shipment.mode == TradeMode.landed) ...[

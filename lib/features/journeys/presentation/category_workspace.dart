@@ -309,6 +309,7 @@ class ReferenceWorkspace extends StatelessWidget {
       builder: (context, state) {
         final cubit = context.read<_LookupCubit>();
         return WorkspacePage(
+          icon: Icons.manage_search,
           title: copy.local(category.nameEn, category.nameAr),
           children: [
             WorkspaceNotice(
@@ -450,6 +451,7 @@ class _Academy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.school_outlined,
     title: copy.local(
       'Academy and advisory topics',
       'موضوعات الأكاديمية والاستشارات',

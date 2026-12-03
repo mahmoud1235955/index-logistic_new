@@ -10,6 +10,7 @@ class QuoteComparison extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.compare_arrows_outlined,
     title: copy.local('Synthetic quotation comparison', 'مقارنة عروض اصطناعية'),
     children: [
       WorkspaceNotice(

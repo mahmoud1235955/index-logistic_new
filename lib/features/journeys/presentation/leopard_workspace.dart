@@ -35,6 +35,7 @@ class LeopardWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.local_shipping_outlined,
     title: 'Leopard',
     children: [
       WorkspaceNotice(
@@ -44,55 +45,69 @@ class LeopardWorkspace extends StatelessWidget {
           'توافر الخدمات وبيانات اتصال الشركة وعروض الأسعار بانتظار التحقق.',
         ),
       ),
+      AdaptiveGrid(
+        children: [
+          WorkspaceLink(
+            label: copy.local('Freight quotation draft', 'مسودة طلب سعر الشحن'),
+            onTap: () => openWorkspace(
+              context,
+              QuoteWorkspace(
+                copy: copy,
+                workspace: workspace,
+                leopardService: 'logistics',
+              ),
+            ),
+          ),
+          WorkspaceLink(
+            label: copy.local('Feed trade preparation', 'تجهيز تجارة الأعلاف'),
+            onTap: () => openWorkspace(
+              context,
+              _FeedWorkspace(copy: copy, workspace: workspace),
+            ),
+          ),
+          WorkspaceLink(
+            label: commercialTypeLabel(copy, CommercialType.opportunity),
+            onTap: () => openWorkspace(
+              context,
+              CommercialBoard(
+                copy: copy,
+                workspace: workspace,
+                initialType: CommercialType.opportunity,
+              ),
+            ),
+          ),
+        ],
+      ),
       ContentPanel(
         title: copy.local('Service preparation', 'تجهيز الخدمات'),
         children: [
           AdaptiveGrid(
             children: [
               for (final service in _Service.values)
-                WorkspaceLink(
-                  label: _service(service),
+                WorkspaceCard(
+                  title: _service(service),
+                  icon: _serviceIcon(service),
                   onTap: () => _open(context, service),
                 ),
             ],
           ),
         ],
       ),
-      WorkspaceLink(
-        label: copy.local('Freight quotation draft', 'مسودة طلب سعر الشحن'),
-        onTap: () => openWorkspace(
-          context,
-          QuoteWorkspace(
-            copy: copy,
-            workspace: workspace,
-            leopardService: 'logistics',
-          ),
-        ),
-      ),
-      WorkspaceLink(
-        label: copy.local('Feed trade preparation', 'تجهيز تجارة الأعلاف'),
-        onTap: () => openWorkspace(
-          context,
-          _FeedWorkspace(copy: copy, workspace: workspace),
-        ),
-      ),
-      WorkspaceLink(
-        label: commercialTypeLabel(copy, CommercialType.opportunity),
-        onTap: () => openWorkspace(
-          context,
-          CommercialBoard(
-            copy: copy,
-            workspace: workspace,
-            initialType: CommercialType.opportunity,
-          ),
-        ),
-      ),
     ],
   );
+
+  IconData _serviceIcon(_Service service) => switch (service) {
+    _Service.sea => Icons.directions_boat_outlined,
+    _Service.air => Icons.flight_outlined,
+    _Service.road => Icons.local_shipping_outlined,
+    _Service.customs => Icons.fact_check_outlined,
+    _Service.logistics => Icons.inventory_2_outlined,
+  };
 
   void _open(BuildContext context, _Service service) => openWorkspace(
     context,
     WorkspacePage(
+      icon: _serviceIcon(service),
       title: _service(service),
       children: [
         WorkspaceNotice(copy: copy),
@@ -160,6 +175,7 @@ class _FeedWorkspace extends StatelessWidget {
     create: (_) => _FeedCubit(),
     child: BlocBuilder<_FeedCubit, _FeedSelection>(
       builder: (context, state) => WorkspacePage(
+        icon: Icons.grass_outlined,
         title: copy.local('Feed trade preparation', 'تجهيز تجارة الأعلاف'),
         children: [
           WorkspaceNotice(

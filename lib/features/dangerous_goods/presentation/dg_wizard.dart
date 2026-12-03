@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/widgets/form_language_button.dart';
+import '../../../core/widgets/workflow_heading.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../domain/dg_assessment.dart';
@@ -75,14 +76,15 @@ class _WizardPageState extends State<_WizardPage> {
             controller: scroll,
             actions: [FormLanguageButton(copy: copy.app)],
             children: [
-              Text(copy.tr('Step $progress of 4', 'الخطوة $progress من 4')),
-              LinearProgressIndicator(value: progress / 4),
-              Semantics(
-                header: true,
-                child: Text(
-                  stepLabel(state.step),
-                  style: Theme.of(context).textTheme.headlineMedium,
+              WorkflowHeading(
+                title: stepLabel(state.step),
+                progressLabel: copy.tr(
+                  'Step $progress of 4',
+                  'الخطوة $progress من 4',
                 ),
+                step: progress,
+                total: 4,
+                icon: Icons.fact_check_outlined,
               ),
               DgNotice(copy: copy),
               if (state.demo)
@@ -284,6 +286,7 @@ class _WizardPageState extends State<_WizardPage> {
     final draft = state.draft;
     return [
       ContentPanel(
+        icon: Icons.fact_check_outlined,
         title: copy.status(assessed.status),
         children: [
           Text(

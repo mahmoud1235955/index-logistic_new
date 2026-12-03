@@ -79,6 +79,7 @@ class VehicleResult extends StatelessWidget {
           const SizedBox(height: AppTokens.space3),
         ],
         VehiclePanel(
+          icon: Icons.fact_check_outlined,
           title: copy.eligibility(assessment.status),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -157,6 +158,7 @@ class VehicleResult extends StatelessWidget {
         ],
         const SizedBox(height: AppTokens.space3),
         VehiclePanel(
+          icon: Icons.receipt_long_outlined,
           title: copy.tr('Landed-cost breakdown', 'تفاصيل التكلفة الواصلة'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

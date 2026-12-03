@@ -174,6 +174,7 @@ class ClaimsScreen extends StatelessWidget {
         final repo = cubit.repository;
         final protectedEvidence = context.read<EvidenceRepository?>() != null;
         return WorkspacePage(
+          icon: Icons.domain_verification_outlined,
           title: review
               ? copy.local('Review company claims', 'مراجعة مطالبات الشركات')
               : copy.local('Company representation', 'تمثيل الشركة'),

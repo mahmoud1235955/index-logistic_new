@@ -18,6 +18,7 @@ class MeetingWorkspace extends StatelessWidget {
       final time = state.value('wall');
       final candidates = MeetingTime.resolve(time, from);
       return WorkspacePage(
+        icon: Icons.schedule_outlined,
         title: copy.local('Time and meetings', 'التوقيت والاجتماعات'),
         children: [
           _WorldClock(copy: copy),

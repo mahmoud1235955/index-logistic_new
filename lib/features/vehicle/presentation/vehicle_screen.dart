@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/widgets/form_language_button.dart';
+import '../../../core/widgets/workflow_heading.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -106,21 +107,17 @@ class _VehicleFlowState extends State<_VehicleFlow> {
                           key: ValueKey(state.step),
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              copy.tr(
+                            WorkflowHeading(
+                              title: _step(state.step),
+                              progressLabel: copy.tr(
                                 'Step $progress of 5',
                                 'الخطوة $progress من 5',
                               ),
-                              style: Theme.of(context).textTheme.labelLarge,
+                              step: progress,
+                              total: 5,
+                              icon: Icons.directions_car_outlined,
                             ),
-                            const SizedBox(height: AppTokens.space2),
-                            LinearProgressIndicator(value: progress / 5),
-                            const SizedBox(height: AppTokens.space4),
-                            Text(
-                              _step(state.step),
-                              style: Theme.of(context).textTheme.headlineMedium,
-                            ),
-                            const SizedBox(height: AppTokens.space4),
+                            const SizedBox(height: AppTokens.space3),
                             VehiclePanel(text: copy.disclaimer),
                             const SizedBox(height: AppTokens.space4),
                             if (state.step == VehicleStep.review)

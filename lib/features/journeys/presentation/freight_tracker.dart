@@ -42,6 +42,7 @@ class FreightTracker extends StatelessWidget {
         final cubit = context.read<FreightCubit>();
         final rows = (state.data['data'] as List?) ?? [];
         return WorkspacePage(
+          icon: Icons.local_shipping_outlined,
           title: copy.local('Freight requests', 'طلبات الشحن'),
           children: [
             ...freightFeedback(
@@ -147,6 +148,7 @@ class _FreightScope extends StatelessWidget {
         final cubit = context.read<FreightCubit>();
         final rows = (state.data['data'] as List?) ?? [];
         return WorkspacePage(
+          icon: Icons.track_changes_outlined,
           title: copy.local('Request tracker', 'متابعة الطلبات'),
           children: [
             WorkspaceNotice(
@@ -190,8 +192,9 @@ class _FreightScope extends StatelessWidget {
                 ),
               ),
             for (final row in rows)
-              WorkspaceLink(
-                label:
+              WorkspaceCard(
+                icon: Icons.local_shipping_outlined,
+                title:
                     '${_status(copy, row['status'])} · ${(row['id'] as String).substring(0, 8)}',
                 onTap: () async {
                   await _open(context, row['id'] as String);
@@ -257,6 +260,7 @@ class _RequestDetail extends StatelessWidget {
         latest.putIfAbsent(quote['providerId'] as String, () => quote);
       }
       return WorkspacePage(
+        icon: Icons.receipt_long_outlined,
         title: copy.local('Request details', 'تفاصيل الطلب'),
         children: [
           ...freightFeedback(copy, state, () => cubit.load(path)),

@@ -41,6 +41,7 @@ class ContainerPlanner extends StatelessWidget {
         state.packages,
       );
       return WorkspacePage(
+        icon: Icons.view_in_ar_outlined,
         title: copy.local('Container planner', 'مخطط الحاويات'),
         children: [
           WorkspaceNotice(
@@ -51,6 +52,7 @@ class ContainerPlanner extends StatelessWidget {
             ),
           ),
           ContentPanel(
+            icon: Icons.straighten,
             title: copy.local('Container and doorway', 'الحاوية وفتحة الباب'),
             children: [
               closureFields(state, cubit, [
@@ -90,6 +92,7 @@ class ContainerPlanner extends StatelessWidget {
             onChanged: cubit.packages,
           ),
           ContentPanel(
+            icon: Icons.fact_check_outlined,
             title: copy.local('Preliminary result', 'النتيجة الأولية'),
             children: [
               if (result.utilization case final percent?)
@@ -99,6 +102,7 @@ class ContainerPlanner extends StatelessWidget {
                     'حجم الشحنة / الحجم الداخلي',
                   ),
                   '${percent.format()}%',
+                  emphasis: true,
                 ),
               Semantics(
                 liveRegion: true,

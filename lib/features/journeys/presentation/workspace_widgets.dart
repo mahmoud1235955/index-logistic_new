@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../../core/widgets/workspace_header.dart';
+
+export '../../../core/widgets/workspace_header.dart';
 
 extension WorkspaceCopy on AppCopy {
   String local(String english, String arabic) => isArabic ? arabic : english;
@@ -22,14 +25,21 @@ class WorkspacePage extends StatelessWidget {
     required this.children,
     this.embedded = false,
     this.header,
+    this.icon,
   });
   final String title;
   final List<Widget> children;
   final bool embedded;
   final WorkspaceHeader? header;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
+    final heading =
+        header ??
+        (icon == null
+            ? null
+            : WorkspaceHeader(title: title, icon: icon!, compact: true));
     final body = ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(AppTokens.space4),
@@ -40,12 +50,12 @@ class WorkspacePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (embedded && header == null)
+                if (embedded && heading == null)
                   Text(
                     title,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                for (final child in [?header, ...children])
+                for (final child in [?heading, ...children])
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppTokens.space3),
                     child: child,
@@ -59,7 +69,7 @@ class WorkspacePage extends StatelessWidget {
     return embedded
         ? body
         : Scaffold(
-            appBar: AppBar(title: header == null ? Text(title) : null),
+            appBar: AppBar(title: heading == null ? Text(title) : null),
             body: SafeArea(child: body),
           );
   }
@@ -109,65 +119,6 @@ class WorkspaceCard extends StatelessWidget {
   );
 }
 
-class WorkspaceHeader extends StatelessWidget {
-  const WorkspaceHeader({
-    super.key,
-    required this.title,
-    required this.icon,
-    this.description,
-    this.titleDirection,
-  });
-
-  final String title;
-  final IconData icon;
-  final String? description;
-  final TextDirection? titleDirection;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppTokens.navy,
-      borderRadius: BorderRadius.circular(AppTokens.radiusLg),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: AppTokens.onNavy, size: 30),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    textDirection: titleDirection,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: AppTokens.white,
-                    ),
-                  ),
-                ),
-                if (description != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    description!,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyLarge?.copyWith(color: AppTokens.onNavy),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class WorkspaceNotice extends StatelessWidget {
   const WorkspaceNotice({super.key, required this.copy, this.message});
   final AppCopy copy;
@@ -185,7 +136,7 @@ class WorkspaceLink extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
-    this.icon = Icons.arrow_forward_ios,
+    this.icon = Icons.chevron_right,
   });
   final String label;
   final VoidCallback onTap;
@@ -197,6 +148,9 @@ class WorkspaceLink extends StatelessWidget {
       backgroundColor: AppTokens.white,
       minimumSize: const Size.fromHeight(48),
       padding: const EdgeInsets.all(AppTokens.space3),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+      ),
     ),
     onPressed: onTap,
     child: Row(

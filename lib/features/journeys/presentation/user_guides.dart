@@ -10,6 +10,7 @@ class UserGuides extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.menu_book_outlined,
     title: copy.local('Walkthrough and glossary', 'دليل الاستخدام والمصطلحات'),
     children: [
       ContentPanel(

@@ -8,10 +8,12 @@ class ContentPanel extends StatelessWidget {
     required this.children,
     this.title,
     this.highlight = false,
+    this.icon,
   });
   final List<Widget> children;
   final String? title;
   final bool highlight;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -27,7 +29,20 @@ class ContentPanel extends StatelessWidget {
         if (title case final heading?) ...[
           Semantics(
             header: true,
-            child: Text(heading, style: Theme.of(context).textTheme.titleLarge),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, color: AppTokens.navy, size: 22),
+                  const SizedBox(width: AppTokens.space2),
+                ],
+                Expanded(
+                  child: Text(
+                    heading,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppTokens.space2),
         ],
@@ -75,7 +90,14 @@ class LabelValue extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = emphasis ? Theme.of(context).textTheme.titleMedium : null;
     final left = Text(label, style: style);
-    final right = Text(value, style: style);
+    final right = Text(
+      value,
+      style: emphasis
+          ? Theme.of(
+              context,
+            ).textTheme.headlineMedium?.copyWith(color: AppTokens.navy)
+          : Theme.of(context).textTheme.bodyLarge,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppTokens.space1),
       child: LayoutBuilder(

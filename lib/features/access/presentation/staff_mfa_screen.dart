@@ -83,6 +83,7 @@ class _StaffEnrollmentFormState extends State<_StaffEnrollmentForm> {
       final copy = widget.copy;
       final pending = state.secret != null;
       return WorkspacePage(
+        icon: Icons.security_outlined,
         title: copy.local('Staff authenticator', 'مصادقة الموظفين'),
         children: [
           if (state.busy) const LinearProgressIndicator(),

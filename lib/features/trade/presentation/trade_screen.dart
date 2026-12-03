@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/widgets/form_language_button.dart';
+import '../../../core/widgets/workflow_heading.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -116,21 +117,23 @@ class _TradeFlowState extends State<_TradeFlow> {
                         key: ValueKey((state.step, _revision)),
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            copy.tr(
+                          WorkflowHeading(
+                            title: copy.step(state.step),
+                            progressLabel: copy.tr(
                               'Step $progress of 5',
                               'الخطوة $progress من 5',
                             ),
-                          ),
-                          const SizedBox(height: AppTokens.space2),
-                          LinearProgressIndicator(value: progress / 5),
-                          const SizedBox(height: AppTokens.space4),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              copy.step(state.step),
-                              style: Theme.of(context).textTheme.headlineMedium,
-                            ),
+                            step: progress,
+                            total: 5,
+                            icon: switch (shipment.mode) {
+                              TradeMode.landed => Icons.move_to_inbox_outlined,
+                              TradeMode.export => Icons.outbox_outlined,
+                              TradeMode.freight => switch (shipment.transport) {
+                                Transport.sea => Icons.directions_boat_outlined,
+                                Transport.air => Icons.flight_outlined,
+                                Transport.road => Icons.local_shipping_outlined,
+                              },
+                            },
                           ),
                           const SizedBox(height: AppTokens.space3),
                           TradePanel(
@@ -521,6 +524,7 @@ class _TermPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TradePanel(
+    icon: Icons.menu_book_outlined,
     title: '${term.name.toUpperCase()} · ${copy.transportScope(term)}',
     children: [
       TradeValue(

@@ -310,6 +310,7 @@ class _LookupScreenState extends State<_LookupScreen> {
 
       final result = state.result;
       return WorkspacePage(
+        icon: Icons.fact_check_outlined,
         title: copy.local(provider.english, provider.arabic),
         children: [
           WorkspaceNotice(

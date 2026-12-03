@@ -65,6 +65,7 @@ class AdminWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.admin_panel_settings_outlined,
     title: copy.local('Administration preview', 'معاينة الإدارة'),
     children: [
       WorkspaceNotice(
@@ -155,6 +156,7 @@ class AdminWorkspace extends StatelessWidget {
     BlocBuilder<LocalWorkspace, WorkspaceState>(
       bloc: workspace,
       builder: (context, state) => WorkspacePage(
+        icon: Icons.shield_outlined,
         title: _title(area),
         children: [
           WorkspaceNotice(copy: copy),

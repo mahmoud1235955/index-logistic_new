@@ -225,6 +225,7 @@ class CommercialBoard extends StatelessWidget {
       BlocBuilder<LocalWorkspace, WorkspaceState>(
         bloc: workspace,
         builder: (context, state) => WorkspacePage(
+          icon: Icons.article_outlined,
           title: title,
           children: [
             WorkspaceNotice(copy: copy),
@@ -313,6 +314,7 @@ class StructuredSubmission extends StatelessWidget {
     create: (_) => _BoardCubit(type),
     child: BlocBuilder<_BoardCubit, _BoardFilter>(
       builder: (context, draft) => WorkspacePage(
+        icon: Icons.edit_note_outlined,
         title: copy.local(
           'Structured submission preview',
           'معاينة إضافة محتوى منظم',

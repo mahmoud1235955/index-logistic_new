@@ -290,6 +290,7 @@ class AccountWorkspace extends StatelessWidget {
   void _profile(BuildContext context) => openWorkspace(
     context,
     WorkspacePage(
+      icon: Icons.person_outline,
       title: copy.local('Profile management preview', 'معاينة إدارة الملف'),
       children: [
         WorkspaceNotice(
@@ -336,6 +337,7 @@ class AccountWorkspace extends StatelessWidget {
     BlocBuilder<LocalWorkspace, WorkspaceState>(
       bloc: workspace,
       builder: (context, state) => WorkspacePage(
+        icon: privacy ? Icons.shield_outlined : Icons.notifications_outlined,
         title: privacy
             ? copy.local(
                 'Privacy and blocked sources',

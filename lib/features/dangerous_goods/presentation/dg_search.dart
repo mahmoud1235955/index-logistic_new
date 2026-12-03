@@ -51,6 +51,7 @@ class _SearchPageState extends State<_SearchPage> {
       builder: (context, state) {
         final query = state.query;
         return DgPage(
+          icon: Icons.search,
           title: copy.tr('Classification search', 'بحث التصنيفات'),
           children: [
             DgNotice(copy: copy),
@@ -212,6 +213,7 @@ class _Record extends StatelessWidget {
       'غير متاح أو غير محدد',
     );
     return DgPage(
+      icon: Icons.search,
       title: 'UN ${item.un}',
       children: [
         DgNotice(copy: copy),

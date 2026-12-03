@@ -43,6 +43,7 @@ class ColdChainWorkspace extends StatelessWidget {
         documentation: state.checked.contains('docs'),
       );
       return WorkspacePage(
+        icon: Icons.ac_unit,
         title: copy.local('Cold chain preparation', 'تجهيز سلسلة التبريد'),
         children: [
           VerifiedProviderLink(
@@ -119,6 +120,7 @@ class ColdChainWorkspace extends StatelessWidget {
             ),
           }, copy),
           ContentPanel(
+            icon: Icons.thermostat_outlined,
             title: copy.local(
               'Readiness for specialist review',
               'الجاهزية لمراجعة المختص',
@@ -171,6 +173,7 @@ class SpecialCargoWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.inventory_2_outlined,
     title: copy.local('Special cargo preparation', 'تجهيز البضائع الخاصة'),
     children: [
       for (final type in _Special.values)
@@ -183,6 +186,7 @@ class SpecialCargoWorkspace extends StatelessWidget {
 
   Widget _prepare(_Special type) => ClosureForm(
     builder: (context, state, cubit) => WorkspacePage(
+      icon: Icons.fact_check_outlined,
       title: _label(type),
       children: [
         WorkspaceNotice(

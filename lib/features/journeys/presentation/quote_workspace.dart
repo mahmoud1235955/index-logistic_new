@@ -18,6 +18,7 @@ import '../domain/freight_repository.dart';
 import 'freight_cubit.dart';
 import 'freight_tracker.dart';
 import 'workspace_widgets.dart';
+import '../../../core/widgets/workflow_heading.dart';
 
 enum _QuoteStep { route, cargo, services, review }
 
@@ -219,6 +220,16 @@ class QuoteWorkspace extends StatelessWidget {
             key: ValueKey(form.step),
             title: copy.local('Freight quotation draft', 'مسودة طلب سعر الشحن'),
             children: [
+              WorkflowHeading(
+                title: _step(copy, form.step),
+                progressLabel: copy.local(
+                  'Step $progress of 4',
+                  'الخطوة $progress من 4',
+                ),
+                step: progress,
+                total: 4,
+                icon: Icons.request_quote_outlined,
+              ),
               WorkspaceNotice(
                 copy: copy,
                 message: copy.local(
@@ -292,20 +303,13 @@ class QuoteWorkspace extends StatelessWidget {
                     ),
                   ),
                 ),
-              Text(
-                copy.local(
-                  'Step $progress of 4 · ${_step(copy, form.step)}',
-                  'الخطوة $progress من 4 · ${_step(copy, form.step)}',
-                ),
-              ),
-              LinearProgressIndicator(value: progress / 4),
               if (app != null)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
                     key: const ValueKey('quote-language'),
                     onPressed: app.toggleLanguage,
-                    child: Text(copy.local('???????', 'English')),
+                    child: Text(copy.local('العربية', 'English')),
                   ),
                 ),
               if (form.step == _QuoteStep.cargo) ...[
@@ -319,7 +323,7 @@ class QuoteWorkspace extends StatelessWidget {
                   Text(
                     copy.local(
                       'Add at least one package group.',
-                      '??? ?????? ???? ????? ??? ?????.',
+                      'أضف مجموعة طرود واحدة على الأقل.',
                     ),
                   ),
                 if (serverPath == null)
@@ -334,17 +338,24 @@ class QuoteWorkspace extends StatelessWidget {
                   label: (mode) => _mode(copy, mode),
                   onChanged: (value) => cubit.edit(mode: value),
                 ),
-              for (final field in cubit.fields(form.step))
-                TextFormField(
-                  key: ValueKey('quote-${field.name}'),
-                  initialValue: draft.text(field),
-                  decoration: InputDecoration(
-                    labelText: _field(copy, field),
-                    errorText: form.invalid && draft.missing.contains(field)
-                        ? copy.local('Required', 'مطلوب')
-                        : null,
-                  ),
-                  onChanged: (value) => cubit.edit(field: field, value: value),
+              if (cubit.fields(form.step).isNotEmpty)
+                AdaptiveGrid(
+                  children: [
+                    for (final field in cubit.fields(form.step))
+                      TextFormField(
+                        key: ValueKey('quote-${field.name}'),
+                        initialValue: draft.text(field),
+                        decoration: InputDecoration(
+                          labelText: _field(copy, field),
+                          errorText:
+                              form.invalid && draft.missing.contains(field)
+                              ? copy.local('Required', 'مطلوب')
+                              : null,
+                        ),
+                        onChanged: (value) =>
+                            cubit.edit(field: field, value: value),
+                      ),
+                  ],
                 ),
               if (form.invalid && draft.mode == null)
                 Semantics(
@@ -384,17 +395,21 @@ class QuoteWorkspace extends StatelessWidget {
               ],
               if (form.step == _QuoteStep.review) ...[
                 ContentPanel(
+                  icon: Icons.fact_check_outlined,
                   title: copy.local('Review draft', 'راجع المسودة'),
                   children: [
                     if (CargoTotals.fromInputs(draft.packages)
                         case final totals?) ...[
                       LabelValue(
-                        copy.local('Total gross weight', '????? ????????'),
+                        copy.local(
+                          'Total gross weight',
+                          'إجمالي الوزن الإجمالي',
+                        ),
                         '${totals.kg.format(3)} kg',
                       ),
                       LabelValue(
-                        copy.local('Total cargo volume', '?????? ??? ??????'),
-                        '${totals.cbm.format(6)} m?',
+                        copy.local('Total cargo volume', 'إجمالي حجم الشحنة'),
+                        '${totals.cbm.format(6)} m³',
                       ),
                     ],
                     for (final field in QuoteField.values)

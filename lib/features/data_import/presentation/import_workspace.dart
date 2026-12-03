@@ -162,6 +162,7 @@ class _ImportViewState extends State<_ImportView> {
       final batch = state.selected;
       final busy = state.busy || _reading;
       return WorkspacePage(
+        icon: Icons.upload_file_outlined,
         title: copy.local('Company data import', 'استيراد بيانات الشركات'),
         children: [
           WorkspaceNotice(
@@ -237,9 +238,14 @@ class _ImportViewState extends State<_ImportView> {
                     ),
                   ),
                 for (final item in state.batches)
-                  TextButton(
-                    onPressed: busy ? null : () => cubit.select(item.id),
-                    child: Text('${item.fileName} · ${_status(item.status)}'),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: WorkspaceCard(
+                      title: item.fileName,
+                      subtitle: _status(item.status),
+                      icon: Icons.table_chart_outlined,
+                      onTap: busy ? null : () => cubit.select(item.id),
+                    ),
                   ),
                 if (state.next != null)
                   TextButton(
@@ -262,23 +268,27 @@ class _ImportViewState extends State<_ImportView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _text(
-              _source,
-              copy.local('Dataset source', 'مصدر مجموعة البيانات'),
-              200,
-            ),
-            _text(
-              _reference,
-              copy.local('Private source reference', 'مرجع المصدر الخاص'),
-              300,
-            ),
-            _text(
-              _license,
-              copy.local(
-                'License or permission reference',
-                'مرجع الترخيص أو الإذن',
-              ),
-              300,
+            AdaptiveGrid(
+              children: [
+                _text(
+                  _source,
+                  copy.local('Dataset source', 'مصدر مجموعة البيانات'),
+                  200,
+                ),
+                _text(
+                  _reference,
+                  copy.local('Private source reference', 'مرجع المصدر الخاص'),
+                  300,
+                ),
+                _text(
+                  _license,
+                  copy.local(
+                    'License or permission reference',
+                    'مرجع الترخيص أو الإذن',
+                  ),
+                  300,
+                ),
+              ],
             ),
             CheckboxListTile(
               value: _allow,

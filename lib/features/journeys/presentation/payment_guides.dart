@@ -10,6 +10,7 @@ class PaymentGuides extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.payments_outlined,
     title: copy.local('International payment methods', 'طرق الدفع الدولية'),
     children: [
       ContentPanel(
@@ -23,11 +24,15 @@ class PaymentGuides extends StatelessWidget {
           ),
         ],
       ),
-      for (final (en, ar, detail, detailAr) in _methods)
-        ContentPanel(
-          title: copy.local(en, ar),
-          children: [Text(copy.local(detail, detailAr))],
-        ),
+      AdaptiveGrid(
+        children: [
+          for (final (en, ar, detail, detailAr) in _methods)
+            ContentPanel(
+              title: copy.local(en, ar),
+              children: [Text(copy.local(detail, detailAr))],
+            ),
+        ],
+      ),
       const SelectableText(
         'https://www.trade.gov/report/trade-finance-guide',
         textDirection: TextDirection.ltr,

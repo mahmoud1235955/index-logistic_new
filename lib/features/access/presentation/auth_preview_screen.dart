@@ -5,6 +5,7 @@ import '../../../app/cubit/app_cubit.dart';
 import '../../../app/cubit/app_state.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/workspace_header.dart';
 import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
 import 'access_brand.dart';
@@ -103,7 +104,9 @@ class _AuthBodyState extends State<_AuthBody> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: SingleChildScrollView(
-                padding: EdgeInsets.all(constraints.maxWidth < 500 ? 20 : 32),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.all(constraints.maxWidth < 500 ? 16 : 28),
                 child: Form(
                   key: _formKey,
                   child: AbsorbPointer(
@@ -157,10 +160,19 @@ class _AuthBodyState extends State<_AuthBody> {
   Widget _heading(String title, String subtitle) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(title, style: Theme.of(context).textTheme.headlineMedium),
-      const SizedBox(height: 8),
-      Text(subtitle, style: Theme.of(context).textTheme.bodyLarge),
-      const SizedBox(height: 22),
+      WorkspaceHeader(
+        title: title,
+        description: subtitle,
+        icon: switch (widget.state.step) {
+          AccessStep.signIn => Icons.login,
+          AccessStep.signUp => Icons.person_add_alt_1_outlined,
+          AccessStep.forgotPassword ||
+          AccessStep.resetPassword => Icons.lock_reset,
+          AccessStep.verification => Icons.mark_email_read_outlined,
+          _ => Icons.manage_accounts_outlined,
+        },
+      ),
+      const SizedBox(height: 16),
     ],
   );
 

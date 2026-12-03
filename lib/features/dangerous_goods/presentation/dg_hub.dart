@@ -42,6 +42,7 @@ class DangerousGoodsHub extends StatelessWidget {
         DgAction(title: labels.tr(en, ar), icon: icon, onTap: () => open(page));
     return DgPage(
       title: labels.title,
+      icon: Icons.warning_amber_rounded,
       children: [
         DgNotice(copy: labels),
         VerifiedProviderLink(

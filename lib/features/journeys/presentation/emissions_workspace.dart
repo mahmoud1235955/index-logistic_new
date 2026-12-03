@@ -30,6 +30,7 @@ class EmissionsWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    icon: Icons.eco_outlined,
     title: copy.local('Emissions and CBAM', 'الانبعاثات وآلية CBAM'),
     children: [
       for (final section in _Section.values)
@@ -66,6 +67,7 @@ class EmissionsWorkspace extends StatelessWidget {
         }
       }
       return WorkspacePage(
+        icon: Icons.co2,
         title: _title(section),
         children: [
           WorkspaceNotice(
@@ -171,6 +173,8 @@ class EmissionsWorkspace extends StatelessWidget {
           ]),
           if (section != _Section.cbam)
             ContentPanel(
+              icon: Icons.eco_outlined,
+              highlight: estimate != null,
               title: copy.local('User-input result', 'نتيجة المدخلات'),
               children: [
                 Text(

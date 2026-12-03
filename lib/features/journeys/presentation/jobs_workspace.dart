@@ -36,6 +36,7 @@ class JobsWorkspace extends StatelessWidget {
           create: (_) => _JobFilter(area),
           child: BlocBuilder<_JobFilter, JobArea?>(
             builder: (context, filter) => WorkspacePage(
+              icon: Icons.work_outline,
               title: copy.local(
                 'Jobs and professional services',
                 'الوظائف والخدمات المهنية',
@@ -59,8 +60,9 @@ class JobsWorkspace extends StatelessWidget {
                 ),
                 for (final item in JobArea.values)
                   if (filter == null || item == filter)
-                    WorkspaceLink(
-                      label: label(item),
+                    WorkspaceCard(
+                      title: label(item),
+                      icon: Icons.work_outline,
                       onTap: () => _details(context, item),
                     ),
                 WorkspaceLink(
@@ -100,6 +102,7 @@ class JobsWorkspace extends StatelessWidget {
   void _details(BuildContext context, JobArea area) => openWorkspace(
     context,
     WorkspacePage(
+      icon: Icons.engineering_outlined,
       title: label(area),
       children: [
         WorkspaceNotice(copy: copy),
@@ -156,6 +159,7 @@ class JobsWorkspace extends StatelessWidget {
       openWorkspace(
         context,
         WorkspacePage(
+          icon: Icons.description_outlined,
           title: title,
           children: [
             WorkspaceNotice(copy: copy),
