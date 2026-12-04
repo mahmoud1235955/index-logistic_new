@@ -8,7 +8,16 @@ import { fail, parse, uuid } from '../identity/security';
 export const explorerRegion = z.enum(['Africa', 'Asia', 'Europe', 'North America', 'South America', 'Oceania', 'Antarctica']);
 export const explorerCountry = z.string().regex(/^[A-Z]{2}$/);
 const direction = z.enum(['import', 'export']);
+const forageProduct = z.enum(['alfalfa', 'maize', 'soybeanMeal']);
+const forageNames = {
+  alfalfa: ['Alfalfa', 'Lucerne', 'البرسيم', 'برسيم حجازي'],
+  maize: ['Corn', 'Maize', 'Corn (maize)', 'الذرة', 'ذرة'],
+  soybeanMeal: ['Soybean Meal', 'كسب الصويا', 'كسب فول الصويا'],
+};
 const queryInput = z.strictObject({
+  forage: forageProduct.optional(),
+  role: z.enum(['supplier', 'importer']).optional(),
+  company: z.string().trim().min(1).max(100).optional(),
   sector: z.string().regex(/^SEC-0[1-8]$/).optional(),
   product: uuid.optional(),
   q: z.string().trim().max(100).optional(),
@@ -35,7 +44,11 @@ function productFilter(query: QueryInput): Prisma.ProductWhereInput {
   const term = query.q ? searchText(query.q) : undefined;
   return { published: true, reviewedAt: { not: null }, id: query.product,
     sectors: query.sector ? { some: { id: query.sector } } : undefined,
-    OR: term ? [{ nameAr: { contains: term, mode: 'insensitive' } }, { nameEn: { contains: term, mode: 'insensitive' } }] : undefined };
+    OR: term ? [{ nameAr: { contains: term, mode: 'insensitive' } }, { nameEn: { contains: term, mode: 'insensitive' } }] : undefined,
+    AND: query.forage ? [{ OR: [
+      { nameAr: { in: forageNames[query.forage], mode: 'insensitive' } },
+      { nameEn: { in: forageNames[query.forage], mode: 'insensitive' } },
+    ] }] : undefined };
 }
 
 const yearStart = (year: number) => new Date(Date.UTC(year, 0, 1));
@@ -47,11 +60,17 @@ export class TradeExplorerService {
   constructor(private readonly db: Database) {}
 
   async countries(raw: unknown) {
-    const { q, region, after } = parse(z.strictObject({
+    const { q, region, after, forage, flow } = parse(z.strictObject({
+      forage: forageProduct.optional(), flow: direction.optional(),
       q: z.string().trim().max(100).optional(), region: explorerRegion.optional(), after: explorerCountry.optional(),
     }), raw);
     const term = q ? searchText(q) : undefined;
+    const stats = forage && flow ? { some: { direction: flow, batch: { state: 'approved' as const },
+        origin: { published: true }, destination: { published: true }, hsCode: { published: true },
+        product: productFilter({ forage }) } } : undefined;
     const rows = await this.db.country.findMany({ where: { published: true, region, code: after ? { gt: after } : undefined,
+      tradeStatsOrigin: flow === 'export' ? stats : undefined,
+      tradeStatsDestination: flow === 'import' ? stats : undefined,
       OR: term ? [{ nameAr: { contains: term, mode: 'insensitive' } }, { nameEn: { contains: term, mode: 'insensitive' } },
         { code: { equals: q!.toUpperCase() } }] : undefined }, select: countrySelect, take: pageSize + 1, orderBy: { code: 'asc' } });
     return page(rows, row => row.code);
@@ -96,23 +115,30 @@ export class TradeExplorerService {
 
   private async companies(country: string, flow: z.infer<typeof direction>, query: QueryInput) {
     const visibleIdentity = { commercialProfile: { role: 'supplier', secondaryRole: null } } satisfies Prisma.OrganizationWhereInput;
-    const identityFilter = query.activity != null || query.verification != null;
+    const identityFilter = query.activity != null || query.verification != null || query.company != null;
+    const companyFilters: Prisma.CompanyWhereInput[] = [];
+    if (query.activity) {
+      const activity = { contains: searchText(query.activity), mode: 'insensitive' } as const;
+      companyFilters.push({ OR: [{ activityAr: activity }, { activityEn: activity }] });
+    }
+    if (query.company) {
+      const name = { contains: searchText(query.company), mode: 'insensitive' } as const;
+      companyFilters.push({ OR: [{ nameAr: name }, { nameEn: name }] });
+    }
     const rows = await this.db.tradeEvidence.findMany({ where: {
       id: query.after ? { gt: parse(uuid, query.after) } : undefined,
       originCode: flow === 'import' ? query.partner : country,
       destinationCode: flow === 'export' ? query.partner : country,
       origin: { published: true }, destination: { published: true }, reviewedAt: { not: null }, explorerReviewer: { not: null },
       explorerBatch: { state: 'approved' },
+      explorerRole: query.role,
       observedOn: query.year ? { gte: yearStart(query.year), lt: yearStart(query.year + 1) } : undefined,
       product: productFilter(query),
       explorerHsCode: { published: true, code: query.hs ? { startsWith: query.hs } : undefined },
       company: { published: true, suspendedAt: null, reviewStatus: query.verification, country: { published: true },
         OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }],
         organization: identityFilter ? visibleIdentity : undefined,
-        AND: query.activity ? [{ OR: [
-          { activityAr: { contains: searchText(query.activity), mode: 'insensitive' } },
-          { activityEn: { contains: searchText(query.activity), mode: 'insensitive' } },
-        ] }] : undefined,
+        AND: companyFilters,
       },
       OR: [
         { explorerRole: 'supplier', company: { countryCode: flow === 'export' ? country : query.partner,
@@ -131,17 +157,19 @@ export class TradeExplorerService {
       id: { in: valid.flatMap(row => row.explorerPostId ? [row.explorerPostId] : []) },
       published: true, hiddenAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
       author: { communityConsent: { version: 'm3-local-v1', posting: true, contact: true } },
-    }, select: { id: true, organizationId: true } });
-    const byPost = new Map(posts.map(post => [post.id, post.organizationId]));
+    }, select: { id: true, organizationId: true, kind: true } });
+    const byPost = new Map(posts.map(post => [post.id, post]));
     return {
       data: rows.slice(0, pageSize).filter(row => valid.includes(row)).map(row => {
         const profile = row.company.organization.commercialProfile;
         const protectedIdentity = row.explorerRole === 'importer' || profile?.role === 'importer' || profile?.secondaryRole === 'importer';
+        const post = row.explorerPostId ? byPost.get(row.explorerPostId) : undefined;
+        const canContact = post && post.organizationId === row.company.organizationId &&
+          (row.explorerRole === 'importer' || (!protectedIdentity && post.kind === 'offer'));
         return {
           role: row.explorerRole, countryCode: row.company.countryCode, product: row.product, hsCode: row.explorerHsCode,
           protectedImporter: protectedIdentity,
-          communityPostId: row.explorerRole === 'importer' && row.explorerPostId &&
-            byPost.get(row.explorerPostId) === row.company.organizationId ? row.explorerPostId : undefined,
+          communityPostId: canContact ? post.id : undefined,
           company: protectedIdentity ? undefined : { id: row.company.id, nameAr: row.company.nameAr, nameEn: row.company.nameEn,
             verification: row.company.reviewStatus },
           observedOn: protectedIdentity ? undefined : row.observedOn,

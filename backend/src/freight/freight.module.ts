@@ -1,4 +1,4 @@
-import { Body, CanActivate, Controller, Get, Headers, HttpCode, Injectable, Module, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, CanActivate, Controller, Get, Headers, HttpCode, Injectable, Module, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { Database, DatabaseModule } from '../database';
 import { DirectoryModule } from '../directory/directory.module';
@@ -31,9 +31,10 @@ const draft = z.strictObject({
   services: z.array(z.enum(['pickup', 'clearance', 'insurance', 'storage', 'delivery'])).max(5),
 });
 const requestVersion = z.number().int().positive();
-const leopardService = z.enum(['sea', 'air', 'road', 'customs', 'logistics', 'feed']);
+const leopardService = z.enum(['sea', 'air', 'road', 'customs', 'logistics', 'trade', 'feed']);
 const submitInput = z.strictObject({
-  revision: requestVersion, providerIds: z.array(uuid).min(1).max(5).refine(ids => new Set(ids).size === ids.length).optional(), leopardConsent: z.literal('leopard-local-v1').optional(),
+  revision: requestVersion, providerIds: z.array(uuid).min(1).max(5).refine(ids => new Set(ids).size === ids.length).optional(),
+  leopardConsent: z.enum(['leopard-local-v1', 'leopard-review-v2']).optional(),
 });
 const quotationInput = z.strictObject({
   previousVersion: z.number().int().nonnegative(), currency: z.string().regex(/^[A-Z]{3}$/),
@@ -89,7 +90,7 @@ class FreightService {
     return this.db.$transaction(async tx => {
       await this.access.member(tx, actor, org);
       const row = await tx.freightRequest.findFirst({ where: { id, ...this.visible(org) },
-        select: { id: true, ownerId: true, status: true, leopardService: true, consentAt: true,
+        select: { id: true, ownerId: true, status: true, leopardService: true, consentAt: true, leopardReviewConsentAt: true,
           payload: true, revision: true, submittedAt: true, quotes: { select: quoteFields, orderBy: { version: 'desc' } } } });
       if (!row) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
       return { ...row, quotes: row.ownerId === org ? row.quotes : row.quotes.filter(quote => quote.providerId === org) };
@@ -109,10 +110,25 @@ class FreightService {
     const { revision, payload } = parse(z.strictObject({ revision: requestVersion, payload: draft }), body);
     return this.write(async tx => {
       const row = await this.locked(tx, actor, org, id);
+      if (row.ownerId === org && row.status === 'informationRequested' && row.consentBy === actor && row.consentAt) {
+        if (row.revision !== revision) fail(409, 'FREIGHT_DRAFT_CHANGED');
+        this.validatePayload(payload);
+        const changed = await tx.freightRequest.update({ where: { id },
+          data: { payload, status: 'reviewing', revision: { increment: 1 } },
+          select: { id: true, revision: true, status: true } });
+        await tx.leopardRequestUpdate.create({ data: { requestId: id, revision: changed.revision, actorId: actor, status: changed.status } });
+        return changed;
+      }
       this.editable(row, org, revision);
       return tx.freightRequest.update({ where: { id }, data: { payload, revision: { increment: 1 } },
         select: { id: true, revision: true, status: true } });
     });
+  }
+
+  private validatePayload(payload: unknown) {
+    const { fields, packages, mode } = parse(draft, payload);
+    if (!fields.origin || !fields.destination || !fields.cargo || !packages.length || !mode) fail(400, 'FREIGHT_INCOMPLETE');
+    parse(z.array(packageGroup).min(1), packages);
   }
 
   private editable(row: { ownerId: string; status: string; revision: number }, org: string, revision: number) {
@@ -125,19 +141,24 @@ class FreightService {
     return this.write(async tx => {
       const row = await this.locked(tx, actor, org, id);
       if (row.ownerId !== org) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
+      if (row.leopardService && row.status === 'submitted' && row.consentBy === actor &&
+          !row.leopardReviewConsentAt && input.leopardConsent === 'leopard-review-v2' &&
+          !input.providerIds && row.revision === input.revision) {
+        return tx.freightRequest.update({ where: { id }, data: { leopardReviewConsentAt: new Date(), revision: { increment: 1 } },
+          select: { id: true, revision: true, status: true } });
+      }
       if (row.status === 'submitted' && row.revision === input.revision + 1) {
         const recipients = input.providerIds ?? [];
         const sameRecipients = recipients.length === row.providerIds.length &&
           recipients.every(recipient => row.providerIds.includes(recipient));
         const sameConsent = row.leopardService
-          ? !!input.leopardConsent && !!row.consentAt && row.consentBy === actor
+          ? input.leopardConsent === (row.leopardReviewConsentAt ? 'leopard-review-v2' : 'leopard-local-v1') &&
+            !!row.consentAt && row.consentBy === actor
           : input.leopardConsent === undefined;
         if (sameRecipients && sameConsent) return { id, revision: row.revision, status: row.status };
       }
       this.editable(row, org, input.revision);
-      const { fields, packages, mode } = parse(draft, row.payload);
-      if (!fields.origin || !fields.destination || !fields.cargo || !packages.length || !mode) fail(400, 'FREIGHT_INCOMPLETE');
-      parse(z.array(packageGroup).min(1), packages);
+      this.validatePayload(row.payload);
       if (row.leopardService) {
         if (!input.leopardConsent || input.providerIds) fail(400, 'LEOPARD_CONSENT_REQUIRED');
       } else {
@@ -147,6 +168,7 @@ class FreightService {
       const now = new Date();
       return tx.freightRequest.update({ where: { id }, data: { status: 'submitted', providerIds: input.providerIds,
         submittedAt: now, consentAt: row.leopardService ? now : undefined, consentBy: row.leopardService ? actor : undefined,
+        leopardReviewConsentAt: input.leopardConsent === 'leopard-review-v2' ? now : undefined,
         revision: { increment: 1 } }, select: { id: true, revision: true, status: true } });
     });
   }
@@ -226,5 +248,55 @@ class FreightOrganizationsController {
   }
 }
 
-@Module({ imports: [DatabaseModule, DirectoryModule, IdentityModule], controllers: [FreightController, FreightOrganizationsController], providers: [FreightService, LocalFreightGuard] })
+const leopardInbox = { leopardService: { not: null }, leopardReviewConsentAt: { not: null },
+  consentBy: { not: null }, status: { not: 'draft' } } satisfies Prisma.FreightRequestWhereInput;
+const reviewStatus = z.enum(['reviewing', 'informationRequested', 'closed']);
+
+@Controller('leopard/admin/requests')
+@UseGuards(LocalFreightGuard)
+class LeopardInboxController {
+  constructor(private readonly db: Database, private readonly auth: AuthService) {}
+
+  private async reviewer(header: string | undefined) {
+    const { userId } = await this.auth.identifyStaff(header, true);
+    const approved = (process.env.LEOPARD_REVIEWER_IDS ?? '').split(',').map(value => value.trim());
+    if (!approved.includes(userId)) fail(403, 'LEOPARD_REVIEW_REQUIRED');
+    return userId;
+  }
+
+  @Get()
+  async list(@Headers('authorization') header: string | undefined, @Query('after') after?: string) {
+    await this.reviewer(header);
+    const rows = await this.db.freightRequest.findMany({ where: { ...leopardInbox, id: after ? { gt: parse(uuid, after) } : undefined },
+      orderBy: { id: 'asc' }, take: 21, select: { id: true, leopardService: true, status: true, revision: true,
+        submittedAt: true, payload: true } });
+    return { data: rows.slice(0, 20), nextCursor: rows.length > 20 ? rows[19].id : null };
+  }
+
+  @Post(':id/status')
+  async update(@Headers('authorization') header: string | undefined, @Param('id') key: string, @Body() body: unknown) {
+    const actorId = await this.reviewer(header);
+    const id = parse(uuid, key);
+    const { revision, status } = parse(z.strictObject({ revision: requestVersion, status: reviewStatus }), body);
+    return directoryWrite(() => this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "FreightRequest" WHERE id = ${id}::uuid FOR UPDATE`;
+      const row = await tx.freightRequest.findFirst({ where: { id, ...leopardInbox } });
+      if (!row) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
+      if (row.revision !== revision || row.status === 'closed' || row.status === status) fail(409, 'FREIGHT_DRAFT_CHANGED');
+      const changed = await tx.freightRequest.update({ where: { id }, data: { status, revision: { increment: 1 } },
+        select: { id: true, status: true, revision: true } });
+      await tx.leopardRequestUpdate.create({ data: { requestId: id, revision: changed.revision, status, actorId } });
+      const recipients = await tx.membership.findMany({ where: { organizationId: row.ownerId, userId: row.consentBy! },
+        select: { userId: true } });
+      for (const { userId } of recipients) {
+        await tx.userNotification.createMany({ data: { userId, kind: 'leopardRequestUpdate',
+          eventKey: `leopard:${id}:${changed.revision}` }, skipDuplicates: true });
+      }
+      return changed;
+    }));
+  }
+}
+
+@Module({ imports: [DatabaseModule, DirectoryModule, IdentityModule],
+  controllers: [FreightController, FreightOrganizationsController, LeopardInboxController], providers: [FreightService, LocalFreightGuard] })
 export class FreightModule {}

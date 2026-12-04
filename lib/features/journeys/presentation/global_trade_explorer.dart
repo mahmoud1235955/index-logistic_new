@@ -6,7 +6,9 @@ import '../../../core/widgets/adaptive_content.dart';
 import '../../community/domain/community_repository.dart';
 import '../../community/presentation/community_screen.dart';
 import '../../directory/domain/trade_explorer_repository.dart';
+import '../../directory/presentation/company_details_screen.dart';
 import '../../home/domain/home_repository.dart';
+import '../../search/domain/search_repository.dart';
 import 'trade_explorer_cubit.dart';
 import 'workspace_widgets.dart';
 
@@ -64,15 +66,19 @@ class GlobalTradeExplorer extends StatelessWidget {
     super.key,
     required this.copy,
     required this.flow,
+    this.forage,
   });
   final AppCopy copy;
   final TradeFlow flow;
+  final String? forage;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (context) =>
-        TradeExplorerCubit(context.read<TradeExplorerRepository>(), flow)
-          ..load(),
+    create: (context) => TradeExplorerCubit(
+      context.read<TradeExplorerRepository>(),
+      flow,
+      fixed: {'forage': ?forage, if (forage != null) 'flow': flow.name},
+    )..load(),
     child: BlocBuilder<TradeExplorerCubit, TradeExplorerState>(
       builder: (context, state) {
         final cubit = context.read<TradeExplorerCubit>();
@@ -132,7 +138,12 @@ class GlobalTradeExplorer extends StatelessWidget {
                 ),
                 onTap: () => openWorkspace(
                   context,
-                  _TradeDashboard(copy: copy, flow: flow, country: row),
+                  _TradeDashboard(
+                    copy: copy,
+                    flow: flow,
+                    country: row,
+                    forage: forage,
+                  ),
                 ),
               ),
             if (state.next != null)
@@ -177,10 +188,12 @@ class _TradeDashboard extends StatelessWidget {
     required this.copy,
     required this.flow,
     required this.country,
+    this.forage,
   });
   final AppCopy copy;
   final TradeFlow flow;
   final TradeRecord country;
+  final String? forage;
 
   String _tab(TradeTab tab) => switch (tab) {
     TradeTab.products => copy.local('Products', 'المنتجات'),
@@ -225,6 +238,14 @@ class _TradeDashboard extends StatelessWidget {
                   ),
                   ('year', copy.local('Reporting year', 'سنة التقرير')),
                   if (state.tab == TradeTab.companies) ...[
+                    if (forage != null)
+                      (
+                        'company',
+                        copy.local(
+                          'Supplier company name',
+                          'اسم الشركة الموردة',
+                        ),
+                      ),
                     (
                       'activity',
                       copy.local(
@@ -371,6 +392,7 @@ class _TradeDashboard extends StatelessWidget {
   Widget _company(BuildContext context, TradeRecord row) {
     final profile = row['company'] as TradeRecord?;
     final product = row['product'] as TradeRecord;
+    final directory = context.read<SearchRepository?>();
     return ContentPanel(
       title: profile == null
           ? copy.local('Protected company', 'شركة محمية')
@@ -385,6 +407,34 @@ class _TradeDashboard extends StatelessWidget {
         if (row['source'] case final String source) Text(source),
         if (row['observedOn'] case final String observed)
           Text(observed.split('T').first),
+        if (profile?['id'] case final String id when directory != null)
+          TextButton(
+            onPressed: () async {
+              try {
+                final company = await directory.searchCompany(id);
+                if (context.mounted) {
+                  await openWorkspace(
+                    context,
+                    CompanyDetailsScreen(company: company, copy: copy),
+                  );
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        copy.local(
+                          'Company profile is unavailable.',
+                          'ملف الشركة غير متاح.',
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+            child: Text(copy.viewCompanyDetails),
+          ),
         if (row['communityPostId'] case final String post
             when context.read<CommunityRepository?>() != null)
           TextButton(
@@ -409,6 +459,7 @@ class _TradeDashboard extends StatelessWidget {
       context.read<TradeExplorerRepository>(),
       flow,
       country: country['code'] as String,
+      fixed: {'forage': ?forage},
     )..load(),
     child: BlocBuilder<TradeExplorerCubit, TradeExplorerState>(
       builder: (context, state) {
@@ -428,6 +479,22 @@ class _TradeDashboard extends StatelessWidget {
                       if (selected) cubit.change(state.filters, tab: tab);
                     },
                   ),
+                if (forage != null && state.tab == TradeTab.companies)
+                  for (final (role, en, ar) in [
+                    ('supplier', 'Suppliers', 'الموردون'),
+                    ('importer', 'Importers', 'المستوردون'),
+                  ])
+                    ChoiceChip(
+                      label: Text(copy.local(en, ar)),
+                      selected: state.filters['role'] == role,
+                      onSelected: (selected) {
+                        final filters = {...state.filters}
+                          ..remove('role')
+                          ..remove('company');
+                        if (selected) filters['role'] = role;
+                        cubit.change(filters);
+                      },
+                    ),
                 OutlinedButton(
                   onPressed: () => _filters(context, cubit, state),
                   child: Text(copy.local('Filters', 'المرشحات')),

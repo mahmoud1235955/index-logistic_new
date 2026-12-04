@@ -68,11 +68,17 @@ Apply `npm run db:migrate` to the isolated synthetic database before starting th
 | Row type | Required canonical headers | Optional canonical headers |
 | --- | --- | --- |
 | `national` | `type, reporterCode, direction, originCode, destinationCode, productId, hsCodeId, periodStart, periodEnd, source` | `value, currency` and `quantity, unit` as pairs |
-| `company` | `type, originCode, destinationCode, productId, hsCodeId, companyId, companyRole, observedOn, source, sourceReference` | `postId` for a published, consented importer contact post belonging to the same organization |
+| `company` | `type, originCode, destinationCode, productId, hsCodeId, companyId, companyRole, observedOn, source, sourceReference` | `postId` for a published, consented importer contact post or supplier offer belonging to the same organization |
 
 Use ISO country codes, UUIDs from the approved reference catalog, and `YYYY-MM-DD` dates. The reporting country is the destination for imports and the origin for exports. Company evidence requires an explicit supplier or importer role matching the corresponding route country and an approved commercial profile. A protected importer result links only to the existing M7 community flow when consent permits it. Product and partner statistics come from reviewed national rows. Company results require their own independently reviewed evidence.
 
 The focused backend checks run with `node --env-file=.env --test --test-concurrency=1 test/trade-explorer.test.cjs test/commercial-chat.test.cjs` against a dedicated synthetic database. From the Flutter root run `flutter test test/global_trade_explorer_test.dart test/community_cubit_test.dart test/monetization_widget_test.dart`.
+
+## Leopard and Forage in the local environment
+
+Set `LEOPARD_REVIEWER_IDS` to the comma-separated user UUIDs of owner-approved staff reviewers in the local backend process environment. The inbox also requires an existing staff role and a fresh MFA session. Run `npm run db:migrate` to apply the Leopard status and audit migration. Customers can submit a freight request with consent, see the review status, and update the shipment details when requested. Earlier requests authorized for local storage need explicit consent before they appear in the staff inbox. Status notifications use the in-app inbox only. This workflow keeps Leopard freight and the staff inbox behind the existing production guard.
+
+Manage Forage products and companies through the existing catalog and directory workflows. The product buttons recognize published, reviewed directory names for Alfalfa (including Lucerne), Corn (including Maize), and Soybean Meal. Use the matching product IDs in the Trade Explorer CSV/XLSX import. Publish national statistics and company evidence through independent review. Supplier profiles use the directory. Eligible supplier offers and importer contact posts use the consented Community flow, with M7 identity protections and entitlement checks applied by the server.
 
 ## Restricted Contabo staging on Ubuntu 24.04
 

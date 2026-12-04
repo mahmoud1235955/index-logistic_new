@@ -74,8 +74,8 @@ void main() {
         home: LeopardWorkspace(copy: copy, workspace: workspace),
       ),
     );
-    await tester.ensureVisible(find.text('Feed trade preparation'));
-    await tester.tap(find.text('Feed trade preparation'));
+    await tester.ensureVisible(find.text('Forage Platform'));
+    await tester.tap(find.text('Forage Platform'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alfalfa'));
     await tester.pumpAndSettle();

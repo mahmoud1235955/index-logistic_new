@@ -78,6 +78,46 @@ void main() {
     (TradeFlow.import, 390.0, AppLanguage.english),
     (TradeFlow.export, 1100.0, AppLanguage.arabic),
   ]) {
+    testWidgets('Forage keeps product and company role at width $width', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _Explorer();
+      final arabic = language == AppLanguage.arabic;
+      await tester.pumpWidget(
+        RepositoryProvider<TradeExplorerRepository>.value(
+          value: repo,
+          child: MaterialApp(
+            home: Directionality(
+              textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
+              child: GlobalTradeExplorer(
+                copy: AppCopy(language),
+                flow: flow,
+                forage: 'maize',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.countryFilters.last, {'forage': 'maize', 'flow': flow.name});
+      await tester.tap(find.text(arabic ? 'مصر' : 'Egypt'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, arabic ? 'الشركات' : 'Companies'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, arabic ? 'المستوردون' : 'Importers'),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.queries.last.$4, {'forage': 'maize', 'role': 'importer'});
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'retains ${flow.name} direction and filters while navigating from country to companies',
       (tester) async {

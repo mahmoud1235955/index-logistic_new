@@ -13,19 +13,24 @@ typedef TradeExplorerState = ({
 });
 
 class TradeExplorerCubit extends Cubit<TradeExplorerState> {
-  TradeExplorerCubit(this.repository, this.flow, {this.country})
-    : super((
-        tab: TradeTab.products,
-        filters: {},
-        rows: [],
-        next: null,
-        loading: false,
-        failure: null,
-      ));
+  TradeExplorerCubit(
+    this.repository,
+    this.flow, {
+    this.country,
+    this.fixed = const {},
+  }) : super((
+         tab: TradeTab.products,
+         filters: {},
+         rows: [],
+         next: null,
+         loading: false,
+         failure: null,
+       ));
 
   final TradeExplorerRepository repository;
   final TradeFlow flow;
   final String? country;
+  final Map<String, String> fixed;
   int _request = 0;
 
   Future<void> load() => _read(state.tab, state.filters);
@@ -58,6 +63,7 @@ class TradeExplorerCubit extends Cubit<TradeExplorerState> {
     try {
       final query = {
         ...filters,
+        ...fixed,
         if (append && old.next != null) 'after': old.next!,
       };
       final result = country == null

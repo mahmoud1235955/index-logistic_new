@@ -69,6 +69,13 @@ test('reviewed trade is directional and paginated, while company evidence preser
     await assert.rejects(importer.review(submitter.id, batch.id, { action: 'approve', licensed: true }), hasCode('INDEPENDENT_REVIEW_REQUIRED'));
     await assert.rejects(importer.review(approver.id, batch.id, { action: 'approve' }), hasCode('INVALID_INPUT'));
     await importer.review(approver.id, batch.id, { action: 'approve', licensed: true });
+    assert.deepEqual((await explore.countries({ q: 'XJ', forage: 'maize', flow: 'import' })).data, []);
+    await db.product.update({ where: { id: product.id }, data: { nameEn: 'Corn (maize)' } });
+    assert.deepEqual((await explore.countries({ q: 'XJ', forage: 'maize', flow: 'import' })).data.map(row => row.code), ['XJ']);
+    assert.deepEqual((await explore.countries({ q: 'XH', forage: 'maize', flow: 'export' })).data.map(row => row.code), ['XH']);
+    assert.deepEqual((await explore.countries({ q: 'XH', forage: 'maize', flow: 'import' })).data, []);
+    assert.deepEqual((await explore.countries({ q: 'XJ', forage: 'alfalfa', flow: 'import' })).data, []);
+    await db.product.update({ where: { id: product.id }, data: { nameEn: 'Synthetic grain ' + label } });
     const first = await explore.dashboard('XJ', 'import', 'products', filters);
     assert.equal(first.data.length, 20);
     assert.equal(first.data[0].value.toString(), '5000');
@@ -96,10 +103,15 @@ test('reviewed trade is directional and paginated, while company evidence preser
     await db.communityConsent.create({ data: { userId: author.id, version: 'm3-local-v1', posting: true, contact: true } });
     const contactPost = await db.communityPost.create({ data: { organizationId: buyer.organizationId, authorId: author.id,
       kind: 'question', title: 'Synthetic protected profile', description: 'Synthetic question', countryCode: 'XJ', published: true } });
+    const supplierAuthor = await reviewer('Synthetic supplier member');
+    await db.membership.create({ data: { organizationId: seller.organizationId, userId: supplierAuthor.id } });
+    await db.communityConsent.create({ data: { userId: supplierAuthor.id, version: 'm3-local-v1', posting: true, contact: true } });
+    const offer = await db.communityPost.create({ data: { organizationId: seller.organizationId, authorId: supplierAuthor.id,
+      kind: 'offer', title: 'Synthetic offer', description: 'Synthetic offer', countryCode: 'XH', published: true } });
     const evidenceHeaders = ['type', 'originCode', 'destinationCode', 'productId', 'hsCodeId', 'companyId', 'companyRole',
       'observedOn', 'source', 'sourceReference', 'postId'];
     const evidenceRows = [buyer, seller].map((entry, index) => ['company', 'XH', 'XJ', product.id, destinationHs.id, entry.id,
-      index ? 'supplier' : 'importer', '2024-06-18', 'Synthetic evidence', 'Synthetic reference', index ? '' : contactPost.id]);
+      index ? 'supplier' : 'importer', '2024-06-18', 'Synthetic evidence', 'Synthetic reference', index ? offer.id : contactPost.id]);
     const evidenceBatch = await importer.stage(submitter.id, xlsx(evidenceHeaders, evidenceRows), '{}', 'Synthetic license');
     await importer.review(approver.id, evidenceBatch.id, { action: 'approve', licensed: true });
     const companies = (await explore.dashboard('XJ', 'import', 'companies', filters)).data;
@@ -111,8 +123,12 @@ test('reviewed trade is directional and paginated, while company evidence preser
     assert.equal(protectedRow.communityPostId, contactPost.id);
     assert.doesNotMatch(JSON.stringify(companies), /private@example\.test|Synthetic importer/);
     assert.equal(companies.find(row => row.role === 'supplier').company.id, seller.id);
+    assert.equal(companies.find(row => row.role === 'supplier').communityPostId, offer.id);
     const searched = (await explore.dashboard('XJ', 'import', 'companies', { ...filters, activity: 'Synthetic', verification: 'verified' })).data;
     assert.deepEqual(searched.map(row => row.company.id), [seller.id]);
+    assert.equal((await explore.dashboard('XJ', 'import', 'companies', { ...filters, role: 'importer' })).data[0].company, undefined);
+    assert.deepEqual((await explore.dashboard('XJ', 'import', 'companies', { ...filters, role: 'importer', company: 'Synthetic' })).data, []);
+    assert.deepEqual((await explore.dashboard('XJ', 'import', 'companies', { ...filters, role: 'supplier', company: 'Synthetic' })).data.map(row => row.company.id), [seller.id]);
     await db.communityConsent.update({ where: { userId: author.id }, data: { contact: false } });
     const withdrawn = (await explore.dashboard('XJ', 'import', 'companies', filters)).data.find(row => row.role === 'importer');
     assert.equal(withdrawn.communityPostId, undefined);

@@ -195,7 +195,7 @@ class _FreightScope extends StatelessWidget {
               WorkspaceCard(
                 icon: Icons.local_shipping_outlined,
                 title:
-                    '${_status(copy, row['status'])} · ${(row['id'] as String).substring(0, 8)}',
+                    '${freightStatus(copy, row['status'])} · ${(row['id'] as String).substring(0, 8)}',
                 onTap: () async {
                   await _open(context, row['id'] as String);
                   if (context.mounted) await cubit.load(path);
@@ -223,9 +223,11 @@ class _FreightScope extends StatelessWidget {
   );
 }
 
-String _status(AppCopy copy, Object? value) => switch (value) {
+String freightStatus(AppCopy copy, Object? value) => switch (value) {
   'draft' => copy.local('Draft', 'مسودة'),
   'submitted' => copy.local('Submitted locally', 'تم التقديم محلياً'),
+  'reviewing' => copy.local('Under review', 'قيد المراجعة'),
+  'informationRequested' => copy.local('Update requested', 'مطلوب تحديث الطلب'),
   'closed' => copy.local('Closed', 'مغلق'),
   _ => copy.unavailable,
 };
@@ -265,7 +267,7 @@ class _RequestDetail extends StatelessWidget {
         children: [
           ...freightFeedback(copy, state, () => cubit.load(path)),
           if (draft != null) ...[
-            Text(_status(copy, status)),
+            Text(freightStatus(copy, status)),
             if (leopard != null)
               WorkspaceNotice(
                 copy: copy,
@@ -297,9 +299,17 @@ class _RequestDetail extends StatelessWidget {
               Text('${totals.kg.format(3)} kg · ${totals.cbm.format(3)} m³'),
             if (data['submittedAt'] case final String date)
               Text(date.split('T').first),
-            if (!state.busy && canWrite && owned && status == 'draft') ...[
+            if (!state.busy &&
+                canWrite &&
+                owned &&
+                (status == 'draft' || status == 'informationRequested')) ...[
               WorkspaceLink(
-                label: copy.local('Edit server draft', 'تعديل مسودة الخادم'),
+                label: status == 'draft'
+                    ? copy.local('Edit server draft', 'تعديل مسودة الخادم')
+                    : copy.local(
+                        'Update request details',
+                        'تحديث تفاصيل الطلب',
+                      ),
                 onTap: () async {
                   await edit(
                     context,
@@ -311,26 +321,48 @@ class _RequestDetail extends StatelessWidget {
                   if (context.mounted) await cubit.load(path);
                 },
               ),
-              FilledButton(
-                onPressed: () async {
-                  final fields = await _prompt(
-                    context,
-                    leopard == null ? 'invite' : 'consent',
-                  );
-                  if (!context.mounted || fields == null) return;
-                  await cubit.write('$path/submit', {
-                    'revision': data['revision'],
-                    ...fields,
-                  }, reload: path);
-                },
-                child: Text(
-                  copy.local(
-                    'Review and submit request',
-                    'مراجعة وإرسال الطلب',
+              if (status == 'draft')
+                FilledButton(
+                  onPressed: () async {
+                    final fields = await _prompt(
+                      context,
+                      leopard == null ? 'invite' : 'consent',
+                    );
+                    if (!context.mounted || fields == null) return;
+                    await cubit.write('$path/submit', {
+                      'revision': data['revision'],
+                      ...fields,
+                    }, reload: path);
+                  },
+                  child: Text(
+                    copy.local(
+                      'Review and submit request',
+                      'مراجعة وإرسال الطلب',
+                    ),
                   ),
                 ),
-              ),
             ],
+            if (!state.busy && canWrite && owned && status != 'closed')
+              if (leopard != null &&
+                  status == 'submitted' &&
+                  data['leopardReviewConsentAt'] == null)
+                OutlinedButton(
+                  onPressed: () async {
+                    final fields = await _prompt(context, 'consent');
+                    if (context.mounted && fields != null) {
+                      await cubit.write('$path/submit', {
+                        'revision': data['revision'],
+                        ...fields,
+                      }, reload: path);
+                    }
+                  },
+                  child: Text(
+                    copy.local(
+                      'Authorize Leopard review',
+                      'السماح بمراجعة ليوبارد',
+                    ),
+                  ),
+                ),
             if (!state.busy && canWrite && owned && status != 'closed')
               OutlinedButton(
                 onPressed: () async {
@@ -498,8 +530,8 @@ class _FreightActionState extends State<_FreightAction> {
                   onChanged: (v) => setState(() => _consent = v ?? false),
                   title: Text(
                     copy.local(
-                      'I consent to store the reviewed cargo and route as a local Leopard service request.',
-                      'أوافق على حفظ تفاصيل البضائع والمسار بعد مراجعتها كطلب خدمة ليوبارد محلي.',
+                      'I consent to share this request with authorized Leopard staff for in-app review and follow-up.',
+                      'أوافق على مشاركة هذا الطلب مع موظفي ليوبارد المخولين للمراجعة والمتابعة داخل التطبيق.',
                     ),
                   ),
                 ),
@@ -525,7 +557,7 @@ class _FreightActionState extends State<_FreightAction> {
                           .map((id) => id.trim().toLowerCase())
                           .toList(),
                     },
-                    'consent' => {'leopardConsent': 'leopard-local-v1'},
+                    'consent' => {'leopardConsent': 'leopard-review-v2'},
                     'quote' => {
                       'amount': value(0),
                       'currency': value(1).toUpperCase(),

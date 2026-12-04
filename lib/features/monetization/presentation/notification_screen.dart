@@ -131,6 +131,10 @@ class NotificationScreen extends StatelessWidget {
       'New quotation response',
       'رد جديد على طلب عرض سعر',
     ),
+    'leopardRequestUpdate' => copy.local(
+      'Leopard request updated',
+      'تم تحديث طلب ليوبارد',
+    ),
     _ => copy.local('Account update', 'تحديث الحساب'),
   };
 

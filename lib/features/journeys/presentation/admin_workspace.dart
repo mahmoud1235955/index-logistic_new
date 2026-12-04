@@ -19,8 +19,10 @@ import '../../monetization/presentation/disclosure_screen.dart';
 import '../../monetization/presentation/notification_templates_screen.dart';
 import '../../data_import/presentation/import_workspace.dart';
 import 'trade_explorer_admin.dart';
+import '../domain/freight_repository.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
+import 'leopard_inbox.dart';
 import 'workspace_widgets.dart';
 
 enum _AdminArea {
@@ -83,6 +85,11 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<FreightRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local('Leopard request inbox', 'صندوق طلبات ليوبارد'),
+              onTap: () => openWorkspace(context, LeopardInbox(copy: copy)),
+            ),
           if (context.read<CommercialRepository?>() != null &&
               context.read<TradeExplorerRepository?>() != null)
             WorkspaceLink(

@@ -55,7 +55,8 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
       await root.query(`DROP DATABASE "${isolated}"`);
     } finally { await root.end(); }
   });
-  const env = { DATABASE_URL: connection.href };
+  const leopardReviewerId = randomUUID();
+  const env = { DATABASE_URL: connection.href, LEOPARD_REVIEWER_IDS: leopardReviewerId };
   const migration = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], {
     env: { ...process.env, ...env }, stdio: 'ignore', timeout: 90_000,
   });
@@ -66,7 +67,7 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
   const hash = await require('../dist/identity/security').passwordHash(initialPassword);
   const actors = {};
   for (const role of ['owner', 'recipient', 'outsider', 'moderator', 'appeal']) {
-    const id = randomUUID();
+    const id = role === 'moderator' ? leopardReviewerId : randomUUID();
     const email = role + '@example.test';
     await db.query(`INSERT INTO "User" (id,email,name,"passwordHash","emailVerifiedAt","communityModerator","communityAppealReviewer")
       VALUES ($1,$2,$3,$4,now(),$5,$6)`, [id,email,role,hash,role === 'moderator',['moderator','appeal'].includes(role)]);
@@ -124,6 +125,7 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
   try {
     await locked.request('GET','/community/posts',503);
     await locked.request('GET','/freight-organizations',503);
+    await locked.request('GET','/leopard/admin/requests',503);
     await locked.request('POST','/calculators/customs',503,{});
     await locked.request('GET','/claim-evidence/assigned',503);
     const pendingEmail = 'pending-production-gate@example.test';
@@ -190,12 +192,41 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     await request('POST', firstInbox + '/quotes', 409, { ...quote, previousVersion: 2 }, recipient.token);
     const leopard = await request('POST', ownerPath, 201, { payload, leopardService: 'sea' }, owner.token);
     const leopardPath = ownerPath + '/' + leopard.id;
+    const inbox = '/leopard/admin/requests';
+    await request('GET', inbox, 401);
+    await request('GET', inbox, 403, undefined, owner.token);
+    await request('GET', inbox, 403, undefined, moderator.token);
+    const freshMfa = actor => db.query('UPDATE "Session" SET "staffMfaAt"=now() WHERE "accessHash"=$1',
+      [createHash('sha256').update(actor.token).digest('hex')]);
+    await freshMfa(appeal);
+    await request('GET', inbox, 403, undefined, appeal.token);
+    await freshMfa(moderator);
+    assert.deepEqual((await request('GET', inbox, 200, undefined, moderator.token)).data, []);
     await request('POST', leopardPath + '/submit', 400, { revision: 1 }, owner.token);
     await request('POST', leopardPath + '/submit', 400, { revision: 1, providerIds: [provider.id], leopardConsent: 'leopard-local-v1' }, owner.token);
     await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token);
     assert.equal((await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token)).revision, 2);
     assert.ok((await request('GET', leopardPath, 200, undefined, owner.token)).consentAt);
     await request('GET', scope(provider.id) + '/' + leopard.id, 404, undefined, recipient.token);
+    assert.deepEqual((await request('GET', inbox, 200, undefined, moderator.token)).data, []);
+    await request('POST', leopardPath + '/submit', 200, { revision: 2, leopardConsent: 'leopard-review-v2' }, owner.token);
+    const received = (await request('GET', inbox, 200, undefined, moderator.token)).data;
+    assert.deepEqual(received.map(row => row.id), [leopard.id]);
+    assert.deepEqual(received[0].payload, payload);
+    assert.equal(received[0].consentBy, undefined);
+    const statusPath = inbox + '/' + leopard.id + '/status';
+    await request('POST', statusPath, 201, { revision: 3, status: 'informationRequested' }, moderator.token);
+    await request('POST', statusPath, 409, { revision: 3, status: 'closed' }, moderator.token);
+    assert.equal((await request('GET', leopardPath, 200, undefined, owner.token)).status, 'informationRequested');
+    assert.equal((await request('PUT', leopardPath, 200, { revision: 4, payload }, owner.token)).status, 'reviewing');
+    await request('POST', statusPath, 201, { revision: 5, status: 'closed' }, moderator.token);
+    assert.equal((await request('GET', leopardPath, 200, undefined, owner.token)).status, 'closed');
+    assert.equal((await db.query('SELECT count(*)::int AS total FROM "LeopardRequestUpdate" WHERE "requestId"=$1', [leopard.id])).rows[0].total, 3);
+    const notifications = await db.query(`SELECT "userId", id FROM "UserNotification" WHERE kind='leopardRequestUpdate'`);
+    assert.deepEqual(notifications.rows.map(row => row.userId), [owner.id, owner.id]);
+    for (const row of notifications.rows) {
+      assert.equal((await db.query('SELECT count(*)::int AS total FROM "NotificationDelivery" WHERE "notificationId"=$1', [row.id])).rows[0].total, 0);
+    }
   });
 
   await t.test('M4 purchase requests match published offers by product and country', async () => {

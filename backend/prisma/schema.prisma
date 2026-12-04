@@ -81,6 +81,7 @@ enum NotificationKind {
   paymentReversed
   opportunity
   quotationResponse
+  leopardRequestUpdate
   accountUpdate
 }
 
@@ -495,19 +496,33 @@ model FreightRequest {
   leopardService String? @db.VarChar(12)
   consentAt DateTime?
   consentBy String? @db.Uuid
+  leopardReviewConsentAt DateTime?
   payload Json
   status FreightRequestStatus @default(draft)
   revision Int @default(1)
   createdAt DateTime @default(now())
   submittedAt DateTime?
+  leopardUpdates LeopardRequestUpdate[]
   quotes FreightQuotation[]
   @@index([ownerId, createdAt, id])
   @@index([providerIds], type: Gin)
 }
 
+model LeopardRequestUpdate {
+  requestId String @db.Uuid
+  request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  revision Int
+  actorId String @db.Uuid
+  status FreightRequestStatus
+  createdAt DateTime @default(now())
+  @@id([requestId, revision])
+}
+
 enum FreightRequestStatus {
   draft
   submitted
+  reviewing
+  informationRequested
   closed
 }
 

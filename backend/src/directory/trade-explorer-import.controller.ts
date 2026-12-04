@@ -23,7 +23,7 @@ const statistic = z.strictObject({ ...route, type: z.literal('national'), report
   Boolean(row.value) === Boolean(row.currency) && Boolean(row.quantity) === Boolean(row.unit));
 const evidence = z.strictObject({ ...route, type: z.literal('company'), companyId: uuid,
   companyRole: z.enum(['supplier', 'importer']), observedOn: z.iso.date(), sourceReference: reference, postId: uuid.optional(),
-}).refine(row => !row.postId || row.companyRole === 'importer');
+});
 const rowInput = z.union([statistic, evidence]).refine(row => row.originCode !== row.destinationCode);
 const rowsInput = z.array(rowInput).min(1).max(200);
 type Row = z.infer<typeof rowInput>;
@@ -124,6 +124,7 @@ export class TradeExplorerImportController {
       fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
     }
     if (row.postId && !await tx.communityPost.findFirst({ where: { id: row.postId, organizationId: company.organizationId,
+      kind: row.companyRole === 'supplier' ? 'offer' : undefined,
       published: true, hiddenAt: null, author: { communityConsent: { version: 'm3-local-v1', posting: true, contact: true } },
     }, select: { id: true } })) fail(400, 'TRADE_CONTACT_UNAVAILABLE');
     if (await tx.tradeEvidence.findFirst({ where: { companyId: row.companyId, productId: row.productId, originCode: row.originCode,

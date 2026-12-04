@@ -3,13 +3,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../directory/domain/trade_explorer_repository.dart';
 import '../domain/commercial_models.dart';
+import '../domain/freight_repository.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
+import 'global_trade_explorer.dart';
 import 'quote_workspace.dart';
 import 'workspace_widgets.dart';
 
-enum _Service { sea, air, road, customs, logistics }
+enum _Service { sea, air, road, customs, trade, logistics }
 
 enum _Feed { alfalfa, maize, soybeanMeal }
 
@@ -27,6 +30,10 @@ class LeopardWorkspace extends StatelessWidget {
     _Service.air => copy.local('Air freight', 'الشحن الجوي'),
     _Service.road => copy.local('Road transport', 'النقل البري'),
     _Service.customs => copy.local('Customs clearance', 'التخليص الجمركي'),
+    _Service.trade => copy.local(
+      'Import and export services',
+      'خدمات الاستيراد والتصدير',
+    ),
     _Service.logistics => copy.local(
       'Logistics and consolidation',
       'الخدمات اللوجستية والتجميع',
@@ -47,6 +54,11 @@ class LeopardWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<FreightRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local('Track freight requests', 'متابعة طلبات الشحن'),
+              onTap: () => QuoteWorkspace.track(context, copy, workspace),
+            ),
           WorkspaceLink(
             label: copy.local('Freight quotation draft', 'مسودة طلب سعر الشحن'),
             onTap: () => openWorkspace(
@@ -59,7 +71,7 @@ class LeopardWorkspace extends StatelessWidget {
             ),
           ),
           WorkspaceLink(
-            label: copy.local('Feed trade preparation', 'تجهيز تجارة الأعلاف'),
+            label: copy.local('Forage Platform', 'منصة الأعلاف'),
             onTap: () => openWorkspace(
               context,
               _FeedWorkspace(copy: copy, workspace: workspace),
@@ -101,6 +113,7 @@ class LeopardWorkspace extends StatelessWidget {
     _Service.air => Icons.flight_outlined,
     _Service.road => Icons.local_shipping_outlined,
     _Service.customs => Icons.fact_check_outlined,
+    _Service.trade => Icons.public,
     _Service.logistics => Icons.inventory_2_outlined,
   };
 
@@ -201,13 +214,42 @@ class _FeedWorkspace extends StatelessWidget {
           AdaptiveGrid(
             children: [
               for (final product in _Feed.values)
-                WorkspaceLink(
-                  label: label(product),
-                  onTap: () => context.read<_FeedCubit>().product(product),
+                FilledButton(
+                  onPressed: () => context.read<_FeedCubit>().product(product),
+                  child: Text(label(product)),
                 ),
             ],
           ),
           if (state.product case final selected?) ...[
+            if (context.read<TradeExplorerRepository?>() != null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final flow in TradeFlow.values)
+                    OutlinedButton(
+                      onPressed: () => openWorkspace(
+                        context,
+                        GlobalTradeExplorer(
+                          copy: copy,
+                          flow: flow,
+                          forage: selected.name,
+                        ),
+                      ),
+                      child: Text(
+                        flow == TradeFlow.import
+                            ? copy.local(
+                                'Verified importing countries',
+                                'دول الاستيراد الموثقة',
+                              )
+                            : copy.local(
+                                'Verified exporting countries',
+                                'دول التصدير الموثقة',
+                              ),
+                      ),
+                    ),
+                ],
+              ),
             ContentPanel(
               title: label(selected),
               children: [
