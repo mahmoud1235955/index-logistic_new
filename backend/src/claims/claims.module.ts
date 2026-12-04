@@ -63,7 +63,11 @@ class Claims {
     return directoryWrite(() => this.db.$transaction(async tx => {
       await this.rate(tx, actorId, true);
       const company = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Company" WHERE id=${companyId}::uuid FOR UPDATE`;
-      if (!company.length || !(await tx.$queryRaw<{ id: string }[]>`SELECT id FROM b5_company_search WHERE id=${companyId}::uuid`).length) {
+      if (!company.length || !(await tx.$queryRaw<{ id: string }[]>`SELECT v.id FROM b5_company_search v
+        JOIN "Company" c ON c.id = v.id WHERE v.id=${companyId}::uuid AND NOT EXISTS (
+          SELECT 1 FROM "CommercialProfile" p WHERE p."organizationId" = c."organizationId"
+            AND (p.role = 'importer' OR p."secondaryRole" = 'importer')
+        )`).length) {
         fail(404, 'COMPANY_NOT_FOUND');
       }
       const existing = await tx.companyClaim.findUnique({ where: { companyId_applicantId: { companyId, applicantId: actorId } } });
@@ -77,9 +81,15 @@ class Claims {
     }));
   }
 
-  list(actorId: string) {
-    return this.db.companyClaim.findMany({ where: { applicantId: actorId }, select: claimView,
+  async list(actorId: string) {
+    const rows = await this.db.companyClaim.findMany({ where: { applicantId: actorId }, select: { ...claimView,
+      company: { select: { ...claimView.company.select, organization: { select: { commercialProfile: { select: { role: true, secondaryRole: true } } } } } },
+    },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: 50 });
+    return rows.map(({ company: { organization, ...name }, ...claim }) => ({ ...claim,
+      company: [organization.commercialProfile?.role, organization.commercialProfile?.secondaryRole].includes('importer')
+        ? { nameAr: 'مستورد محمي', nameEn: 'Protected importer' } : name,
+    }));
   }
 
   async queue(actorId: string) {

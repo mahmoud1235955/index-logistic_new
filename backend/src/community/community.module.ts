@@ -6,6 +6,7 @@ import { AuthService } from '../identity/auth.service';
 import { IdentityModule } from '../identity/identity.module';
 import { fail, parse, uuid } from '../identity/security';
 import { CommunityService } from './community.service';
+import { DisclosureController } from './disclosure.controller';
 
 @Injectable()
 class LocalCommunityGuard implements CanActivate {
@@ -48,6 +49,11 @@ class CommunityController {
     return { data: await this.service.organizations(await this.auth.identify(auth)) };
   }
 
+  @Get('supplier-organizations')
+  async suppliers(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.supplierOrganizations(await this.auth.identify(auth)) };
+  }
+
   @Post('posts/:id/withdraw')
   @HttpCode(204)
   async withdraw(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
@@ -55,8 +61,9 @@ class CommunityController {
   }
 
   @Post('posts/:id/contact')
-  async request(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
-    return this.service.request(await this.auth.identify(auth), parse(uuid, id));
+  async request(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.strictObject({ supplierOrganizationId: uuid.optional() }).optional(), body);
+    return this.service.request(await this.auth.identify(auth), parse(uuid, id), input?.supplierOrganizationId);
   }
 
   @Get('contacts')
@@ -71,8 +78,8 @@ class CommunityController {
   }
 
   @Get('contacts/:id/messages')
-  async messages(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
-    return { data: await this.service.messages(await this.auth.identify(auth), parse(uuid, id)) };
+  async messages(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Query('before') before: unknown) {
+    return this.service.messages(await this.auth.identify(auth), parse(uuid, id), before === undefined ? undefined : parse(uuid, before));
   }
 
   @Post('contacts/:id/messages')
@@ -133,6 +140,6 @@ class CommunityController {
   private isAppeal(mode: string) { return parse(z.enum(['reports', 'appeals']), mode) === 'appeals'; }
 }
 
-@Module({ imports: [DatabaseModule, IdentityModule, DirectoryModule], controllers: [CommunityController],
+@Module({ imports: [DatabaseModule, IdentityModule, DirectoryModule], controllers: [CommunityController, DisclosureController],
   providers: [CommunityService, LocalCommunityGuard] })
 export class CommunityModule {}

@@ -7,7 +7,7 @@ import { fail, matchesPassword } from './security';
 
 export const staffFlags = {
   directoryReviewer: true, claimReviewer: true, communityModerator: true,
-  communityAppealReviewer: true, evidenceOfficer: true,
+  communityAppealReviewer: true, evidenceOfficer: true, billingAdministrator: true,
 } as const;
 
 export function hasStaffRole(user: Record<keyof typeof staffFlags, boolean>) {

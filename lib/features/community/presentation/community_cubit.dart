@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../access/domain/auth_repository.dart';
@@ -26,12 +28,33 @@ class CommunityCubit extends Cubit<CommunityState> {
          next: null,
          error: null,
          saved: false,
-       ));
+       )) {
+    if (screen.endsWith('/messages')) {
+      _refresh = Timer.periodic(const Duration(seconds: 5), (_) => load());
+    }
+  }
   final CommunityRepository repository;
   final String screen;
   Map<String, String> _filters;
+  Timer? _refresh;
+  Timer? _expiry;
+  String? _messageBefore;
+
+  @override
+  Future<void> close() {
+    _refresh?.cancel();
+    _expiry?.cancel();
+    return super.close();
+  }
 
   Map<String, String> get filters => Map.unmodifiable(_filters);
+  bool get viewingOlderMessages => _messageBefore != null;
+
+  Future<void> viewMessages(String? before) async {
+    if (state.busy) return;
+    _messageBefore = before;
+    await load();
+  }
 
   Future<void> load() => _run();
   Future<void> filter(Map<String, String> values) async {
@@ -61,8 +84,8 @@ class CommunityCubit extends Cubit<CommunityState> {
     final old = state;
     emit((
       busy: true,
-      rows: old.rows,
-      details: old.details,
+      rows: old.details['entitled'] == true ? [] : old.rows,
+      details: {...old.details}..remove('importerProfile'),
       next: old.next,
       error: null,
       saved: false,
@@ -84,9 +107,16 @@ class CommunityCubit extends Cubit<CommunityState> {
                 ..._filters,
                 if (append && old.next != null) 'after': old.next!,
               })
-            : await repository.read(screen);
+            : await repository.read(
+                _messageBefore == null
+                    ? screen
+                    : '$screen?before=$_messageBefore',
+              );
         final values = result['data'];
         if (values is List) {
+          if (result['paywall'] case final Map<String, Object?> paywall) {
+            data = paywall;
+          }
           final received = values.cast<CommunityRecord>();
           final unique = <Object?, CommunityRecord>{
             for (final row in [
@@ -103,6 +133,33 @@ class CommunityCubit extends Cubit<CommunityState> {
         next = result['nextCursor'] as String?;
       }
       if (!isClosed) {
+        _expiry?.cancel();
+        final profile = data['importerProfile'] as Map<String, Object?>?;
+        final dates = [
+          data['entitledUntil'],
+          profile?['expiresAt'],
+        ].whereType<String>().map(DateTime.tryParse).nonNulls.toList()..sort();
+        if (dates.isNotEmpty) {
+          final remaining = dates.first.difference(DateTime.now());
+          if (remaining <= Duration.zero) {
+            rows = [];
+            data = {};
+            next = null;
+          } else {
+            _expiry = Timer(remaining, () {
+              if (isClosed) return;
+              emit((
+                busy: state.busy,
+                rows: [],
+                details: {},
+                next: null,
+                error: null,
+                saved: false,
+              ));
+              unawaited(load());
+            });
+          }
+        }
         emit((
           busy: false,
           rows: rows,

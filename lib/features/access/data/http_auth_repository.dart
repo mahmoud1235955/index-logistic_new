@@ -153,9 +153,16 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
   Future<void> signOut() async {
     final refresh = _refresh;
     if (refresh == null) throw const AuthFailure('AUTH_REQUIRED');
+    try {
+      await beforeSignOut?.call();
+    } catch (_) {
+      // The server session must still be revoked when device cleanup fails.
+    }
     await _send('POST', 'auth/logout', data: {'refreshToken': refresh});
     _clear();
   }
+
+  Future<void> Function()? beforeSignOut;
 
   Future<Map<String, dynamic>> _authorized(
     String method,
@@ -167,6 +174,33 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     String path,
     http.BaseRequest Function(Uri url) build,
   ) => _sessionRequest(path, build, _sendRequest);
+
+  Stream<String> eventLinesWithSession(String path) async* {
+    final response = await _sessionRequest(
+      path,
+      (url) =>
+          http.Request('GET', url)..headers['Accept'] = 'text/event-stream',
+      (request, access) async {
+        request.headers['Authorization'] = 'Bearer $access';
+        final response = await client
+            .send(request)
+            .timeout(const Duration(seconds: 8));
+        if (response.statusCode == 200 &&
+            (response.headers['content-type'] ?? '').startsWith(
+              'text/event-stream',
+            )) {
+          return response;
+        }
+        await response.stream.drain<void>().timeout(const Duration(seconds: 8));
+        throw AuthFailure(
+          response.statusCode == 401 ? 'INVALID_SESSION' : 'UNAVAILABLE',
+        );
+      },
+    );
+    yield* response.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+  }
 
   Future<Uint8List> privateBytesWithSession(
     String path,

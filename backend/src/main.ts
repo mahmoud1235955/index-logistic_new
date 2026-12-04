@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import { json } from 'express';
 import { randomUUID } from 'node:crypto';
 import { readEnvironment } from './config';
 import { HealthModule } from './health/health.module';
@@ -18,8 +19,10 @@ import { CommunityModule } from './community/community.module';
 import { FreightModule } from './freight/freight.module';
 import { CalculatorsModule } from './calculators/calculators.module';
 import { EvidenceModule } from './evidence/evidence.module';
+import { BillingModule } from './billing/billing.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
-@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule, CommunityModule, FreightModule, CalculatorsModule, EvidenceModule] })
+@Module({ imports: [HealthModule, TaxonomyModule, IdentityModule, DirectoryModule, ImportsModule, ClaimsModule, CommunityModule, FreightModule, CalculatorsModule, EvidenceModule, BillingModule, NotificationsModule] })
 class AppModule {}
 
 @Catch()
@@ -53,6 +56,8 @@ async function bootstrap() {
     next();
   });
   app.useGlobalFilters(new ApiErrorFilter());
+  app.use('/api/v1/billing/paymob/processed', json({ limit: '64kb' }));
+  app.use('/api/v1/billing/native', json({ limit: '32kb' }));
   app.useBodyParser('json', { limit: '8kb' });
   if (config.webOrigin) app.enableCors({ origin: config.webOrigin, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] });
   app.setGlobalPrefix('api/v1');

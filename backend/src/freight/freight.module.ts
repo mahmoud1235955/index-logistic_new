@@ -7,6 +7,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { AuthService } from '../identity/auth.service';
 import { IdentityModule } from '../identity/identity.module';
 import { fail, parse, uuid } from '../identity/security';
+import { notify } from '../notifications/notification-events';
 
 const positive = z.string().regex(/^[0-9]{1,12}(?:\.[0-9]{1,4})?$/).refine(v => /[1-9]/.test(v));
 const text = (max: number) => z.string().trim().max(max);
@@ -168,7 +169,12 @@ class FreightService {
       const latest = await tx.freightQuotation.findFirst({ where: { requestId: id, providerId: org }, orderBy: { version: 'desc' }, select: { version: true } });
       if ((latest?.version ?? 0) !== previousVersion) fail(409, 'FREIGHT_QUOTE_CHANGED');
       if (previousVersion >= 25) fail(429, 'FREIGHT_QUOTE_LIMIT');
-      return tx.freightQuotation.create({ data: { requestId: id, providerId: org, version: previousVersion + 1, submittedBy: actor, ...terms }, select: quoteFields });
+      const quote = await tx.freightQuotation.create({ data: { requestId: id, providerId: org, version: previousVersion + 1,
+        submittedBy: actor, ...terms }, select: quoteFields });
+      const recipients = await tx.membership.findMany({ where: { organizationId: row.ownerId, role: { in: ['owner', 'admin'] } },
+        select: { userId: true } });
+      for (const { userId } of recipients) await notify(tx, userId, 'quotationResponse', `quote:${id}:${org}:${quote.version}`);
+      return quote;
     });
   }
 }

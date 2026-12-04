@@ -2,8 +2,13 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-Future<void> savePrivatePdf(Future<Uint8List> Function() download) async {
-  const name = 'claim-evidence.pdf';
+Future<void> savePrivatePdf(Future<Uint8List> Function() download) =>
+    _save(download, false);
+Future<void> savePrivateReceipt(Future<Uint8List> Function() download) =>
+    _save(download, true);
+
+Future<void> _save(Future<Uint8List> Function() download, bool receipt) async {
+  final name = receipt ? 'index-payment-receipt.csv' : 'claim-evidence.pdf';
   if ({
     TargetPlatform.android,
     TargetPlatform.iOS,
@@ -12,7 +17,7 @@ Future<void> savePrivatePdf(Future<Uint8List> Function() download) async {
     try {
       await const MethodChannel(
         'index_logistics/private_pdf',
-      ).invokeMethod<bool>('save', bytes);
+      ).invokeMethod<bool>(receipt ? 'saveReceipt' : 'save', bytes);
     } finally {
       bytes.fillRange(0, bytes.length, 0);
     }
@@ -24,7 +29,7 @@ Future<void> savePrivatePdf(Future<Uint8List> Function() download) async {
   try {
     await XFile.fromData(
       bytes,
-      mimeType: 'application/pdf',
+      mimeType: receipt ? 'text/csv' : 'application/pdf',
     ).saveTo(destination.path);
   } finally {
     bytes.fillRange(0, bytes.length, 0);

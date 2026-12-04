@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { Database } from '../database';
+import { commercialRole } from '../community/commercial-chat';
 import { fail, parse, uuid } from '../identity/security';
 import type { Prisma } from '../generated/prisma/client';
 import { SearchService } from '../search/search.module';
@@ -14,6 +15,7 @@ const importPublication = {
   suspendedAt: null,
   OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }],
 } satisfies Prisma.CompanyWhereInput;
+const publicIdentity = { NOT: { commercialProfile: commercialRole('importer') } } satisfies Prisma.OrganizationWhereInput;
 const publicCompany = {
   id: true, ...bilingual, activityAr: true, activityEn: true, source: true,
   reviewedAt: true, reviewStatus: true, publicReviewReference: true,
@@ -53,7 +55,7 @@ export class PublicDirectoryController {
       const { data, nextCursor } = await this.index.find({ type: 'company', q, sector, country, category, after, limit: String(limit) });
       const rows = await this.db.company.findMany({
         where: { id: { in: data.map(hit => hit.id) }, published: true,
-          country: { published: true }, ...importPublication },
+          country: { published: true }, organization: publicIdentity, ...importPublication },
         select: publicCompany,
       });
       const byId = new Map(rows.map(row => [row.id, row]));
@@ -63,6 +65,7 @@ export class PublicDirectoryController {
       where: {
         id: after ? { gt: parse(uuid, after) } : undefined, published: true,
         AND: [importPublication],
+        organization: publicIdentity,
         country: { published: true, code: country },
         sectors: sector ? { some: { id: sector } } : undefined,
         categories: category ? { some: { id: category, published: true } } : undefined,
@@ -74,7 +77,7 @@ export class PublicDirectoryController {
   @Get('companies/:id')
   async company(@Param('id') id: string) {
     const row = await this.db.company.findFirst({
-      where: { id: parse(uuid, id), published: true, country: { published: true }, ...importPublication },
+      where: { id: parse(uuid, id), published: true, country: { published: true }, organization: publicIdentity, ...importPublication },
       select: publicCompany,
     });
     if (!row) fail(404, 'COMPANY_NOT_FOUND');

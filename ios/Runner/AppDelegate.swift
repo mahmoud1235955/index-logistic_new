@@ -16,13 +16,13 @@ import UIKit
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IndexPrivatePdf") else { return }
     FlutterMethodChannel(name: "index_logistics/private_pdf", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { [weak self] call, result in
-        guard call.method == "save" else { result(FlutterMethodNotImplemented); return }
+        guard call.method == "save" || call.method == "saveReceipt" else { result(FlutterMethodNotImplemented); return }
         guard let self = self else { result(FlutterError(code: "EXPORT_UNAVAILABLE", message: nil, details: nil)); return }
-        self.savePrivatePdf(call.arguments, result: result)
+        self.savePrivatePdf(call.arguments, receipt: call.method == "saveReceipt", result: result)
       }
   }
 
-  private func savePrivatePdf(_ arguments: Any?, result: @escaping FlutterResult) {
+  private func savePrivatePdf(_ arguments: Any?, receipt: Bool, result: @escaping FlutterResult) {
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
       .first { $0.activationState == .foregroundActive }
     guard export == nil, let data = (arguments as? FlutterStandardTypedData)?.data,
@@ -33,7 +33,7 @@ import UIKit
     }
     while let presented = presenter.presentedViewController { presenter = presented }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("index-private-pdf", isDirectory: true)
-    let file = folder.appendingPathComponent("claim-evidence.pdf")
+    let file = folder.appendingPathComponent(receipt ? "index-payment-receipt.csv" : "claim-evidence.pdf")
     do {
       if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

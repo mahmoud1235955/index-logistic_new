@@ -27,6 +27,8 @@ class HealthController {
         this.database.importBatch.findFirst({ select: { id: true } }),
         this.database.staffFactor.findFirst({ select: { userId: true } }),
         this.database.evidenceDocument.findFirst({ select: { id: true } }),
+        this.database.subscriptionPlan.findFirst({ select: { id: true } }),
+        this.database.notificationDelivery.findFirst({ select: { id: true } }),
       ]);
       return { status: 'ready', database: 'up' };
     } catch {

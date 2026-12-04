@@ -12,6 +12,10 @@ import '../../claims/presentation/evidence_screen.dart';
 import '../../claims/presentation/claims_screen.dart';
 import '../../community/domain/community_repository.dart';
 import '../../community/presentation/community_screen.dart';
+import '../../monetization/domain/commercial_repository.dart';
+import '../../monetization/presentation/billing_admin_screen.dart';
+import '../../monetization/presentation/disclosure_screen.dart';
+import '../../monetization/presentation/notification_templates_screen.dart';
 import '../../data_import/presentation/import_workspace.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
@@ -77,6 +81,31 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<CommercialRepository?>() != null) ...[
+            WorkspaceLink(
+              label: copy.local(
+                'Review importer disclosures',
+                'مراجعة إفصاحات المستوردين',
+              ),
+              onTap: () => openWorkspace(
+                context,
+                DisclosureScreen(copy: copy, review: true),
+              ),
+            ),
+            WorkspaceLink(
+              label: copy.local('Notification templates', 'قوالب الإشعارات'),
+              onTap: () => openWorkspace(
+                context,
+                NotificationTemplatesScreen(copy: copy),
+              ),
+            ),
+          ],
+          if (context.read<CommercialRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local('Billing administration', 'إدارة الفواتير'),
+              onTap: () =>
+                  openWorkspace(context, BillingAdminScreen(copy: copy)),
+            ),
           if (context.read<EvidenceRepository?>() != null)
             WorkspaceLink(
               label: copy.local(

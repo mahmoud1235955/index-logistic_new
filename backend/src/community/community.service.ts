@@ -5,6 +5,9 @@ import { Database } from '../database';
 import { DirectoryAccess, directoryWrite } from '../directory/manage-directory.controller';
 import type { Prisma } from '../generated/prisma/client';
 import { fail, parse, uuid } from '../identity/security';
+import { notify } from '../notifications/notification-events';
+import { notifyOpportunity } from '../notifications/opportunities';
+import { approvedImporter, bindCommercialPair, chatAccess, commercialRole, containsContactDetails, disclosedImporter } from './commercial-chat';
 
 const version = 'm3-local-v1';
 const kind = z.enum(['offer', 'purchase', 'freight', 'opportunity', 'insight', 'question', 'job']);
@@ -85,8 +88,13 @@ export class CommunityService {
       ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, tradeDirection: input.tradeDirection,
       id: after ? { gt: after } : undefined,
       product: matches ? { contains: matches, mode: 'insensitive' } : undefined,
-    }, select: publicPost, orderBy: { id: 'asc' }, take: 21 });
-    return { data: rows.slice(0, 20).map(row => ({ ...row, matchedBy: [
+      organization: matches ? { NOT: { commercialProfile: commercialRole('importer') } } : undefined,
+    }, select: { ...publicPost, organization: { select: { commercialProfile: { select: { role: true, secondaryRole: true } } } } },
+    orderBy: { id: 'asc' }, take: 21 });
+    return { data: rows.slice(0, 20).map(({ organization, ...row }) => ({
+      ...([organization.commercialProfile?.role, organization.commercialProfile?.secondaryRole].includes('importer') ? {
+        id: row.id, kind: row.kind, countryCode: row.countryCode, sectorId: row.sectorId, protectedImporter: true,
+      } : row), matchedBy: [
       ...(whereCountry ? ['country'] : []), ...(whereSector ? ['sector'] : []), ...(product ? ['product'] : []),
     ] })), nextCursor: rows.length > 20 ? rows[19].id : null };
   }
@@ -101,7 +109,9 @@ export class CommunityService {
       if (recent >= 10) fail(429, 'COMMUNITY_RATE_LIMITED');
       if (data.countryCode && !await tx.country.findFirst({ where: { code: data.countryCode, published: true } })) fail(400, 'UNKNOWN_COUNTRY');
       if (data.sectorId && !await tx.sector.findUnique({ where: { id: data.sectorId } })) fail(400, 'UNKNOWN_SECTOR');
-      return tx.communityPost.create({ data: { ...data, authorId: actor, published: true }, select: publicPost });
+      const post = await tx.communityPost.create({ data: { ...data, authorId: actor, published: true }, select: publicPost });
+      await notifyOpportunity(tx, post, data.organizationId);
+      return post;
     });
   }
 
@@ -119,6 +129,13 @@ export class CommunityService {
     return memberships.map(row => row.organization);
   }
 
+  async supplierOrganizations(actor: string) {
+    const memberships = await this.db.membership.findMany({ where: { userId: actor,
+      organization: { commercialProfile: commercialRole('supplier', true), companies: { none: { suspendedAt: { not: null } } } } },
+    select: { organization: { select: { id: true, name: true } } }, orderBy: { organizationId: 'asc' }, take: 50 });
+    return memberships.map(row => row.organization);
+  }
+
   withdraw(actor: string, id: string) {
     return this.write(async tx => {
       await this.lock(tx, actor);
@@ -127,9 +144,9 @@ export class CommunityService {
     });
   }
 
-  request(actor: string, postId: string) {
+  request(actor: string, postId: string, supplierOrganizationId?: string) {
     return this.write(async tx => {
-      const post = await tx.communityPost.findFirst({ where: { id: postId, ...visible() }, select: { authorId: true } });
+      const post = await tx.communityPost.findFirst({ where: { id: postId, ...visible() }, select: { authorId: true, organizationId: true } });
       if (!post || post.authorId === actor) fail(404, 'CONTACT_UNAVAILABLE');
       const remote = post.authorId;
       await this.lock(tx, actor, remote);
@@ -138,16 +155,21 @@ export class CommunityService {
       await this.allowed(tx, remote, 'contact');
       await this.noBlock(tx, actor, remote);
       const [firstId, secondId] = [actor, remote].sort();
-      const where = { firstId_secondId: { firstId, secondId } };
-      const prior = await tx.memberContact.findUnique({ where });
+      const commercial = await approvedImporter(tx, remote, post.organizationId)
+        ? await bindCommercialPair(tx, actor, post.organizationId, supplierOrganizationId) : null;
+      if (!commercial && (supplierOrganizationId || await tx.organization.findFirst({ where: { id: post.organizationId,
+        commercialProfile: commercialRole('importer') }, select: { id: true } }))) fail(404, 'CONTACT_UNAVAILABLE');
+      const scope = { commercialPairId: commercial?.id ?? null, importerUserId: commercial ? remote : null };
+      const prior = await tx.memberContact.findFirst({ where: { firstId, secondId, ...scope } });
       if (prior) {
         if (prior.state === 'pending' && prior.requesterId === actor) return { id: prior.id, state: prior.state };
         if (prior.state !== 'closed') fail(409, 'CONTACT_ALREADY_EXISTS');
       }
       const count = await tx.memberContact.count({ where: { requesterId: actor, createdAt: { gt: new Date(Date.now()-86_400_000) } } });
       if (count >= 15) fail(429, 'COMMUNITY_RATE_LIMITED');
-      const row = await tx.memberContact.upsert({ where, create: { firstId, secondId, requesterId: actor },
-        update: { requesterId: actor, state: 'pending', createdAt: new Date(), epoch: { increment: 1 } } });
+      const row = prior ? await tx.memberContact.update({ where: { id: prior.id }, data: {
+        requesterId: actor, state: 'pending', createdAt: new Date(), epoch: { increment: 1 },
+      } }) : await tx.memberContact.create({ data: { firstId, secondId, requesterId: actor, ...scope } });
       return { id: row.id, state: row.state };
     });
   }
@@ -156,7 +178,8 @@ export class CommunityService {
     const rows = await this.db.memberContact.findMany({ where: { OR: [{ firstId: actor }, { secondId: actor }],
       state: { in: ['pending', 'accepted', 'declined'] } }, take: 50, orderBy: { createdAt: 'desc' } });
     const peer = (row: typeof rows[number]) => row.firstId === actor ? row.secondId : row.firstId;
-    const names = await this.db.user.findMany({ where: { id: { in: rows.filter(row => row.state === 'accepted').map(peer) } },
+    const names = await this.db.user.findMany({ where: { id: { in: rows.filter(row => row.state === 'accepted' && !row.commercialPairId).map(peer) },
+      memberships: { none: { organization: { commercialProfile: commercialRole('importer') } } } },
       select: { id: true, name: true } });
     const byId = new Map(names.map(row => [row.id, row.name]));
     return rows.map(row => ({ id: row.id, state: row.state, incoming: row.requesterId !== actor,
@@ -185,25 +208,65 @@ export class CommunityService {
     });
   }
 
-  messages(actor: string, id: string) {
+  messages(actor: string, id: string, before?: string) {
     return this.write(async tx => {
       const link = await this.contact(tx, actor, id, true);
       if (link.state !== 'accepted') fail(403, 'CONTACT_NOT_ACCEPTED');
-      const rows = await tx.memberMessage.findMany({ where: { contactId: id, hiddenAt: null, epoch: link.epoch },
-        select: { id: true, senderId: true, text: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50 });
-      return rows.reverse().map(({ senderId, ...row }) => ({ ...row, mine: senderId === actor }));
+      const access = await chatAccess(tx, link, actor);
+      const plan = access?.locked ? await tx.subscriptionPlan.findFirst({ where: { id: 'supplier-monthly', enabled: true },
+        select: { currency: true, monthlyMinor: true } }) : undefined;
+      const importerProfile = access?.entitled && !access.importer ? await disclosedImporter(tx, access.importerOrganizationId) : undefined;
+      const paywall = access && !access.importer ? { locked: access.locked, entitled: access.entitled, entitledUntil: access.entitledUntil,
+        freeRepliesRemaining: access.freeRepliesRemaining, importerProfile, plan } : undefined;
+      if (access?.locked) return { data: [], paywall, nextCursor: null };
+      const where = { contactId: id, hiddenAt: null, epoch: link.epoch,
+        freeReadable: access && !access.importer && !access.entitled ? true : undefined };
+      const cursor = before ? await tx.memberMessage.findFirst({ where: { ...where, id: before }, select: { id: true, createdAt: true } }) : null;
+      if (before && !cursor) fail(404, 'MESSAGE_CURSOR_UNAVAILABLE');
+      const rows = await tx.memberMessage.findMany({ where: { ...where, OR: cursor ? [
+        { createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ] : undefined }, select: { id: true, senderId: true, text: true, createdAt: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 51 });
+      return { data: rows.slice(0, 50).reverse().map(({ senderId, ...row }) => ({ ...row, mine: senderId === actor })),
+        paywall, nextCursor: rows.length > 50 ? rows[49].id : null };
     });
   }
 
   send(actor: string, id: string, input: unknown) {
-    const body = parse(z.strictObject({ text: text(1500) }), input);
+    const body = parse(z.strictObject({ text: text(1500), clientMessageId: uuid.optional() }), input);
     return this.write(async tx => {
       const link = await this.contact(tx, actor, id, true);
       if (link.state !== 'accepted') fail(403, 'CONTACT_NOT_ACCEPTED');
+      const access = await chatAccess(tx, link, actor);
+      if (access && !body.clientMessageId) fail(400, 'CLIENT_MESSAGE_ID_REQUIRED');
+      if (access?.locked) fail(403, 'SUBSCRIPTION_REQUIRED');
+      if (body.clientMessageId) {
+        const prior = await tx.memberMessage.findUnique({ where: { contactId_senderId_clientMessageId: {
+          contactId: id, senderId: actor, clientMessageId: body.clientMessageId,
+        } }, select: { id: true, text: true, epoch: true, createdAt: true } });
+        if (prior) {
+          if (prior.epoch !== link.epoch || prior.text !== body.text) fail(409, 'MESSAGE_ID_CONFLICT');
+          return { id: prior.id, createdAt: prior.createdAt };
+        }
+      }
+      const freeReadable = Boolean(access && !containsContactDetails(body.text));
+      if (access && !access.entitled && !freeReadable) fail(400, 'FREE_CHAT_CONTACT_DETAILS');
       if (await tx.memberMessage.count({ where: { senderId: actor, createdAt: { gt: new Date(Date.now()-60_000) } } }) >= 20) {
         fail(429, 'COMMUNITY_RATE_LIMITED');
       }
-      const row = await tx.memberMessage.create({ data: { contactId: id, senderId: actor, text: body.text, epoch: link.epoch } });
+      const row = await tx.memberMessage.create({ data: { contactId: id, senderId: actor, ...body, epoch: link.epoch, freeReadable } });
+      const recipient = link.firstId === actor ? link.secondId : link.firstId;
+      if (access?.importer) {
+        const { importerReplies } = await tx.commercialConversationPair.update({ where: { id: access.pairId },
+          data: { importerReplies: { increment: 1 } }, select: { importerReplies: true } });
+        if (!access.entitled && importerReplies === 3) {
+          await notify(tx, recipient, 'conversationLocked', `message:${row.id}`);
+        } else if (access.entitled || importerReplies <= 2) {
+          await notify(tx, recipient, !access.entitled && importerReplies === 2 ? 'secondFreeReply' : 'importerReply', `message:${row.id}`);
+        }
+      } else {
+        await notify(tx, recipient, 'message', `message:${row.id}`);
+      }
       return { id: row.id, createdAt: row.createdAt };
     });
   }
@@ -359,6 +422,8 @@ export class CommunityService {
       } else {
         await tx.memberMessage.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
       }
+      await notify(tx, row.reporterId, 'accountUpdate', `report:${id}:${action}`);
+      if (action !== 'dismiss' || appeal) await notify(tx, row.subjectId, 'accountUpdate', `report:${id}:${action}`);
       return { id, state: state[action] };
     });
   }

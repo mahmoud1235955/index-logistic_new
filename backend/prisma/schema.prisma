@@ -60,8 +60,115 @@ model User {
   communityPosts          CommunityPost[]
   calculatorReviews      CalculatorRule[]
   evidenceOfficer Boolean @default(false)
+  billingAdministrator Boolean @default(false)
   staffFactor StaffFactor?
   staffSecurityEvents StaffSecurityEvent[]
+  notifications UserNotification[]
+  notificationPreference NotificationPreference?
+  notificationDevices NotificationDevice[]
+}
+
+enum NotificationKind {
+  message
+  importerReply
+  secondFreeReply
+  conversationLocked
+  paymentSucceeded
+  subscriptionActivated
+  subscriptionExpiring
+  subscriptionExpired
+  paymentFailed
+  paymentReversed
+  opportunity
+  quotationResponse
+  accountUpdate
+}
+
+model UserNotification {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind NotificationKind
+  eventKey String @db.VarChar(160)
+  createdAt DateTime @default(now())
+  readAt DateTime?
+  deliveries NotificationDelivery[]
+
+  @@unique([userId, eventKey])
+  @@index([userId, createdAt, id])
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  userId String @id @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email Boolean @default(false)
+  push Boolean @default(false)
+  opportunities Boolean @default(false)
+  opportunityCountry String? @db.Char(2)
+  opportunitySector String? @db.VarChar(6)
+  language String @default("en") @db.Char(2)
+}
+
+enum NotificationPlatform {
+  android
+  ios
+  web
+}
+
+model NotificationDevice {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform NotificationPlatform
+  tokenHash String @unique @db.Char(64)
+  tokenCiphertext Bytes
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model NotificationTemplate {
+  kind NotificationKind @id
+  titleEn String @db.VarChar(80)
+  bodyEn String @db.VarChar(200)
+  titleAr String @db.VarChar(80)
+  bodyAr String @db.VarChar(200)
+  revision Int @default(1)
+  changes NotificationTemplateAudit[]
+}
+
+model NotificationTemplateAudit {
+  kind NotificationKind
+  template NotificationTemplate @relation(fields: [kind], references: [kind], onDelete: Restrict)
+  revision Int
+  actorId String @db.Uuid
+  content Json
+  createdAt DateTime @default(now())
+  @@id([kind, revision])
+}
+
+enum DeliveryState {
+  pending
+  delivered
+  failed
+  cancelled
+}
+
+model NotificationDelivery {
+  id String @id @default(uuid()) @db.Uuid
+  notificationId String @db.Uuid
+  notification UserNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel String @db.VarChar(10)
+  targetKey String @db.VarChar(36)
+  state DeliveryState @default(pending)
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  leaseUntil DateTime?
+  lastError String? @db.VarChar(40)
+
+  @@unique([notificationId, channel, targetKey])
+  @@index([state, nextAttemptAt])
 }
 
 model Session {
@@ -171,6 +278,180 @@ model Organization {
   imports        ImportBatch[]
   communityPosts CommunityPost[]
   ownedFreightRequests FreightRequest[] @relation("FreightOwner")
+  commercialProfile CommercialProfile?
+  suppliedConversations CommercialConversationPair[] @relation("CommercialSupplier")
+  importerConversations CommercialConversationPair[] @relation("CommercialImporter")
+  subscriptionEntitlements SubscriptionEntitlement[]
+  importerDisclosure ImporterDisclosure?
+}
+
+enum CommercialRole {
+  supplier
+  importer
+}
+
+model CommercialProfile {
+  organizationId String @id @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  role CommercialRole
+  secondaryRole CommercialRole?
+  approvedAt DateTime
+  revokedAt DateTime?
+}
+
+enum ImporterDisclosureField {
+  companyName
+  contactEmail
+  contactPhone
+  website
+}
+
+model DisclosureRequest {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  companyId String @db.Uuid
+  companyRevision Int
+  fields ImporterDisclosureField[]
+  authorizedBy String @db.Uuid
+  authorizedAt DateTime @default(now())
+  expiresAt DateTime
+  state String @default("pending") @db.VarChar(12)
+  @@index([organizationId, authorizedAt])
+}
+
+model DisclosureAudit {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  actorId String @db.Uuid
+  action String @db.VarChar(30)
+  requestId String? @db.Uuid
+  reference String? @db.VarChar(160)
+  createdAt DateTime @default(now())
+  @@index([organizationId, createdAt])
+}
+
+model ImporterDisclosure {
+  organizationId String @id @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  companyId String @unique @db.Uuid
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fields ImporterDisclosureField[]
+  companyRevision Int
+  authorizedBy String @db.Uuid
+  authorizedAt DateTime
+  approvedBy String @db.Uuid
+  approvedAt DateTime
+  approvalReference String @db.VarChar(160)
+  expiresAt DateTime
+  revokedAt DateTime?
+}
+
+model CommercialConversationPair {
+  id String @id @default(uuid()) @db.Uuid
+  supplierOrganizationId String @db.Uuid
+  supplierOrganization Organization @relation("CommercialSupplier", fields: [supplierOrganizationId], references: [id], onDelete: Restrict)
+  importerOrganizationId String @db.Uuid
+  importerOrganization Organization @relation("CommercialImporter", fields: [importerOrganizationId], references: [id], onDelete: Restrict)
+  importerReplies Int @default(0)
+  contacts MemberContact[]
+
+  @@unique([supplierOrganizationId, importerOrganizationId])
+  @@index([importerOrganizationId])
+}
+
+enum SubscriptionState {
+  pending
+  active
+  expired
+  cancelled
+  failed
+  refunded
+  disputed
+}
+
+model SubscriptionPlan {
+  id String @id @db.VarChar(40)
+  currency String @db.Char(3)
+  monthlyMinor Int
+  enabled Boolean @default(true)
+  entitlements SubscriptionEntitlement[]
+}
+
+model SubscriptionEntitlement {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  planId String @db.VarChar(40)
+  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  currency String @db.Char(3)
+  monthlyMinor Int
+  state SubscriptionState @default(pending)
+  startsAt DateTime?
+  expiresAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  billingOrder BillingOrder?
+  storePurchase StorePurchase?
+
+  @@index([organizationId, state, expiresAt])
+}
+
+model StorePurchase {
+  provider String @db.VarChar(16)
+  subscriptionHash String @db.Char(64)
+  entitlementId String @unique @db.Uuid
+  entitlement SubscriptionEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  verifiedAt DateTime
+  @@id([provider, subscriptionHash])
+}
+
+enum BillingState {
+  pending
+  paid
+  failed
+  cancelled
+  refunded
+  disputed
+}
+
+model BillingOrder {
+  id String @id @db.Uuid
+  organizationId String @db.Uuid
+  requestedBy String @db.Uuid
+  entitlementId String @unique @db.Uuid
+  entitlement SubscriptionEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
+  provider String @db.VarChar(30)
+  providerOrderId String? @db.VarChar(60)
+  paidTransactionId String? @db.VarChar(60)
+  state BillingState @default(pending)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events BillingEvent[]
+
+  @@unique([provider, providerOrderId])
+  @@unique([provider, paidTransactionId])
+  @@index([organizationId, createdAt])
+}
+
+model BillingEvent {
+  orderId String @db.Uuid
+  order BillingOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  providerTransactionId String @db.VarChar(60)
+  state BillingState
+  receivedAt DateTime @default(now())
+
+  @@id([orderId, providerTransactionId, state])
+}
+
+model BillingAuditEvent {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @db.Uuid
+  action String @db.VarChar(40)
+  subject String @db.VarChar(40)
+  details Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 enum CalculatorKind {
@@ -304,9 +585,13 @@ model MemberContact {
   epoch       Int             @default(1)
   messages    MemberMessage[]
   createdAt   DateTime        @default(now())
+  commercialPairId String? @db.Uuid
+  commercialPair CommercialConversationPair? @relation(fields: [commercialPairId], references: [id], onDelete: Restrict)
+  importerUserId String? @db.Uuid
 
-  @@unique([firstId, secondId])
+  @@unique([firstId, secondId, commercialPairId, importerUserId])
   @@index([secondId, id])
+  @@index([commercialPairId])
 }
 
 model MemberMessage {
@@ -318,7 +603,10 @@ model MemberMessage {
   text      String        @db.VarChar(1500)
   hiddenAt  DateTime?
   createdAt DateTime      @default(now())
+  clientMessageId String? @db.Uuid
+  freeReadable Boolean @default(false)
 
+  @@unique([contactId, senderId, clientMessageId])
   @@index([contactId, createdAt, id])
   @@index([senderId, createdAt])
 }
@@ -504,6 +792,7 @@ model Company {
   contactEmail          String?             @db.VarChar(254)
   contactPhone          String?             @db.VarChar(24)
   website               String?             @db.VarChar(254)
+  importerDisclosure    ImporterDisclosure?
 
   @@unique([countryCode, normalizedName])
   @@unique([countryCode, registrationId])

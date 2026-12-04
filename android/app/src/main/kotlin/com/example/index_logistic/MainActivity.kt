@@ -14,10 +14,11 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "index_logistics/private_pdf")
             .setMethodCallHandler { call, result ->
-                if (call.method != "save") {
+                if (call.method != "save" && call.method != "saveReceipt") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
+                val receipt = call.method == "saveReceipt"
                 val bytes = call.arguments as? ByteArray
                 if (bytes == null || bytes.size !in 10..2097152 || pending != null) {
                     result.error("EXPORT_UNAVAILABLE", null, null)
@@ -27,8 +28,8 @@ class MainActivity : FlutterActivity() {
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/pdf"
-                        putExtra(Intent.EXTRA_TITLE, "claim-evidence.pdf")
+                        type = if (receipt) "text/csv" else "application/pdf"
+                        putExtra(Intent.EXTRA_TITLE, if (receipt) "index-payment-receipt.csv" else "claim-evidence.pdf")
                     }, exportRequest)
                 } catch (_: Exception) {
                     pending = null

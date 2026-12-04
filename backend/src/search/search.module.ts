@@ -78,6 +78,8 @@ function source(type: Entity, input: SearchInput, hsCode: string | null): Prisma
     case 'company':
       view = sql`b5_company_search`;
       filters = sql`
+        AND NOT EXISTS (SELECT 1 FROM "Company" c JOIN "CommercialProfile" profile ON profile."organizationId" = c."organizationId"
+          WHERE c.id = v.id AND (profile.role = 'importer' OR profile."secondaryRole" = 'importer'))
         ${country ? sql`AND v."countryCode" = ${country}` : empty}
         ${verification ? sql`AND v."reviewStatus" = ${verification}::"CompanyVerification"` : empty}
         ${activity ? sql`AND i.activity <> '' AND v.activity LIKE '%' || i.activity || '%'` : empty}

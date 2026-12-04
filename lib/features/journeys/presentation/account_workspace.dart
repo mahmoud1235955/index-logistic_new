@@ -9,6 +9,10 @@ import '../../claims/domain/claim_repository.dart';
 import '../../claims/presentation/claims_screen.dart';
 import '../../community/domain/community_repository.dart';
 import '../../community/presentation/community_screen.dart';
+import '../../monetization/domain/commercial_repository.dart';
+import '../../monetization/presentation/billing_screen.dart';
+import '../../monetization/presentation/notification_screen.dart';
+import '../../monetization/presentation/disclosure_screen.dart';
 import '../../access/presentation/auth_preview_screen.dart';
 import '../domain/local_workspace.dart';
 import 'admin_workspace.dart';
@@ -173,6 +177,27 @@ class AccountWorkspace extends StatelessWidget {
     children: [
       AdaptiveGrid(
         children: [
+          if (context.read<CommercialRepository?>() != null) ...[
+            WorkspaceCard(
+              icon: Icons.privacy_tip_outlined,
+              title: copy.local(
+                'Importer disclosure consent',
+                'الموافقة على الإفصاح عن بيانات المستورد',
+              ),
+              onTap: () => openWorkspace(context, DisclosureScreen(copy: copy)),
+            ),
+            WorkspaceCard(
+              icon: Icons.notifications_outlined,
+              title: copy.local('Notifications', 'الإشعارات'),
+              onTap: () =>
+                  openWorkspace(context, NotificationScreen(copy: copy)),
+            ),
+            WorkspaceCard(
+              icon: Icons.payments_outlined,
+              title: copy.local('Supplier subscription', 'اشتراك المورد'),
+              onTap: () => openWorkspace(context, BillingScreen(copy: copy)),
+            ),
+          ],
           if (context.read<CommunityRepository?>() != null) ...[
             WorkspaceCard(
               icon: Icons.fact_check_outlined,

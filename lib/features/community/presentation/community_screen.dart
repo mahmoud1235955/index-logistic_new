@@ -1,10 +1,15 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
+import '../../../core/network/request_id.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../access/domain/auth_repository.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
+import '../../monetization/domain/commercial_repository.dart';
+import '../../monetization/presentation/billing_screen.dart';
 import '../domain/community_repository.dart';
 import 'community_cubit.dart';
 
@@ -85,9 +90,18 @@ class _CommunityViewState extends State<_CommunityView> {
       _sector = TextEditingController(),
       _message = TextEditingController();
   String? _kind;
+  String? _pendingMessageText, _pendingMessageId;
   bool? _posting, _contact;
   AppCopy get copy => widget.copy;
   String get screen => widget.screen;
+
+  String _messageId(String text) {
+    if (_pendingMessageText == text && _pendingMessageId != null) {
+      return _pendingMessageId!;
+    }
+    _pendingMessageText = text;
+    return _pendingMessageId = createRequestId();
+  }
 
   @override
   void initState() {
@@ -137,12 +151,52 @@ class _CommunityViewState extends State<_CommunityView> {
   void _open(String target) =>
       openWorkspace(context, CommunityScreen(copy: copy, screen: target));
 
+  Future<void> _requestContact(
+    CommunityCubit cubit,
+    CommunityRecord row,
+  ) async {
+    final path = 'posts/${row['id']}/contact';
+    if (row['protectedImporter'] != true) {
+      await cubit.mutate(path, {});
+      return;
+    }
+    final result = await cubit.repository
+        .read('supplier-organizations')
+        .catchError((Object _) => <String, Object?>{});
+    final organizations = (result['data'] as List? ?? [])
+        .cast<CommunityRecord>();
+    if (!mounted) return;
+    if (organizations.length < 2) {
+      await cubit.mutate(path, {});
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(
+          copy.local('Choose the supplier organization', 'اختر مؤسسة المورد'),
+        ),
+        children: [
+          for (final org in organizations)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, org['id']),
+              child: Text(org['name'] as String),
+            ),
+        ],
+      ),
+    );
+    if (choice != null) {
+      await cubit.mutate(path, {'supplierOrganizationId': choice});
+    }
+  }
+
   @override
   Widget build(
     BuildContext context,
   ) => BlocBuilder<CommunityCubit, CommunityState>(
     builder: (context, state) {
       final cubit = context.read<CommunityCubit>();
+      final locked = state.details['locked'] == true;
       return WorkspacePage(
         title: _title,
         header: screen == 'posts' || screen == 'contacts'
@@ -237,7 +291,44 @@ class _CommunityViewState extends State<_CommunityView> {
               child: Text(copy.local('Save consent', 'حفظ الموافقات')),
             ),
           ],
+          if (screen.endsWith('/messages') && !locked)
+            Wrap(
+              spacing: 8,
+              children: [
+                if (state.next != null)
+                  TextButton(
+                    onPressed: state.busy
+                        ? null
+                        : () => cubit.viewMessages(state.next),
+                    child: Text(copy.local('Older messages', 'الرسائل الأقدم')),
+                  ),
+                if (cubit.viewingOlderMessages)
+                  TextButton(
+                    onPressed: state.busy
+                        ? null
+                        : () => cubit.viewMessages(null),
+                    child: Text(copy.local('Latest messages', 'أحدث الرسائل')),
+                  ),
+              ],
+            ),
+          if (state.details['importerProfile']
+              case final CommercialRecord profile)
+            ContentPanel(
+              title: copy.local(
+                'Authorized importer details',
+                'بيانات المستورد المصرح بها',
+              ),
+              children: [
+                if (profile[copy.isArabic ? 'nameAr' : 'nameEn']
+                    case final String name)
+                  Text(name),
+                for (final key in ['contactEmail', 'contactPhone', 'website'])
+                  if (profile[key] case final String value)
+                    SelectableText(value),
+              ],
+            ),
           if (screen != 'consent' &&
+              !locked &&
               state.rows.isEmpty &&
               !state.busy &&
               state.error == null)
@@ -256,7 +347,37 @@ class _CommunityViewState extends State<_CommunityView> {
               _messageCard(cubit, state, row)
             else
               _reportCard(cubit, state, row),
-          if (screen.endsWith('/messages') && state.error == null) ...[
+          if (locked) ...[
+            WorkspaceNotice(
+              copy: copy,
+              message: copy.local(
+                'Conversation locked. A supplier subscription restores eligible messages.',
+                'المحادثة مقفلة. يتيح اشتراك المورد قراءة الرسائل المصرح بها.',
+              ),
+            ),
+            if (context.read<CommercialRepository?>() != null &&
+                state.details['plan'] != null)
+              FilledButton(
+                onPressed: () =>
+                    openWorkspace(context, BillingScreen(copy: copy)),
+                child: Text(
+                  copy.local(
+                    'Subscribe · ${billingAmount(state.details['plan'] as CommercialRecord)} per month',
+                    'اشترك · ${billingAmount(state.details['plan'] as CommercialRecord)} شهريًا',
+                  ),
+                ),
+              ),
+          ] else if (state.details['entitled'] == false)
+            if (state.details['freeRepliesRemaining'] case final int remaining)
+              Text(
+                copy.local(
+                  'Free importer replies remaining: $remaining',
+                  'ردود المستورد المجانية المتبقية: $remaining',
+                ),
+              ),
+          if (screen.endsWith('/messages') &&
+              state.error == null &&
+              !locked) ...[
             TextField(
               controller: _message,
               maxLength: 1500,
@@ -272,8 +393,14 @@ class _CommunityViewState extends State<_CommunityView> {
                   : () async {
                       final value = _message.text.trim();
                       if (value.isEmpty) return;
-                      await cubit.mutate(screen, {'text': value});
-                      if (mounted && cubit.state.saved) _message.clear();
+                      await cubit.mutate(screen, {
+                        'text': value,
+                        'clientMessageId': _messageId(value),
+                      });
+                      if (mounted && cubit.state.saved) {
+                        _message.clear();
+                        _pendingMessageId = null;
+                      }
                     },
               child: Text(copy.local('Send message', 'إرسال رسالة')),
             ),
@@ -379,12 +506,33 @@ class _CommunityViewState extends State<_CommunityView> {
     CommunityState state,
     CommunityRecord row,
   ) => ContentPanel(
-    title: row['title'] as String,
+    title:
+        row['title'] as String? ??
+        copy.local('Protected importer', 'مستورد محمي'),
     children: [
       Text(_kindLabel(copy, row['kind'] as String)),
       if (row['tradeDirection'] case final String direction)
         Text(_directionLabel(copy, direction)),
-      Text(row['description'] as String),
+      if (row['description'] case final String description) Text(description),
+      if (row['protectedImporter'] == true)
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              const Icon(Icons.lock_outline),
+              const SizedBox(width: 12),
+              ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const SizedBox(width: 92, height: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
       for (final key in ['product', 'countryCode', 'sectorId', 'workMode'])
         if (row[key] is String) Text(row[key] as String),
       if (row['quantity'] != null) Text('${row['quantity']} ${row['unit']}'),
@@ -427,7 +575,7 @@ class _CommunityViewState extends State<_CommunityView> {
           spacing: 8,
           children: [
             TextButton(
-              onPressed: () => cubit.mutate('posts/${row['id']}/contact', {}),
+              onPressed: () => _requestContact(cubit, row),
               child: Text(copy.local('Request contact', 'طلب تواصل')),
             ),
             TextButton(
