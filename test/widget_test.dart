@@ -1,11 +1,148 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:index_logistic/app.dart';
 import 'package:index_logistic/app/cubit/app_cubit.dart';
+import 'package:index_logistic/features/directory/data/http_directory_repository.dart';
 import 'package:index_logistic/features/home/presentation/home_screen.dart';
 
 void main() {
+  Future<void> tapExplorerEntry(WidgetTester tester, Finder entry) async {
+    await Scrollable.ensureVisible(tester.element(entry), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+  }
+
+  for (final (width, arabic) in [(390.0, false), (1280.0, true)]) {
+    testWidgets(
+      'Home and Discover open directional Explorer routes at $width',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 900);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final paths = <String>[];
+        final client = MockClient((request) async {
+          paths.add(request.url.path);
+          return switch (request.url.path) {
+            '/api/v1/trade-explorer/countries' => http.Response(
+              '{"data":[{"code":"EG","nameEn":"Egypt","nameAr":"مصر"}]}',
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            ),
+            '/api/v1/trade-explorer/countries/EG/export/products' =>
+              http.Response('{"errorCode":"TRADE_EXPLORER_UNAVAILABLE"}', 503),
+            _ => http.Response('{"data":[]}', 200),
+          };
+        });
+        addTearDown(client.close);
+        await tester.pumpWidget(
+          IndexLogisticsApp(
+            directoryRepository: HttpDirectoryRepository(
+              Uri.parse('http://localhost/api/v1/'),
+              client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (arabic) {
+          tester
+              .element(find.byType(HomeScreen))
+              .read<AppCubit>()
+              .toggleLanguage();
+          await tester.pumpAndSettle();
+        }
+        final heading = find.text(
+          arabic ? 'مستكشف التجارة العالمية' : 'Global Trade Explorer',
+        );
+        expect(heading, findsOneWidget);
+        final imports = find.byKey(const ValueKey('trade-explorer-import'));
+        final exports = find.byKey(const ValueKey('trade-explorer-export'));
+        expect(
+          find.descendant(
+            of: imports,
+            matching: find.text(
+              arabic ? 'الاستيراد حسب الدول' : 'Import by Country',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: exports,
+            matching: find.text(
+              arabic ? 'التصدير حسب الدول' : 'Export by Country',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(exports, findsOneWidget);
+        await tapExplorerEntry(tester, imports);
+        await tester.tap(find.text(arabic ? 'مصر' : 'Egypt'));
+        await tester.pumpAndSettle();
+        expect(
+          paths,
+          contains('/api/v1/trade-explorer/countries/EG/import/products'),
+        );
+        final navigator = tester.state<NavigatorState>(
+          find.byType(Navigator).first,
+        );
+        navigator.pop();
+        await tester.pumpAndSettle();
+        navigator.pop();
+        await tester.pumpAndSettle();
+        final discover = find.text(arabic ? 'اكتشف' : 'Discover');
+        if (find.byType(NavigationBar).evaluate().isNotEmpty) {
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .onDestinationSelected!(1);
+        } else {
+          await tester.tap(discover.first);
+        }
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('discover-page-scroll')),
+          findsOneWidget,
+        );
+        expect(heading, findsOneWidget);
+        expect(imports, findsOneWidget);
+        await tapExplorerEntry(tester, exports);
+        await tester.tap(find.text(arabic ? 'مصر' : 'Egypt'));
+        await tester.pumpAndSettle();
+        expect(
+          paths,
+          contains('/api/v1/trade-explorer/countries/EG/export/products'),
+        );
+        expect(
+          find.text(
+            arabic
+                ? 'مستكشف التجارة غير متاح.'
+                : 'Trade Explorer is unavailable.',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('Explorer stays visible when its repository is gated', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const IndexLogisticsApp());
+    await tester.pumpAndSettle();
+    final entry = find.byKey(const ValueKey('trade-explorer-import'));
+    await tapExplorerEntry(tester, entry);
+    expect(
+      find.text('Global Trade Explorer is unavailable in this environment.'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextFormField), findsNothing);
+  });
+
   Future<void> pumpAt(WidgetTester tester, double width) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 900);

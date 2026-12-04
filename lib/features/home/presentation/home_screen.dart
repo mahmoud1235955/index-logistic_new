@@ -233,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   tablet: tablet,
                   onDiscover: () => cubit.selectTab(1),
                 ),
-                TradeExplorerLinks(copy: copy),
+                TradeExplorerLinks(copy: copy, section: true),
                 const SizedBox(height: 16),
                 CatalogShortcut(
                   key: const ValueKey('home-catalog-shortcut'),
@@ -383,6 +383,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+                TradeExplorerLinks(copy: copy, section: true),
                 if (indexed) ...[
                   const SizedBox(height: 12),
                   IndexedSearchPanel(
@@ -415,7 +416,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     companies: state.featuredCompanies,
                   ),
                 ),
-                TradeExplorerLinks(copy: copy),
                 if (state.status == HomeStatus.loaded) ...[
                   const SizedBox(height: 12),
                   WorkspaceLink(

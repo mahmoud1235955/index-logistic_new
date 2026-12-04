@@ -13,8 +13,8 @@ import 'trade_explorer_cubit.dart';
 import 'workspace_widgets.dart';
 
 String _flowLabel(AppCopy copy, TradeFlow flow) => flow == TradeFlow.import
-    ? copy.local('Import by Country', 'الاستيراد حسب الدولة')
-    : copy.local('Export by Country', 'التصدير حسب الدولة');
+    ? copy.local('Import by Country', 'الاستيراد حسب الدول')
+    : copy.local('Export by Country', 'التصدير حسب الدول');
 
 String _name(AppCopy copy, TradeRecord row) =>
     row[copy.isArabic ? 'nameAr' : 'nameEn'] as String? ?? '';
@@ -33,16 +33,22 @@ const _regions = <(String, String)>[
 ];
 
 class TradeExplorerLinks extends StatelessWidget {
-  const TradeExplorerLinks({super.key, required this.copy, this.flow});
+  const TradeExplorerLinks({
+    super.key,
+    required this.copy,
+    this.flow,
+    this.section = false,
+  });
   final AppCopy copy;
   final TradeFlow? flow;
+  final bool section;
 
   @override
   Widget build(BuildContext context) {
-    if (context.read<TradeExplorerRepository?>() == null) {
+    if (!section && context.read<TradeExplorerRepository?>() == null) {
       return const SizedBox.shrink();
     }
-    return Wrap(
+    final links = Wrap(
       spacing: 12,
       runSpacing: 8,
       children: [
@@ -57,6 +63,14 @@ class TradeExplorerLinks extends StatelessWidget {
             ),
           ),
       ],
+    );
+    if (!section) return links;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: ContentPanel(
+        title: copy.local('Global Trade Explorer', 'مستكشف التجارة العالمية'),
+        children: [links],
+      ),
     );
   }
 }
@@ -73,89 +87,107 @@ class GlobalTradeExplorer extends StatelessWidget {
   final String? forage;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => TradeExplorerCubit(
-      context.read<TradeExplorerRepository>(),
-      flow,
-      fixed: {'forage': ?forage, if (forage != null) 'flow': flow.name},
-    )..load(),
-    child: BlocBuilder<TradeExplorerCubit, TradeExplorerState>(
-      builder: (context, state) {
-        final cubit = context.read<TradeExplorerCubit>();
-        return WorkspacePage(
-          title: _flowLabel(copy, flow),
-          icon: Icons.public,
-          children: [
-            TextFormField(
-              initialValue: state.filters['q'],
-              decoration: InputDecoration(
-                labelText: copy.local(
-                  'Search country or ISO code',
-                  'البحث باسم البلد أو رمزه',
-                ),
-              ),
-              textInputAction: TextInputAction.search,
-              onFieldSubmitted: (value) {
-                final filters = {...state.filters}..remove('q');
-                if (value.trim().isNotEmpty) filters['q'] = value.trim();
-                cubit.change(filters);
-              },
+  Widget build(BuildContext context) {
+    final repository = context.read<TradeExplorerRepository?>();
+    if (repository == null) {
+      return WorkspacePage(
+        title: _flowLabel(copy, flow),
+        icon: Icons.public,
+        children: [
+          WorkspaceNotice(
+            copy: copy,
+            message: copy.local(
+              'Global Trade Explorer is unavailable in this environment.',
+              'مستكشف التجارة العالمية غير متاح في هذه البيئة.',
             ),
-            WorkspaceSelect<String>(
-              title: copy.local('Region', 'المنطقة'),
-              options: _regions.map((row) => row.$1),
-              selected: state.filters['region'],
-              canClear: true,
-              copy: copy,
-              label: (value) => copy.local(
-                value,
-                _regions.firstWhere((row) => row.$1 == value).$2,
-              ),
-              onChanged: (value) {
-                final filters = {...state.filters}..remove('region');
-                if (value != null) filters['region'] = value;
-                cubit.change(filters);
-              },
-            ),
-            ..._status(
-              copy,
-              state,
-              cubit,
-              copy.local(
-                'No published countries match.',
-                'لا توجد بلدان منشورة مطابقة.',
-              ),
-            ),
-            for (final row in state.rows)
-              ListTile(
-                leading: Text(
-                  _flag(row['code'] as String),
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                title: Text(_name(copy, row)),
-                subtitle: Text(
-                  '${row[copy.isArabic ? 'nameEn' : 'nameAr']} · ${row['code']}',
-                ),
-                onTap: () => openWorkspace(
-                  context,
-                  _TradeDashboard(
-                    copy: copy,
-                    flow: flow,
-                    country: row,
-                    forage: forage,
+          ),
+        ],
+      );
+    }
+    return BlocProvider(
+      create: (context) => TradeExplorerCubit(
+        repository,
+        flow,
+        fixed: {'forage': ?forage, if (forage != null) 'flow': flow.name},
+      )..load(),
+      child: BlocBuilder<TradeExplorerCubit, TradeExplorerState>(
+        builder: (context, state) {
+          final cubit = context.read<TradeExplorerCubit>();
+          return WorkspacePage(
+            title: _flowLabel(copy, flow),
+            icon: Icons.public,
+            children: [
+              TextFormField(
+                initialValue: state.filters['q'],
+                decoration: InputDecoration(
+                  labelText: copy.local(
+                    'Search country or ISO code',
+                    'البحث باسم البلد أو رمزه',
                   ),
                 ),
+                textInputAction: TextInputAction.search,
+                onFieldSubmitted: (value) {
+                  final filters = {...state.filters}..remove('q');
+                  if (value.trim().isNotEmpty) filters['q'] = value.trim();
+                  cubit.change(filters);
+                },
               ),
-            if (state.next != null)
-              TextButton(
-                onPressed: state.loading ? null : cubit.more,
-                child: Text(copy.local('Load more', 'تحميل المزيد')),
+              WorkspaceSelect<String>(
+                title: copy.local('Region', 'المنطقة'),
+                options: _regions.map((row) => row.$1),
+                selected: state.filters['region'],
+                canClear: true,
+                copy: copy,
+                label: (value) => copy.local(
+                  value,
+                  _regions.firstWhere((row) => row.$1 == value).$2,
+                ),
+                onChanged: (value) {
+                  final filters = {...state.filters}..remove('region');
+                  if (value != null) filters['region'] = value;
+                  cubit.change(filters);
+                },
               ),
-          ],
-        );
-      },
-    ),
-  );
+              ..._status(
+                copy,
+                state,
+                cubit,
+                copy.local(
+                  'No published countries match.',
+                  'لا توجد بلدان منشورة مطابقة.',
+                ),
+              ),
+              for (final row in state.rows)
+                ListTile(
+                  leading: Text(
+                    _flag(row['code'] as String),
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  title: Text(_name(copy, row)),
+                  subtitle: Text(
+                    '${row[copy.isArabic ? 'nameEn' : 'nameAr']} · ${row['code']}',
+                  ),
+                  onTap: () => openWorkspace(
+                    context,
+                    _TradeDashboard(
+                      copy: copy,
+                      flow: flow,
+                      country: row,
+                      forage: forage,
+                    ),
+                  ),
+                ),
+              if (state.next != null)
+                TextButton(
+                  onPressed: state.loading ? null : cubit.more,
+                  child: Text(copy.local('Load more', 'تحميل المزيد')),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 Iterable<Widget> _status(
