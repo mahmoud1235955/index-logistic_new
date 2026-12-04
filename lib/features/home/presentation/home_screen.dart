@@ -13,6 +13,7 @@ import '../../journeys/domain/local_workspace.dart';
 import '../../journeys/presentation/account_workspace.dart';
 import '../../journeys/presentation/commercial_board.dart';
 import '../../journeys/presentation/directory_workspace.dart';
+import '../../journeys/presentation/global_trade_explorer.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
 import '../../search/domain/search_repository.dart';
 import '../../search/presentation/indexed_search_panel.dart';
@@ -232,6 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   tablet: tablet,
                   onDiscover: () => cubit.selectTab(1),
                 ),
+                TradeExplorerLinks(copy: copy),
                 const SizedBox(height: 16),
                 CatalogShortcut(
                   key: const ValueKey('home-catalog-shortcut'),
@@ -413,6 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     companies: state.featuredCompanies,
                   ),
                 ),
+                TradeExplorerLinks(copy: copy),
                 if (state.status == HomeStatus.loaded) ...[
                   const SizedBox(height: 12),
                   WorkspaceLink(

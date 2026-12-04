@@ -72,10 +72,22 @@ test('commercial replies are counted once per organization pair, with privacy an
     assert.equal((await directory.companies({ country: 'XZ' })).data.some(row => row.id === privateCompany.id), false);
     await assert.rejects(directory.company(privateCompany.id), isError('COMPANY_NOT_FOUND'));
 
+    const purchase = await community.create(importer.id, { organizationId: importerOrg.id, kind: 'purchase',
+      title: protectedName, description: 'synthetic-private@example.test', product: label, countryCode: 'XZ',
+      tradeDirection: 'import', quantity: '1', unit: 'pallet', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    const imports = await community.posts({ kind: 'purchase', country: 'XZ', tradeDirection: 'import' });
+    const discovered = imports.data.find(row => row.id === purchase.id);
+    assert.equal(discovered.protectedImporter, true);
+    assert.equal(discovered.title, undefined);
+    assert.equal(discovered.description, undefined);
+    assert.equal(discovered.product, undefined);
+    const exports = await community.posts({ kind: 'purchase', country: 'XZ', tradeDirection: 'export' });
+    assert.ok(!exports.data.some(row => row.id === purchase.id));
+
     async function open(author, sender = supplier) {
       const post = await community.create(author.id, { organizationId: importerOrg.id, kind: 'question',
         title: protectedName, description: 'synthetic-private@example.test', product: label, countryCode: 'XZ' });
-      const view = (await community.posts({ country: 'XZ' })).data.find(row => row.id === post.id);
+      const view = (await community.posts({ country: 'XZ', post: post.id })).data.find(row => row.id === post.id);
       assert.equal(view.protectedImporter, true);
       assert.equal(view.title, undefined);
       assert.equal(view.description, undefined);

@@ -690,6 +690,9 @@ model Country {
   nameAr            String          @db.VarChar(200)
   nameEn            String          @db.VarChar(200)
   published         Boolean         @default(false)
+  region            String?         @db.VarChar(20)
+  tradeStatsOrigin NationalTradeRecord[] @relation("StatisticsOrigin")
+  tradeStatsDestination NationalTradeRecord[] @relation("StatisticsDestination")
   companies         Company[]
   branches          Branch[]
   hsCodes           HsCode[]
@@ -714,6 +717,7 @@ model Product {
   companies         Company[]
   hsClassifications ProductHsClassification[]
   tradeEvidence     TradeEvidence[]
+  nationalTrade NationalTradeRecord[]
 
   @@index([parentId])
   @@index([published, id])
@@ -734,6 +738,8 @@ model HsCode {
   sourceReference String
   published       Boolean                   @default(false)
   classifications ProductHsClassification[]
+  nationalTrade NationalTradeRecord[]
+  explorerEvidence TradeEvidence[]
 
   @@unique([system, edition, countryCode, code, effectiveFrom])
   @@index([countryCode, code])
@@ -937,7 +943,66 @@ model TradeEvidence {
   source          String
   sourceReference String    @db.VarChar(300)
   reviewedAt      DateTime? @db.Date
+  explorerRole    CommercialRole?
+  explorerReviewer String? @db.Uuid
+  explorerHsCodeId String? @db.Uuid
+  explorerHsCode HsCode? @relation(fields: [explorerHsCodeId], references: [id], onDelete: Restrict)
+  explorerPostId String? @db.Uuid
+  explorerBatchId String? @db.Uuid
+  explorerBatch TradeExplorerBatch? @relation(fields: [explorerBatchId], references: [id], onDelete: Restrict)
 
   @@unique([companyId, productId, originCode, destinationCode, observedOn, sourceReference], map: "trade_evidence_identity")
   @@index([productId, originCode, destinationCode])
+  @@index([originCode, observedOn, id])
+  @@index([destinationCode, observedOn, id])
+}
+
+enum TradeDirection {
+  import
+  export
+}
+
+model NationalTradeRecord {
+  id String @id @default(uuid()) @db.Uuid
+  reporterCode String @db.VarChar(2)
+  direction TradeDirection
+  originCode String @db.VarChar(2)
+  origin Country @relation("StatisticsOrigin", fields: [originCode], references: [code], onDelete: Restrict)
+  destinationCode String @db.VarChar(2)
+  destination Country @relation("StatisticsDestination", fields: [destinationCode], references: [code], onDelete: Restrict)
+  productId String @db.Uuid
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  hsCodeId String @db.Uuid
+  hsCode HsCode @relation(fields: [hsCodeId], references: [id], onDelete: Restrict)
+  periodStart DateTime @db.Date
+  periodEnd DateTime @db.Date
+  value Decimal? @db.Decimal(24, 6)
+  currency String? @db.VarChar(3)
+  quantity Decimal? @db.Decimal(24, 6)
+  unit String? @db.VarChar(30)
+  source String @db.VarChar(120)
+  identity String @unique @db.Char(64)
+  reviewedAt DateTime
+  reviewedBy String @db.Uuid
+  batchId String @db.Uuid
+  batch TradeExplorerBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  @@index([reporterCode, direction, id])
+  @@index([reporterCode, direction, originCode, destinationCode, periodStart])
+  @@index([productId, reporterCode, direction])
+}
+
+model TradeExplorerBatch {
+  id String @id @default(uuid()) @db.Uuid
+  submittedBy String @db.Uuid
+  reviewedBy String? @db.Uuid
+  state String @default("pending") @db.VarChar(15)
+  licenseReference String @db.VarChar(160)
+  rows Json
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+  revokedBy String? @db.Uuid
+  revokedAt DateTime?
+  statistics NationalTradeRecord[]
+  evidence TradeEvidence[]
+  @@index([state, createdAt])
 }

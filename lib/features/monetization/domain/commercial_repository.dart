@@ -24,3 +24,12 @@ abstract interface class DeviceControls {
   Future<void> enableDevicePush();
   Future<void> disableDevicePush();
 }
+
+abstract interface class TradeBatchUpload {
+  Future<CommercialRecord> stageTradeBatch(
+    String name,
+    Uint8List bytes,
+    String license,
+    String mapping,
+  );
+}

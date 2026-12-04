@@ -485,6 +485,8 @@ class _CommunityViewState extends State<_CommunityView> {
                     'country': _country.text.trim().toUpperCase(),
                   if (_sector.text.trim().isNotEmpty)
                     'sector': _sector.text.trim().toUpperCase(),
+                  if (widget.initialFilters['post'] case final String post)
+                    'post': post,
                 }),
           child: Text(copy.local('Find matches', 'البحث عن مطابقات')),
         ),

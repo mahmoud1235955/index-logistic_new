@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -21,6 +22,7 @@ import 'features/vehicle/domain/country_rule_provider.dart';
 import 'features/data_import/domain/import_repository.dart';
 import 'features/search/domain/search_repository.dart';
 import 'features/directory/domain/directory_repository.dart';
+import 'features/directory/domain/trade_explorer_repository.dart';
 import 'features/home/data/home_mock_data.dart';
 import 'features/home/domain/home_repository.dart';
 import 'features/home/presentation/cubit/home_cubit.dart';
@@ -89,6 +91,14 @@ class IndexLogisticsApp extends StatelessWidget {
     if (directory != null) {
       app = RepositoryProvider<DirectoryRepository>.value(
         value: directory,
+        child: app,
+      );
+    }
+    if (directory case final TradeExplorerRepository explorer
+        when !kReleaseMode ||
+            const bool.fromEnvironment('INDEX_TRADE_EXPLORER')) {
+      app = RepositoryProvider<TradeExplorerRepository>.value(
+        value: explorer,
         child: app,
       );
     }

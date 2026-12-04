@@ -7,10 +7,12 @@ import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../directory/domain/company.dart';
 import '../../directory/domain/directory_repository.dart';
+import '../../directory/domain/trade_explorer_repository.dart';
 import '../../directory/presentation/company_details_screen.dart';
 import '../../home/domain/sector.dart';
 import '../domain/local_workspace.dart';
 import 'quote_workspace.dart';
+import 'global_trade_explorer.dart';
 import 'workspace_widgets.dart';
 
 enum DirectoryKind { products, companies }
@@ -327,6 +329,14 @@ class DirectoryWorkspace extends StatelessWidget {
           title: title,
           header: WorkspaceHeader(title: title, icon: Icons.business_outlined),
           children: [
+            TradeExplorerLinks(
+              copy: copy,
+              flow: exporter == null
+                  ? null
+                  : exporter!
+                  ? TradeFlow.export
+                  : TradeFlow.import,
+            ),
             if (live)
               ContentPanel(
                 children: [

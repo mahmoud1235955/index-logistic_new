@@ -81,12 +81,12 @@ export class CommunityService {
 
   async posts(raw: unknown) {
     const input = parse(z.strictObject({ kind: kind.optional(), country: country.optional(), sector: sector.optional(),
-      tradeDirection: tradeDirection.optional(), product: text(120).optional(), after: uuid.optional() }), raw);
+      tradeDirection: tradeDirection.optional(), product: text(120).optional(), after: uuid.optional(), post: uuid.optional() }), raw);
     const { kind: type, country: whereCountry, sector: whereSector, product, after } = input;
     const matches = product ? product.replace(/[\\%_]/g, '\\$&') : undefined;
     const rows = await this.db.communityPost.findMany({ where: {
       ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, tradeDirection: input.tradeDirection,
-      id: after ? { gt: after } : undefined,
+      id: input.post || after ? { equals: input.post, gt: after } : undefined,
       product: matches ? { contains: matches, mode: 'insensitive' } : undefined,
       organization: matches ? { NOT: { commercialProfile: commercialRole('importer') } } : undefined,
     }, select: { ...publicPost, organization: { select: { commercialProfile: { select: { role: true, secondaryRole: true } } } } },

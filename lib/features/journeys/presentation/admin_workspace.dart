@@ -12,11 +12,13 @@ import '../../claims/presentation/evidence_screen.dart';
 import '../../claims/presentation/claims_screen.dart';
 import '../../community/domain/community_repository.dart';
 import '../../community/presentation/community_screen.dart';
+import '../../directory/domain/trade_explorer_repository.dart';
 import '../../monetization/domain/commercial_repository.dart';
 import '../../monetization/presentation/billing_admin_screen.dart';
 import '../../monetization/presentation/disclosure_screen.dart';
 import '../../monetization/presentation/notification_templates_screen.dart';
 import '../../data_import/presentation/import_workspace.dart';
+import 'trade_explorer_admin.dart';
 import '../domain/local_workspace.dart';
 import 'commercial_board.dart';
 import 'workspace_widgets.dart';
@@ -81,6 +83,13 @@ class AdminWorkspace extends StatelessWidget {
       ),
       AdaptiveGrid(
         children: [
+          if (context.read<CommercialRepository?>() != null &&
+              context.read<TradeExplorerRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local('Trade data imports', 'استيراد بيانات التجارة'),
+              onTap: () =>
+                  openWorkspace(context, TradeExplorerAdmin(copy: copy)),
+            ),
           if (context.read<CommercialRepository?>() != null) ...[
             WorkspaceLink(
               label: copy.local(

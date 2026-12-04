@@ -29,6 +29,7 @@ class HealthController {
         this.database.evidenceDocument.findFirst({ select: { id: true } }),
         this.database.subscriptionPlan.findFirst({ select: { id: true } }),
         this.database.notificationDelivery.findFirst({ select: { id: true } }),
+        this.database.tradeExplorerBatch.findFirst({ select: { id: true } }),
       ]);
       return { status: 'ready', database: 'up' };
     } catch {

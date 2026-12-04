@@ -1,0 +1,38 @@
+name: index-logistics-contabo-staging
+
+services:
+  api:
+    ports: !reset []
+    environment:
+      M7_PAYMOB_SANDBOX: "0"
+      M7_NATIVE_SANDBOX: "0"
+      M7_DEVICE_REGISTRATION: "0"
+      M7_TEST_DELIVERY: "0"
+      M7_TEST_EMAIL: "0"
+  web:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;", "-c", "/etc/nginx/staging.conf"]
+    user: "101:101"
+    networks: [ingress]
+    ports:
+      - "127.0.0.1:18765:8080"
+    volumes:
+      - type: bind
+        source: ./deploy/staging-nginx.conf
+        target: /etc/nginx/staging.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INDEX_STAGING_WEB_ROOT:?Set the staged Flutter web artifact path}
+        target: /srv/index-web
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]

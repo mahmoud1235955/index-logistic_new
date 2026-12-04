@@ -10,17 +10,42 @@ import '../../home/domain/sector.dart';
 import '../../search/domain/search_repository.dart';
 import '../domain/company.dart';
 import '../domain/directory_repository.dart';
+import '../domain/trade_explorer_repository.dart';
 
 class HttpDirectoryRepository
     implements
         DirectoryRepository,
         CategoryRepository,
         HomeRepository,
+        TradeExplorerRepository,
         SearchRepository {
   HttpDirectoryRepository(this.baseUrl, this.client);
 
   final Uri baseUrl;
   final http.Client client;
+
+  @override
+  Future<TradePage> tradeCountries(Map<String, String> filters) =>
+      _tradePage('trade-explorer/countries', filters);
+
+  @override
+  Future<TradePage> tradeDashboard(
+    String country,
+    TradeFlow flow,
+    TradeTab tab,
+    Map<String, String> filters,
+  ) => _tradePage(
+    'trade-explorer/countries/$country/${flow.name}/${tab.name}',
+    filters,
+  );
+
+  Future<TradePage> _tradePage(String path, Map<String, String> filters) async {
+    final response = await _get(path, filters);
+    return (
+      rows: _rows(response['data']).toList(),
+      next: response['nextCursor'] as String?,
+    );
+  }
 
   @override
   List<ServiceCategory> categories = const [];

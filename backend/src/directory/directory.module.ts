@@ -6,11 +6,13 @@ import { DirectoryAccess, DirectoryReviewController, ManageDirectoryController }
 import { PublicDirectoryController } from './public-directory.controller';
 import { ReferenceController } from './reference.controller';
 import { ReferenceImportController, ReferenceImportGuard } from './reference-import.controller';
+import { TradeExplorerController, TradeExplorerService } from './trade-explorer.controller';
+import { TradeExplorerImportController } from './trade-explorer-import.controller';
 
 @Module({
   imports: [DatabaseModule, IdentityModule, SearchModule],
-  controllers: [PublicDirectoryController, ManageDirectoryController, DirectoryReviewController, ReferenceController, ReferenceImportController],
-  providers: [DirectoryAccess, ReferenceImportGuard],
+  controllers: [PublicDirectoryController, ManageDirectoryController, DirectoryReviewController, ReferenceController, ReferenceImportController, TradeExplorerController, TradeExplorerImportController],
+  providers: [DirectoryAccess, ReferenceImportGuard, TradeExplorerService],
   exports: [DirectoryAccess],
 })
 export class DirectoryModule {}

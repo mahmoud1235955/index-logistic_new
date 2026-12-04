@@ -56,3 +56,100 @@ Company data import is available under the Flutter administration menu. Use UTF-
    For approved isolated native billing tests only, set `M7_NATIVE_SANDBOX=1`. For Play Billing provide `M7_PLAY_PACKAGE_NAME`, `M7_PLAY_PRODUCT_ID`, and `M7_PLAY_ACCESS_TOKEN_FILE` containing a short-lived token with the `androidpublisher` scope and access to the test app. Use Play license testers. For StoreKit provide `M7_APP_STORE_BUNDLE_ID`, `M7_APP_STORE_PRODUCT_ID`, `M7_APP_STORE_KEY_ID`, `M7_APP_STORE_ISSUER_ID`, `M7_APP_STORE_KEY_FILE` containing the App Store Connect signing key, and `M7_APP_STORE_ROOT_CA_FILE` containing the trusted Apple DER root certificate. Use an App Store sandbox tester and a signed iOS build on macOS. Verify purchase, restore, renewal, and revoked purchase reporting before approval. Native test entitlement changes require server verification, and native receipts remain store-issued. Production store activation and unattended store lifecycle reconciliation require a separate approval and verified delivery from App Store Server Notifications and Google Play RTDN.
 5. Keep external delivery disabled by default. For isolated synthetic delivery testing, use `M7_TEST_DELIVERY=1` plus `M7_TEST_EMAIL=1` for local Mailpit. Push requires `M7_DEVICE_REGISTRATION=1`, the existing private-storage key (`M6_KEY_FILE` or development-only `M6_KEY`), `M7_TEST_FCM_PROJECT` and `M7_TEST_FCM_ACCESS_TOKEN_FILE` pointing to a short-lived OAuth token with the FCM scope. Build a dedicated test app with `INDEX_TEST_PUSH=true`, `INDEX_FCM_API_KEY`, `INDEX_FCM_APP_ID`, `INDEX_FCM_SENDER_ID`, and `INDEX_FCM_PROJECT` as `--dart-define` values. For iOS also supply `INDEX_FCM_IOS_BUNDLE_ID`, APNs credentials and Push Notifications capability. For Web supply `INDEX_FCM_VAPID_KEY` and serve an official Firebase Messaging service worker configured for the same test project at `/firebase-messaging-sw.js`. Register through Notification preferences after granting platform permission. Rotate a test token, revoke it, and verify `NotificationDelivery` transitions in the staging database. The worker accepts only verified `example.test` recipients. Production sender/relay credentials, FCM IAM authorization and device end-to-end approval remain separate prerequisites.
 6. Before any production migration, back up and rehearse restoration, and review the migrations against a private staging database. With `M6_POSTGRES_PASSWORD_FILE`, `M6_DATABASE_URL_FILE`, `M6_MIGRATION_DATABASE_URL_FILE`, and `M6_SECURITY_KEY_FILE` pointing to private files, run `docker compose -f compose.production.yaml config --quiet`. To prepare images on an approved staging host run `docker compose -f compose.production.yaml build migrate api`. Keep database and Mailpit ports private and confirm loopback API bindings. Stage the release web artifact separately. Obtain explicit owner approval before changing the production community gate, configuring live payments or external delivery, or deploying to Contabo.
+
+## Global Trade Explorer staging
+
+Apply `npm run db:migrate` to the isolated synthetic database before starting the API. Explorer routes reject production requests. To expose Explorer in a private Flutter release build, use `--dart-define=INDEX_TRADE_EXPLORER=true` with the approved staging API URL. Keep this flag absent from customer builds.
+
+1. Publish the country and product reference records, assign country regions through `PUT /api/v1/trade-explorer/admin/countries/:code/region`, and confirm the product-to-HS classifications for the period being imported.
+2. With fresh MFA and the directory-reviewer role, open **Trade data imports** in Administration and upload UTF-8 CSV or single-sheet XLSX. Enter the publication license reference. Use the canonical headers below or pass a JSON column mapping from canonical names to sheet headers.
+3. An independent directory reviewer inspects the draft and confirms the evidence and publication license before publishing. Withdrawal immediately hides the batch without deleting its rows.
+
+| Row type | Required canonical headers | Optional canonical headers |
+| --- | --- | --- |
+| `national` | `type, reporterCode, direction, originCode, destinationCode, productId, hsCodeId, periodStart, periodEnd, source` | `value, currency` and `quantity, unit` as pairs |
+| `company` | `type, originCode, destinationCode, productId, hsCodeId, companyId, companyRole, observedOn, source, sourceReference` | `postId` for a published, consented importer contact post belonging to the same organization |
+
+Use ISO country codes, UUIDs from the approved reference catalog, and `YYYY-MM-DD` dates. The reporting country is the destination for imports and the origin for exports. Company evidence requires an explicit supplier or importer role matching the corresponding route country and an approved commercial profile. A protected importer result links only to the existing M7 community flow when consent permits it. Product and partner statistics come from reviewed national rows. Company results require their own independently reviewed evidence.
+
+The focused backend checks run with `node --env-file=.env --test --test-concurrency=1 test/trade-explorer.test.cjs test/commercial-chat.test.cjs` against a dedicated synthetic database. From the Flutter root run `flutter test test/global_trade_explorer_test.dart test/community_cubit_test.dart test/monetization_widget_test.dart`.
+
+## Restricted Contabo staging on Ubuntu 24.04
+
+Run this procedure only after deployment approval. Use Docker Engine 28 or later and Compose 2.24.4 or later. The staging profile exposes the web proxy on VPS loopback for SSH forwarding. PostgreSQL, the NestJS service, and the migration job have no published ports. Mailpit is absent. Keep provider credentials out of staging. The release retains the production gates for Explorer, commercial interactions, payments and external notifications.
+
+From the Windows checkout, build and transfer the committed source and compiled site. Replace `DEPLOY_USER@CONTABO_HOST` with the approved SSH account and host.
+
+```powershell
+flutter build web --release --dart-define=INDEX_API_URL=/api/v1/ --output=build/contabo-staging-web
+git archive --format=tar --output=build/index-staging-source.tar HEAD
+tar -cf build/index-staging-web.tar -C build/contabo-staging-web .
+scp build/index-staging-source.tar build/index-staging-web.tar DEPLOY_USER@CONTABO_HOST:/tmp/
+ssh DEPLOY_USER@CONTABO_HOST
+```
+
+On the VPS, run the following in a root Bash shell (`sudo -i`). Use a new staging directory and a new Compose database volume. The commands stop if the staging directory or volume already exists.
+
+```bash
+set -euo pipefail
+docker version --format '{{.Server.Version}}'
+docker compose version
+stage=/srv/index-logistics-staging
+test ! -e "$stage"
+if docker volume inspect index-logistics-contabo-staging_database >/dev/null 2>&1; then
+  exit 1
+fi
+install -d -m 0755 "$stage/src" "$stage/web"
+install -d -m 0700 "$stage/private"
+tar -xf /tmp/index-staging-source.tar -C "$stage/src"
+tar -xf /tmp/index-staging-web.tar -C "$stage/web"
+chmod -R a+rX "$stage/web"
+umask 077
+cp "$stage/src/backend/.env.staging.example" "$stage/private/compose.env"
+db_password=$(openssl rand -hex 32)
+app_password=$(openssl rand -hex 32)
+printf '%s\n' "$db_password" > "$stage/private/postgres-password"
+printf 'postgresql://index_logistics:%s@db:5432/index_logistics\n' "$db_password" > "$stage/private/migration-db-url"
+printf 'postgresql://index_staging_app:%s@db:5432/index_logistics\n' "$app_password" > "$stage/private/runtime-db-url"
+openssl rand -base64 32 > "$stage/private/security-key"
+chmod 0444 "$stage/private/"{postgres-password,migration-db-url,runtime-db-url,security-key}
+
+cd "$stage/src/backend"
+dc() { docker compose --env-file "$stage/private/compose.env" -f compose.production.yaml -f compose.staging.yaml "$@"; }
+dc config --quiet
+dc build migrate api
+dc up -d --wait db
+{
+  printf "CREATE ROLE index_staging_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '%s';\n" "$app_password"
+  cat <<'SQL'
+GRANT CONNECT ON DATABASE index_logistics TO index_staging_app;
+GRANT USAGE ON SCHEMA public TO index_staging_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE index_logistics IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO index_staging_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE index_logistics IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO index_staging_app;
+SQL
+} | dc exec -T db psql -v ON_ERROR_STOP=1 -U index_logistics -d index_logistics
+unset db_password app_password
+dc run --rm --no-deps migrate
+dc exec -T db psql -v ON_ERROR_STOP=1 -U index_logistics -d index_logistics \
+  -c 'REVOKE ALL ON TABLE "_prisma_migrations" FROM index_staging_app;'
+dc up -d --wait --no-deps api
+dc up -d --wait --no-deps web
+dc ps
+curl -fsS http://127.0.0.1:18765/api/v1/health/ready
+curl -fsS -o /dev/null http://127.0.0.1:18765/
+test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18765/api/v1/trade-explorer/countries)" = 503
+test "$(dc port web 8080)" = 127.0.0.1:18765
+test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$(dc ps -q db)")" = 0
+test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$(dc ps -q api)")" = 0
+ss -lnt
+```
+
+From the workstation, open the SSH tunnel and visit `http://127.0.0.1:8765/`.
+
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L 8765:127.0.0.1:18765 DEPLOY_USER@CONTABO_HOST
+```
+
+After approval and startup, verify from a separate host that the VPS public address does not accept connections on 18765, 3000, 5432 or 8025. Keep the existing SSH access restrictions. When replacing the API container, restart the web proxy to refresh its upstream address.

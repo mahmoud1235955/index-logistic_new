@@ -12,11 +12,25 @@ class HttpCommercialRepository
         CommercialRepository,
         NotificationUpdates,
         PaymentReceipts,
-        DeviceControls {
+        DeviceControls,
+        TradeBatchUpload {
   HttpCommercialRepository(this.auth) {
     auth.beforeSignOut = disableDevicePush;
   }
   final HttpAuthRepository auth;
+
+  @override
+  Future<CommercialRecord> stageTradeBatch(
+    String name,
+    Uint8List bytes,
+    String license,
+    String mapping,
+  ) => auth.requestWithSession(
+    'trade-explorer/admin/batches',
+    (url) => http.MultipartRequest('POST', url)
+      ..fields.addAll({'licenseReference': license, 'mapping': mapping})
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name)),
+  );
   late final _devices = DeviceNotifications(this);
 
   @override
