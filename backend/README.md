@@ -122,6 +122,7 @@ install -m 0600 /tmp/index-functional-bundle.tar.gz "$release/bundle.tar.gz"
 printf '%s  %s\n' "$sha" "$release/bundle.tar.gz" | sha256sum -c -
 tar -xOzf "$release/bundle.tar.gz" src/backend/deploy/functional-stage.sh > "$release/install.sh"
 bash -n "$release/install.sh"
+bash "$release/install.sh" preflight
 systemd-run --unit="index-functional-install-$(date +%s)" /bin/bash "$release/install.sh" install "$release/bundle.tar.gz" "$sha"
 journalctl -u 'index-functional-install-*' -n 100 --no-pager
 ```

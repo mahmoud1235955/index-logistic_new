@@ -29,6 +29,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Unable to archive committed backend sources.' }
     tar.exe -xf $sources -C $pack
     if ($LASTEXITCODE -ne 0) { throw 'Unable to extract committed backend sources.' }
+    foreach ($script in Get-ChildItem -LiteralPath (Join-Path $pack 'src') -Filter '*.sh' -Recurse -File) {
+        if ([Array]::IndexOf([IO.File]::ReadAllBytes($script.FullName), [byte]13) -ge 0) {
+            throw "Shell script contains carriage returns: $($script.Name)"
+        }
+    }
     [IO.File]::WriteAllText((Join-Path $pack 'source-revision.txt'), "$Revision`n")
     Copy-Item -LiteralPath $site -Destination (Join-Path $pack 'web') -Recurse
     tar.exe -czf $archivePath -C $pack source-revision.txt src web

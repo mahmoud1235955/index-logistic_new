@@ -6,6 +6,37 @@ root=/srv/index-logistics-functional
 project=index-logistics-functional
 port=18766
 url="http://127.0.0.1:$port"
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+check_host() {
+  local version major disk cpus memory
+  version=$(docker version --format '{{.Server.Version}}') || fail 'Cannot read the Docker Engine server version.'
+  [[ $version =~ ^([1-9][0-9]{0,3})\. ]] || fail "Unrecognized Docker Engine server version: $version"
+  major=${BASH_REMATCH[1]}
+  (( major >= 28 )) || fail "Docker Engine 28 or later is required (found $version)."
+  docker compose version || fail 'Docker Compose is required.'
+  disk=$(df -Pm "$1" | awk 'NR==2 {print $4}') || fail 'Cannot measure free disk space.'
+  cpus=$(nproc) || fail 'Cannot determine the available CPU count.'
+  memory=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo) || fail 'Cannot read host memory.'
+  [[ $disk =~ ^[0-9]+$ && $disk -ge 10240 ]] || fail 'At least 10240 MiB of free disk space is required.'
+  [[ $cpus =~ ^[0-9]+$ && $cpus -ge 4 ]] || fail 'At least four CPUs are required.'
+  [[ $memory =~ ^[0-9]+$ && $memory -ge 7340032 ]] || fail 'At least 7 GiB of host RAM is required.'
+  printf 'Preflight passed: Docker %s, %s CPUs, %s KiB RAM, %s MiB free.\n' "$version" "$cpus" "$memory" "$disk"
+}
+
+check_port() {
+  local listeners
+  listeners=$(ss -H -ltn "sport = :$port") || fail 'Cannot check listening sockets.'
+  [[ -z $listeners ]] || fail "Functional loopback port $port is already in use."
+}
+
+if [[ ${1:-} == preflight && $# == 1 ]]; then
+  check_host /srv
+  check_port
+  exit
+fi
+
 [[ $(id -u) == 0 ]] || { echo 'Run this script from a root systemd unit.' >&2; exit 1; }
 install -d -m 0755 "$root"
 exec 9>"$root/deploy.lock"
@@ -17,15 +48,11 @@ if [[ ${1:-} == stop ]]; then
   exit
 fi
 
-[[ $# == 3 && $1 == install && $3 =~ ^[a-f0-9]{64}$ ]] || { echo 'Usage: install BUNDLE SHA256 | stop' >&2; exit 2; }
+[[ $# == 3 && $1 == install && $3 =~ ^[a-f0-9]{64}$ ]] || { echo 'Usage: preflight | install BUNDLE SHA256 | stop' >&2; exit 2; }
 archive=$(realpath -- "$2")
 sha=$3
 printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
-[[ $(docker version --format '{{.Server.Version}}' | cut -d. -f1) -ge 28 ]]
-docker compose version
-[[ $(df -Pm "$root" | awk 'NR==2 {print $4}') -ge 10240 ]]
-[[ $(nproc) -ge 4 ]]
-[[ $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) -ge 7340032 ]]
+check_host "$root"
 restricted_ids() {
   docker ps -aq --filter label=com.docker.compose.project=index-logistics-contabo-staging | sort
 }
@@ -40,7 +67,7 @@ else
     echo 'Existing functional volume needs operator review.' >&2
     exit 1
   fi
-  [[ -z $(ss -H -ltn "sport = :$port") ]] || { echo 'Functional loopback port is already in use.' >&2; exit 1; }
+  check_port
   printf '%s\n' "$sha" > "$root/release.sha256"
 fi
 
