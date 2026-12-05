@@ -48,7 +48,10 @@ if [[ ${1:-} == stop ]]; then
   exit
 fi
 
-[[ $# == 3 && $1 == install && $3 =~ ^[a-f0-9]{64}$ ]] || { echo 'Usage: preflight | install BUNDLE SHA256 | stop' >&2; exit 2; }
+if ! [[ ${3:-} =~ ^[a-f0-9]{64}$ ]] ||
+    ! { [[ $# == 3 && $1 == install ]] || [[ $# == 4 && $1 == recover && $4 =~ ^[a-f0-9]{64}$ && $4 != "$3" ]]; }; then
+  fail 'Usage: preflight | install BUNDLE SHA256 | recover BUNDLE SHA256 PREVIOUS_SHA256 | stop'
+fi
 archive=$(realpath -- "$2")
 sha=$3
 printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
@@ -57,6 +60,47 @@ restricted_ids() {
   docker ps -aq --filter label=com.docker.compose.project=index-logistics-contabo-staging | sort
 }
 restricted_before=$(restricted_ids)
+private="$root/private"
+
+extract_release() {
+  unpack=$(mktemp -d "$root/unpack.XXXXXX")
+  tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$unpack"
+  test -s "$unpack/src/backend/compose.functional.yaml"
+  test -s "$unpack/web/index.html"
+  test -s "$unpack/web/main.dart.js"
+  # These two trees contain code and public assets only. The secret directory keeps mode 0700.
+  chmod -R a+rX "$unpack/src" "$unpack/web"
+}
+
+if [[ $1 == recover ]]; then
+  [[ -f "$root/release.sha256" ]] || fail 'No existing functional release to recover.'
+  current=$(cat "$root/release.sha256")
+  [[ $current == "$4" || $current == "$sha" ]] || fail 'The existing release does not match the supplied previous checksum.'
+  if [[ $current == "$4" ]]; then
+    check_port
+    for service in api web; do
+      running=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service")
+      [[ -z $running ]] || fail "Stop the functional $service before recovery."
+    done
+    docker volume inspect "${project}_functional_database" >/dev/null || fail 'Expected functional database volume is missing.'
+    for secret in postgres-password runtime-password migration-db-url runtime-db-url security-key fixture-password compose.env; do
+      [[ -s "$private/$secret" ]] || fail "Existing functional $secret is missing."
+    done
+    extract_release
+    backup="$root/recovery-$4"
+    install -d -m 0700 "$backup"
+    for part in src web; do
+      if [[ ! -e "$backup/$part" ]]; then mv -T -- "$root/$part" "$backup/$part"; fi
+      if [[ ! -e "$root/$part" ]]; then mv -T -- "$unpack/$part" "$root/$part"; fi
+    done
+    compose_env=$(mktemp "$private/compose.XXXXXX")
+    printf 'INDEX_FUNCTIONAL_ROOT=%s\nINDEX_FUNCTIONAL_RELEASE=%s\n' "$root" "${sha:0:12}" > "$compose_env"
+    mv -T -- "$compose_env" "$private/compose.env"
+    marker=$(mktemp "$root/release.XXXXXX")
+    printf '%s\n' "$sha" > "$marker"
+    mv -T -- "$marker" "$root/release.sha256"
+  fi
+fi
 
 # Keep one release per root. On interruption rerun the same verified bundle.
 if [[ -f "$root/release.sha256" ]]; then
@@ -72,19 +116,13 @@ else
 fi
 
 if [[ ! -e "$root/src" || ! -e "$root/web" ]]; then
-  unpack=$(mktemp -d "$root/unpack.XXXXXX")
-  tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$unpack"
-  test -s "$unpack/src/backend/compose.functional.yaml"
-  test -s "$unpack/web/index.html"
-  test -s "$unpack/web/main.dart.js"
-  chmod -R a+rX "$unpack/web"
+  extract_release
   for part in src web; do
     if [[ ! -e "$root/$part" ]]; then mv -T -- "$unpack/$part" "$root/$part"; fi
   done
 fi
 
 install -d -m 0700 "$root/private"
-private="$root/private"
 write_once() {
   if [[ ! -s "$private/$1" ]]; then
     local file

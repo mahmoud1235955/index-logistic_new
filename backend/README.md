@@ -127,6 +127,19 @@ systemd-run --unit="index-functional-install-$(date +%s)" /bin/bash "$release/in
 journalctl -u 'index-functional-install-*' -n 100 --no-pager
 ```
 
+For a partial installation that reached PostgreSQL setup but failed before the API or web service started, use the replacement bundle's installer with `recover`. Supply the known previous bundle SHA-256. Recovery checks the installed checksum, rejects running functional API and web containers, and requires the existing functional volume and secret files. It saves the previous source and web trees under `/srv/index-logistics-functional/recovery-<previous-sha256>`. The installer reuses the database volume and credentials. After an interrupted recovery, retry the same verified bundle and checksum pair.
+
+```bash
+old_sha=$(cat /srv/index-logistics-functional/release.sha256)
+backup=$(mktemp /var/lib/index-functional-release/db-before-recovery.XXXXXX)
+docker exec index-logistics-functional-db-1 pg_dump -Fc -U index_functional_owner -d index_logistics_functional_test > "$backup"
+test -s "$backup"
+sha256sum "$backup"
+unit="index-functional-recover-$(date +%s)"
+systemd-run --unit="$unit" /bin/bash "$release/install.sh" recover "$release/bundle.tar.gz" "$sha" "$old_sha"
+journalctl -fu "$unit"
+```
+
 Use a second local port to preserve the original staging tunnel.
 
 ```cmd
