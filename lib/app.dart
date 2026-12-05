@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import 'core/functional_testing.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app/cubit/app_cubit.dart';
@@ -96,7 +98,8 @@ class IndexLogisticsApp extends StatelessWidget {
     }
     if (directory case final TradeExplorerRepository explorer
         when !kReleaseMode ||
-            const bool.fromEnvironment('INDEX_TRADE_EXPLORER')) {
+            (functionalTesting &&
+                const bool.fromEnvironment('INDEX_TRADE_EXPLORER'))) {
       app = RepositoryProvider<TradeExplorerRepository>.value(
         value: explorer,
         child: app,
@@ -197,7 +200,30 @@ class _IndexLogisticsAppView extends StatelessWidget {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           builder: (context, child) => Directionality(
             textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-            child: child ?? const SizedBox.shrink(),
+            child: functionalTesting
+                ? Column(
+                    children: [
+                      Material(
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                        child: SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Center(
+                              child: Text(
+                                isArabic
+                                    ? 'بيئة الاختبار الوظيفي · بيانات اصطناعية'
+                                    : 'Functional testing environment · Synthetic data',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: child ?? const SizedBox.shrink()),
+                    ],
+                  )
+                : child ?? const SizedBox.shrink(),
           ),
           routes: {
             '/home': (_) => _HomeDestination(homeRepository: homeRepository),

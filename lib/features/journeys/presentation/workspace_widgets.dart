@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_copy.dart';
+import '../../../core/functional_testing.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../../core/widgets/workspace_header.dart';
@@ -9,10 +10,15 @@ export '../../../core/widgets/workspace_header.dart';
 
 extension WorkspaceCopy on AppCopy {
   String local(String english, String arabic) => isArabic ? arabic : english;
-  String get localPreview => local(
-    'Local preview · Demonstration data',
-    'معاينة محلية · بيانات توضيحية',
-  );
+  String get localPreview => functionalTesting
+      ? local(
+          'Functional testing environment · Synthetic data',
+          'بيئة الاختبار الوظيفي · بيانات اصطناعية',
+        )
+      : local(
+          'Local preview · Demonstration data',
+          'معاينة محلية · بيانات توضيحية',
+        );
 }
 
 Future<void> openWorkspace(BuildContext context, Widget page) =>

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { Database } from '../database';
+import { functionalTesting } from '../config';
 import { AuthService } from '../identity/auth.service';
 import { fail, parse, uuid } from '../identity/security';
 import { BillingService, sandboxProvider } from './billing.service';
@@ -94,6 +95,7 @@ export class BillingAdminController {
 
   @Post('orders/:id/reconcile')
   async reconcile(@Headers('authorization') header: string | undefined, @Param('id') raw: string) {
+    if (functionalTesting()) fail(503, 'PAYMENT_PROVIDER_DISABLED');
     const actorId = await this.actor(header);
     const provider = sandboxProvider(process.env);
     if (!provider) fail(503, 'PAYMENT_PROVIDER_DISABLED');

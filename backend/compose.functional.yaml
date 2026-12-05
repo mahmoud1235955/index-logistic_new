@@ -1,0 +1,105 @@
+name: index-logistics-functional
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: index_logistics_functional_test
+      POSTGRES_USER: index_functional_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - functional_database:/var/lib/postgresql/data
+    networks: [data]
+    cpus: 1
+    mem_limit: 768m
+    shm_size: 128m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "index_functional_owner", "-d", "index_logistics_functional_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  migrate:
+    build:
+      context: .
+      target: migration
+    secrets:
+      - source: migration_database_url
+        target: database_url
+    networks: [data]
+    cpus: 1
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+  seed:
+    image: index-logistics-functional-api:${INDEX_FUNCTIONAL_RELEASE:?Set the release ID}
+    entrypoint: ["node", "/app/seed-functional.cjs"]
+    secrets: [migration_database_url, fixture_password]
+    networks: [data]
+    cpus: 0.75
+    mem_limit: 512m
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  api:
+    image: index-logistics-functional-api:${INDEX_FUNCTIONAL_RELEASE:?Set the release ID}
+    build:
+      context: .
+      target: functional-runtime
+    environment:
+      M6_KEY_FILE: /run/secrets/security_key
+    secrets: [database_url, security_key]
+    networks: [data, application]
+    cpus: 1
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  web:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;", "-c", "/etc/nginx/staging.conf"]
+    user: "101:101"
+    networks: [application, tunnel]
+    ports:
+      - "127.0.0.1:18766:8080"
+    volumes:
+      - ./deploy/staging-nginx.conf:/etc/nginx/staging.conf:ro
+      - type: bind
+        source: ${INDEX_FUNCTIONAL_ROOT:?Set the isolated root}/web
+        target: /srv/index-web
+        read_only: true
+        bind:
+          create_host_path: false
+    cpus: 0.5
+    mem_limit: 128m
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+networks:
+  data:
+    internal: true
+  application:
+    internal: true
+  tunnel: {}
+volumes:
+  functional_database:
+secrets:
+  postgres_password:
+    file: ${INDEX_FUNCTIONAL_ROOT}/private/postgres-password
+  migration_database_url:
+    file: ${INDEX_FUNCTIONAL_ROOT}/private/migration-db-url
+  database_url:
+    file: ${INDEX_FUNCTIONAL_ROOT}/private/runtime-db-url
+  security_key:
+    file: ${INDEX_FUNCTIONAL_ROOT}/private/security-key
+  fixture_password:
+    file: ${INDEX_FUNCTIONAL_ROOT}/private/fixture-password

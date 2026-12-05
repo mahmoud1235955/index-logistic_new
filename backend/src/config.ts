@@ -1,4 +1,18 @@
+import { readFileSync } from 'node:fs';
+
 export const environment = Symbol('environment');
+export const functionalDatabase = 'index_logistics_functional_test';
+const runtimeFile = '/app/.index-runtime';
+export const functionalTesting = () => process.env.INDEX_FUNCTIONAL_TEST === '1';
+
+export function runtimeProfile(): string | undefined {
+  try {
+    return readFileSync(runtimeFile, 'utf8').trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
 
 export interface Environment {
   port: number;
@@ -8,7 +22,7 @@ export interface Environment {
   bindHost: string;
 }
 
-export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
+export function readEnvironment(env: NodeJS.ProcessEnv, profile = runtimeProfile()): Environment {
   const mode = env.NODE_ENV ?? 'development';
   if (!['development', 'test', 'production'].includes(mode)) {
     throw new Error('NODE_ENV must be development, test or production');
@@ -20,6 +34,16 @@ export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
   const databaseUrl = env.DATABASE_URL;
   const url = databaseUrl ? URL.parse(databaseUrl) : null;
   const container = env.INDEX_CONTAINER === '1';
+  const functional = env.INDEX_FUNCTIONAL_TEST === '1';
+  if ((profile && !['production', 'functional'].includes(profile)) ||
+      (profile === 'production' && (!container || mode !== 'production' || functional)) ||
+      (profile === 'functional' && (!container || !functional || mode !== 'test')) ||
+      (container && !profile) || (functional && profile !== 'functional') ||
+      (functional && (url?.pathname !== '/' + functionalDatabase || url.username !== 'index_functional_app' ||
+        !['', '5432'].includes(url.port) || url.search || url.hash ||
+        Object.entries(env).some(([key, value]) => key.startsWith('M7_') && value && value !== '0')))) {
+    throw new Error('NODE_ENV must match the immutable image profile and its isolated database and provider settings');
+  }
   const databaseHosts = container ? ['db'] : ['127.0.0.1', 'localhost', '[::1]'];
   if (!databaseUrl || !url || !['postgres:', 'postgresql:'].includes(url.protocol) ||
       !databaseHosts.includes(url.hostname) ||

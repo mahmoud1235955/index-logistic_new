@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database';
+import { functionalTesting } from '../config';
 import type { EmailPurpose } from '../generated/prisma/client';
 import { digest, expiresIn, fail, issueToken, matchesPassword, passwordHash } from './security';
 import { StaffMfa, hasStaffRole, staffFlags, staffMfaValid } from './staff-mfa';
@@ -21,7 +22,7 @@ export class AuthService {
 
   private requireChallengeDelivery() {
     // This gate is checked before consulting any account or creating data.
-    if (process.env.NODE_ENV === 'production') fail(503, 'EMAIL_UNAVAILABLE');
+    if (process.env.NODE_ENV === 'production' || functionalTesting()) fail(503, 'EMAIL_UNAVAILABLE');
   }
 
   async register(input: { email: string; name: string; password: string }) {

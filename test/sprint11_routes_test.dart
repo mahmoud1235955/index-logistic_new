@@ -57,7 +57,7 @@ void main() {
           home: LeopardWorkspace(copy: copy, workspace: local),
         ),
       );
-      final feed = find.text('Feed trade preparation');
+      final feed = find.text('Forage Platform');
       await tester.ensureVisible(feed);
       await tester.pumpAndSettle();
       await tester.tap(feed);

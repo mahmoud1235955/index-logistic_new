@@ -105,7 +105,10 @@ void main() {
       await tester.enterText(find.byType(TextField), 'no matching fixture');
       await tester.pumpAndSettle();
       expect(find.text('No matching results.'), findsOneWidget);
-      await tester.tap(find.text('Clear search'));
+      final clear = find.text('Clear search');
+      await Scrollable.ensureVisible(tester.element(clear), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(clear);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('sector-SEC-01')), findsOneWidget);
       expect(find.text('Northstar Freight'), findsOneWidget);
@@ -143,7 +146,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Home'));
+      final home = find.widgetWithText(FilledButton, 'Home');
+      await Scrollable.ensureVisible(tester.element(home), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(home);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-page-scroll')), findsOneWidget);
       await cubit.close();

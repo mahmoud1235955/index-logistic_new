@@ -48,28 +48,51 @@ class TradeExplorerLinks extends StatelessWidget {
     if (!section && context.read<TradeExplorerRepository?>() == null) {
       return const SizedBox.shrink();
     }
-    final links = Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      children: [
-        for (final direction in flow == null ? TradeFlow.values : [flow!])
-          FilledButton.icon(
-            key: ValueKey('trade-explorer-${direction.name}'),
-            icon: const Icon(Icons.public),
-            label: Text(_flowLabel(copy, direction)),
-            onPressed: () => openWorkspace(
-              context,
-              GlobalTradeExplorer(copy: copy, flow: direction),
-            ),
+    final buttons = [
+      for (final direction in flow == null ? TradeFlow.values : [flow!])
+        FilledButton.icon(
+          key: ValueKey('trade-explorer-${direction.name}'),
+          icon: const Icon(Icons.public),
+          label: Text(_flowLabel(copy, direction), textAlign: TextAlign.center),
+          style: section
+              ? FilledButton.styleFrom(minimumSize: const Size(0, 64))
+              : null,
+          onPressed: () => openWorkspace(
+            context,
+            GlobalTradeExplorer(copy: copy, flow: direction),
           ),
-      ],
-    );
-    if (!section) return links;
+        ),
+    ];
+    if (!section) return Wrap(spacing: 12, runSpacing: 8, children: buttons);
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: ContentPanel(
         title: copy.local('Global Trade Explorer', 'مستكشف التجارة العالمية'),
-        children: [links],
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final wide =
+                  constraints.maxWidth >=
+                  MediaQuery.textScalerOf(context).scale(360);
+              if (!wide) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: buttons,
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    for (final button in buttons) Expanded(child: button),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }

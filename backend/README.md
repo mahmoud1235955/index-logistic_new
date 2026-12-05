@@ -80,6 +80,113 @@ Set `LEOPARD_REVIEWER_IDS` to the comma-separated user UUIDs of owner-approved s
 
 Manage Forage products and companies through the existing catalog and directory workflows. The product buttons recognize published, reviewed directory names for Alfalfa (including Lucerne), Corn (including Maize), and Soybean Meal. Use the matching product IDs in the Trade Explorer CSV/XLSX import. Publish national statistics and company evidence through independent review. Supplier profiles use the directory. Eligible supplier offers and importer contact posts use the consented Community flow, with M7 identity protections and entitlement checks applied by the server.
 
+## Isolated functional testing on Ubuntu 24.04
+
+The standalone `compose.functional.yaml` uses project `index-logistics-functional`, PostgreSQL database `index_logistics_functional_test`, a dedicated volume, credentials and web root, and loopback web port `18766`. Its API and database join internal networks. Only the web proxy joins the tunnel-facing network. The long-running services have a combined limit of 2.5 CPUs and 1,408 MiB memory. The installer requires 10 GB of free disk for the release and image build. The migration and seed run sequentially. Coordinate the image build with other VPS work.
+
+The production image verifies its embedded profile before starting. The functional image requires its own profile, explicit test mode, the isolated database and role, and disabled M7 provider flags. The API rejects checkout, payment callbacks, native verification, reconciliation, and outward email challenge generation in this environment. Subscriptions use synthetic entitlements, and freight and community actions remain internal. The isolated proxy only publishes an IPv4 loopback port. Continue using the existing SSH account and tunnel restrictions.
+
+Build and package on Windows from a clean checkout of the approved commit with Flutter on PATH. The package archives the backend inputs directly from that commit and records its full hash in `source-revision.txt`.
+
+```cmd
+for /f %H in ('git rev-parse HEAD') do set "REV=%H"
+flutter pub get --offline
+flutter build web --release --no-pub --dart-define=INDEX_API_URL=/api/v1/ --dart-define=INDEX_FUNCTIONAL_TEST=true --dart-define=INDEX_TRADE_EXPLORER=true --output=build/functional-verification-web
+powershell -NoProfile -ExecutionPolicy Bypass -File backend\deploy\package-functional.ps1 -Revision %REV%
+certutil -hashfile build\index-functional-bundle.tar.gz SHA256
+```
+
+After explicit deployment approval, transfer the archive and log in to the VPS.
+
+```cmd
+scp build\index-functional-bundle.tar.gz indexadmin@77.216.185.183:/tmp/
+ssh indexadmin@77.216.185.183
+```
+
+On the VPS run `sudo -i`, then paste the following and enter the SHA-256 printed by Windows. The installation runs as a systemd unit and logs to the journal. If SSH disconnects, check the existing unit before retrying. A failed run can be retried with the same archive and hash after the unit exits. The installer rejects replacement bundles for the same installation.
+
+```bash
+set -euo pipefail
+nproc
+free -h
+df -h /srv
+docker version --format '{{.Server.Version}}'
+docker compose version
+ss -ltn 'sport = :18766'
+docker ps --filter label=com.docker.compose.project=index-logistics-contabo-staging
+read -r -p 'Verified release SHA-256: ' sha
+[[ "$sha" =~ ^[a-f0-9]{64}$ ]]
+install -d -m 0700 /var/lib/index-functional-release
+release=/var/lib/index-functional-release
+install -m 0600 /tmp/index-functional-bundle.tar.gz "$release/bundle.tar.gz"
+printf '%s  %s\n' "$sha" "$release/bundle.tar.gz" | sha256sum -c -
+tar -xOzf "$release/bundle.tar.gz" src/backend/deploy/functional-stage.sh > "$release/install.sh"
+bash -n "$release/install.sh"
+systemd-run --unit="index-functional-install-$(date +%s)" /bin/bash "$release/install.sh" install "$release/bundle.tar.gz" "$sha"
+journalctl -u 'index-functional-install-*' -n 100 --no-pager
+```
+
+Use a second local port to preserve the original staging tunnel.
+
+```cmd
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18081:127.0.0.1:18766 indexadmin@77.216.185.183
+```
+
+Open `http://127.0.0.1:18081/`. The root-only file `/srv/index-logistics-functional/private/fixture-password` holds the distinct passwords for `supplier`, `subscriber`, `importer`, `submitter` and `reviewer`, each under `@functional.example.test`. Staff enroll MFA using the existing UI. Treat the country names as geographic labels and the companies, trade values, HS classifications and entitlement as synthetic test data.
+
+| Acceptance path | Expected outcome |
+| --- | --- |
+| English and Arabic Home and Discover | Both same-size cards navigate in the chosen direction. The bilingual synthetic environment banner follows the selected language. |
+| Country and product filters | Search Egypt, Saudi Arabia, UAE, Germany, United States and China. Verify alfalfa, corn, soybean meal, grapes and furniture. Egypt has more than one results page for each direction. |
+| Partners and HS codes | Filter Egypt by US partner, corn HS prefix `1005`, and year. Reverse direction and compare reporting countries and results. |
+| Review and company privacy | Submit a separate draft as `submitter`. Self-approval fails. Approve as `reviewer` and test withdrawal. Egypt import / US / corn shows reviewed supplier evidence and a protected importer. Search by a protected company's name must reveal no match. |
+| Entitlements and consent | Compare `supplier` with `subscriber`. Use the consented importer post, test visibility through the second qualifying reply and the lock on the third, then revoke the synthetic entitlement or importer consent. |
+| Isolation | Confirm direct API payment routes return `503`. Verify readiness through SSH and check that public port `18766` is closed from outside the VPS. |
+| Future service coverage | Use the standard catalog, directory, community, admin, freight and calculator routes with synthetic fixtures. Record unseeded workflows separately. |
+
+On the VPS, verify the health endpoint, host bindings, and API egress routes from a root Bash shell.
+
+```bash
+set -euo pipefail
+root=/srv/index-logistics-functional
+cd "$root/src/backend"
+dc() { docker compose --env-file "$root/private/compose.env" -p index-logistics-functional -f compose.functional.yaml "$@"; }
+dc ps
+curl -fsS http://127.0.0.1:18766/api/v1/health/ready
+dc exec -T api node < deploy/verify-functional.cjs
+test "$(dc port web 8080)" = 127.0.0.1:18766
+for svc in api db; do
+  test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$(dc ps -q "$svc")")" = 0
+done
+dc exec -T api cat /proc/net/route | awk 'NR>1 && $2=="00000000"{bad=1} END{exit bad}'
+if dc exec -T api test -r /proc/net/ipv6_route; then
+  dc exec -T api cat /proc/net/ipv6_route | awk '$1=="00000000000000000000000000000000" && $2=="00" && $NF!="lo"{bad=1} END{exit bad}'
+fi
+ss -ltn 'sport = :18766'
+ip -6 -o addr show scope global
+```
+
+From Windows CMD, the tunnel request must succeed and the direct public request must fail. If the VPS has a public IPv6 address, repeat the direct request with its address in brackets and `curl.exe -6`.
+
+```cmd
+curl.exe --noproxy "*" --fail http://127.0.0.1:18081/api/v1/health/ready
+curl.exe --noproxy "*" --connect-timeout 5 -v http://77.216.185.183:18766/api/v1/health/ready
+```
+
+Rollback stops only the functional project and retains its volume, release and secrets. Capture the restricted container IDs before rollback and compare them afterwards.
+
+```bash
+set -euo pipefail
+restricted() { docker ps -q --filter label=com.docker.compose.project=index-logistics-contabo-staging | sort; }
+before=$(restricted)
+bash /var/lib/index-functional-release/install.sh stop
+test -z "$(docker ps -q --filter label=com.docker.compose.project=index-logistics-functional)"
+test -z "$(ss -H -ltn 'sport = :18766')"
+docker volume inspect index-logistics-functional_functional_database >/dev/null
+test "$(restricted)" = "$before"
+curl -fsS http://127.0.0.1:18765/api/v1/health/ready
+```
+
 ## Restricted Contabo staging on Ubuntu 24.04
 
 Run this procedure only after deployment approval. Use Docker Engine 28 or later and Compose 2.24.4 or later. The staging profile exposes the web proxy on VPS loopback for SSH forwarding. PostgreSQL, the NestJS service, and the migration job have no published ports. Mailpit is absent. Keep provider credentials out of staging. The release retains the production gates for Explorer, commercial interactions, payments and external notifications.

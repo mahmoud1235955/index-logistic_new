@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Module, Param, Post, Query, StreamableFile } from '@nestjs/common';
 import { DatabaseModule } from '../database';
+import { functionalTesting } from '../config';
 import { AuthService } from '../identity/auth.service';
 import { IdentityModule } from '../identity/identity.module';
 import { fail, parse, uuid } from '../identity/security';
@@ -22,6 +23,7 @@ class BillingController {
 
   @Post('native/:store/verify')
   async nativeVerification(@Headers('authorization') authorization: string | undefined, @Param('store') store: string, @Body() body: unknown) {
+    if (functionalTesting()) fail(503, 'PAYMENT_PROVIDER_DISABLED');
     return this.native.verify(await this.auth.identify(authorization), parse(storeName, store), body);
   }
 
@@ -45,6 +47,7 @@ class BillingController {
 
   @Post('organizations/:id/checkout')
   async checkout(@Headers('authorization') authorization: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    if (functionalTesting()) fail(503, 'PAYMENT_PROVIDER_DISABLED');
     const actor = await this.auth.identify(authorization);
     return this.billing.checkout(actor, parse(uuid, id), body, this.provider());
   }
@@ -56,6 +59,7 @@ class BillingController {
   }
 
   private provider() {
+    if (functionalTesting()) fail(503, 'PAYMENT_PROVIDER_DISABLED');
     const provider = sandboxProvider(process.env);
     if (!provider) fail(503, 'PAYMENT_PROVIDER_DISABLED');
     return provider;
