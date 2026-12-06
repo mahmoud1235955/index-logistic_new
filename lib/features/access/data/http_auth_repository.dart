@@ -114,18 +114,6 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
   }
 
   @override
-  Future<String> beginStaffEnrollment(String password) async =>
-      (await _authorized('POST', 'auth/staff-mfa/enroll', {
-            'password': password,
-          }))['secret']
-          as String;
-
-  @override
-  Future<void> confirmStaffEnrollment(String code) async {
-    await _authorized('POST', 'auth/staff-mfa/confirm', {'code': code});
-  }
-
-  @override
   Future<void> requestReset(String email) async {
     await _send('POST', 'auth/forgot-password', data: {'email': email});
   }

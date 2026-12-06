@@ -34,6 +34,4 @@ abstract interface class StaffMfaRepository {
     String password,
     String code,
   );
-  Future<String> beginStaffEnrollment(String password);
-  Future<void> confirmStaffEnrollment(String code);
 }

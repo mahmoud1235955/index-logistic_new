@@ -10,7 +10,6 @@ import 'features/monetization/data/http_commercial_repository.dart';
 import 'features/journeys/data/http_freight_repository.dart';
 import 'features/trade/data/http_tariffs.dart';
 import 'features/vehicle/data/http_vehicle_rules.dart';
-import 'features/data_import/data/http_import_repository.dart';
 import 'features/directory/data/http_directory_repository.dart';
 
 void main() {
@@ -35,7 +34,6 @@ void main() {
       tariffProvider: HttpTariffs(calculators),
       calculatorApi: calculators,
       vehicleRuleProvider: HttpVehicleRules(calculators),
-      importRepository: HttpImportRepository(auth),
       homeRepository: directory,
       categoryRepository: directory,
       directoryRepository: directory,

@@ -1,15 +1,17 @@
 import { readFile } from 'node:fs/promises';
+import { functionalMailbox } from '../config';
 
 type Message = { to: string; subject: string; text: string };
 
 export async function sendLocalChallenge(message: Message, transport = fetch) {
   const port = Number(process.env.MAILPIT_PORT ?? '8025');
+  const mailbox = functionalMailbox() ? 'http://mail:8025' : `http://127.0.0.1:${port}`;
   const body = JSON.stringify({ From: { Email: 'auth@index-logistics.test' }, To: [{ Email: message.to }],
     Subject: message.subject, Text: message.text });
   // A timed-out acknowledgement may still have delivered the original
   // message. Retry only locally and reuse exactly the same challenge.
   for (const timeout of [3000, 4500]) {
-    const delivery = await transport(`http://127.0.0.1:${port}/api/v1/send`, {
+    const delivery = await transport(`${mailbox}/api/v1/send`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error',
       signal: AbortSignal.timeout(timeout), body,
     }).catch(() => null);

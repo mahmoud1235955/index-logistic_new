@@ -15,7 +15,6 @@ import '../../monetization/presentation/notification_screen.dart';
 import '../../monetization/presentation/disclosure_screen.dart';
 import '../../access/presentation/auth_preview_screen.dart';
 import '../domain/local_workspace.dart';
-import 'admin_workspace.dart';
 import 'commercial_board.dart';
 import 'directory_workspace.dart';
 import 'quote_workspace.dart';
@@ -286,14 +285,6 @@ class AccountWorkspace extends StatelessWidget {
             onTap: () => openWorkspace(
               context,
               QuoteWorkspace(copy: copy, workspace: workspace),
-            ),
-          ),
-          WorkspaceCard(
-            icon: Icons.admin_panel_settings_outlined,
-            title: copy.local('Administration preview', 'معاينة الإدارة'),
-            onTap: () => openWorkspace(
-              context,
-              AdminWorkspace(copy: copy, workspace: workspace),
             ),
           ),
           WorkspaceLink(

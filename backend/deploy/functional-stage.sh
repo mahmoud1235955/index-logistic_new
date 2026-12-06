@@ -162,6 +162,7 @@ dc run --rm --no-deps migrate
 dc exec -T db psql -q -v ON_ERROR_STOP=1 -U index_functional_owner -d index_logistics_functional_test \
   -c 'REVOKE ALL ON TABLE "_prisma_migrations" FROM index_functional_app;'
 dc run --rm --no-deps seed
+dc up -d --no-deps mail
 dc up -d --wait --no-deps --force-recreate api
 dc exec -T api node < deploy/verify-functional.cjs
 dc up -d --no-deps --force-recreate web
@@ -169,7 +170,7 @@ curl -fsS --retry 8 --retry-connrefused "$url/api/v1/health/ready"
 curl -fsS "$url/main.dart.js" | cmp - "$root/web/main.dart.js"
 curl -fsS "$url/api/v1/trade-explorer/countries" | grep -q '"code":"EG"'
 [[ $(dc port web 8080) == "127.0.0.1:$port" ]]
-for service in db api; do
+for service in db api mail; do
   [[ $(docker inspect -f '{{len .HostConfig.PortBindings}}' "$(dc ps -q "$service")") == 0 ]]
 done
 [[ $(restricted_ids) == "$restricted_before" ]]

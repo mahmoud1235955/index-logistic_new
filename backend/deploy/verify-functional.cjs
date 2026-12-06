@@ -51,7 +51,10 @@ async function verify() {
   assert.equal(importer.source, undefined);
   assert.equal((await request(companies + '&role=importer&company=Synthetic', 200)).data.length, 0);
   assert.equal((await request(companies + '&role=supplier', 200)).data.length, 1);
-  await request('trade-explorer/admin/batches', 401);
+  for (const route of ['trade-explorer/admin/batches', 'billing/admin', 'community/disclosures/review',
+    'community/review/reports', 'notifications/templates', 'leopard/admin/requests']) {
+    await request(route, 401);
+  }
   await request('billing/paymob/processed', 503, 'POST');
   await request('billing/native/google-play/verify', 503, 'POST');
   await request(`billing/organizations/${resource}/checkout`, 503, 'POST');

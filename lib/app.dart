@@ -21,7 +21,6 @@ import 'features/journeys/domain/freight_repository.dart';
 import 'features/trade/domain/tariff_provider.dart';
 import 'features/trade/data/http_tariffs.dart';
 import 'features/vehicle/domain/country_rule_provider.dart';
-import 'features/data_import/domain/import_repository.dart';
 import 'features/search/domain/search_repository.dart';
 import 'features/directory/domain/directory_repository.dart';
 import 'features/directory/domain/trade_explorer_repository.dart';
@@ -38,7 +37,6 @@ class IndexLogisticsApp extends StatelessWidget {
     this.authRepository,
     this.categoryRepository,
     this.directoryRepository,
-    this.importRepository,
     this.searchRepository,
     this.claimRepository,
     this.evidenceRepository,
@@ -55,7 +53,6 @@ class IndexLogisticsApp extends StatelessWidget {
   final AuthRepository? authRepository;
   final CategoryRepository? categoryRepository;
   final DirectoryRepository? directoryRepository;
-  final ImportRepository? importRepository;
   final SearchRepository? searchRepository;
   final ClaimRepository? claimRepository;
   final EvidenceRepository? evidenceRepository;
@@ -102,13 +99,6 @@ class IndexLogisticsApp extends StatelessWidget {
                 const bool.fromEnvironment('INDEX_TRADE_EXPLORER'))) {
       app = RepositoryProvider<TradeExplorerRepository>.value(
         value: explorer,
-        child: app,
-      );
-    }
-    final imports = importRepository;
-    if (imports != null) {
-      app = RepositoryProvider<ImportRepository>.value(
-        value: imports,
         child: app,
       );
     }

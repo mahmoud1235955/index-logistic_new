@@ -19,7 +19,7 @@ class _EvidenceCubit extends Cubit<_EvidenceState> {
   _EvidenceCubit(this.repo, this.claimId)
     : super((busy: false, rows: [], error: null));
   final EvidenceRepository repo;
-  final String? claimId;
+  final String claimId;
 
   Future<void> run([Future<void> Function()? operation]) async {
     if (isClosed || state.busy) return;
@@ -44,15 +44,12 @@ class EvidenceScreen extends StatelessWidget {
   const EvidenceScreen({
     super.key,
     required this.copy,
-    this.claimId,
-    this.reviewer = false,
+    required this.claimId,
     this.canUpload = false,
   });
   final AppCopy copy;
-  final String? claimId;
-  final bool reviewer, canUpload;
-
-  bool get officer => claimId == null;
+  final String claimId;
+  final bool canUpload;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -116,7 +113,7 @@ class EvidenceScreen extends StatelessWidget {
                           throw const AuthFailure('EVIDENCE_PDF_REQUIRED');
                         }
                         await cubit.repo.upload(
-                          claimId!,
+                          claimId,
                           await file.readAsBytes(),
                         );
                       }),
@@ -143,7 +140,7 @@ class EvidenceScreen extends StatelessWidget {
                     Wrap(
                       spacing: 8,
                       children: [
-                        if (row['status'] == 'quarantined' && !reviewer)
+                        if (row['status'] == 'quarantined')
                           TextButton(
                             onPressed: () => cubit.run(
                               () => cubit.repo.action(
@@ -155,24 +152,7 @@ class EvidenceScreen extends StatelessWidget {
                               copy.local('Retry scan', 'إعادة الفحص'),
                             ),
                           ),
-                        if (row['status'] == 'clean' && reviewer)
-                          TextButton(
-                            onPressed: () => _inputAction(
-                              context,
-                              cubit,
-                              row,
-                              'assign',
-                              'officerId',
-                              copy.local(
-                                'Assign independent evidence officer',
-                                'تعيين مسؤول أدلة مستقل',
-                              ),
-                            ),
-                            child: Text(
-                              copy.local('Assign officer', 'تعيين مسؤول'),
-                            ),
-                          ),
-                        if (row['status'] == 'clean' && !reviewer)
+                        if (row['status'] == 'clean')
                           TextButton(
                             onPressed: () => cubit.run(
                               () => savePrivatePdf(
@@ -186,30 +166,6 @@ class EvidenceScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                        if (row['status'] == 'clean' && officer)
-                          TextButton(
-                            onPressed: () => _inputAction(
-                              context,
-                              cubit,
-                              row,
-                              'verify',
-                              'reference',
-                              copy.local(
-                                'Record independent verification reference',
-                                'تسجيل مرجع التحقق المستقل',
-                              ),
-                            ),
-                            child: Text(
-                              copy.local('Record verification', 'تسجيل التحقق'),
-                            ),
-                          ),
-                        if (officer && row['status'] != 'purged')
-                          for (final action in ['hold', 'release', 'purge'])
-                            TextButton(
-                              onPressed: () =>
-                                  _retention(context, cubit, row, action),
-                              child: Text(_retentionLabel(action)),
-                            ),
                       ],
                     ),
                 ],
@@ -226,80 +182,4 @@ class EvidenceScreen extends StatelessWidget {
     'purged' => copy.local('Content purged', 'تم حذف المحتوى'),
     _ => copy.local('Quarantined', 'قيد الحجر'),
   };
-
-  String _retentionLabel(String action) => switch (action) {
-    'hold' => copy.local('Place legal hold', 'فرض تعليق قانوني'),
-    'release' => copy.local('Release hold', 'رفع التعليق'),
-    _ => copy.local('Purge expired content', 'حذف المحتوى المنتهي'),
-  };
-
-  Future<void> _retention(
-    BuildContext context,
-    _EvidenceCubit cubit,
-    EvidenceRecord row,
-    String action,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(_retentionLabel(action)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(copy.local('Cancel', 'إلغاء')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(copy.local('Confirm', 'تأكيد')),
-          ),
-        ],
-      ),
-    );
-    if (context.mounted && confirmed == true) {
-      await cubit.run(
-        () => cubit.repo.action(row['id'] as String, 'retention/$action'),
-      );
-    }
-  }
-
-  Future<void> _inputAction(
-    BuildContext context,
-    _EvidenceCubit cubit,
-    EvidenceRecord row,
-    String action,
-    String key,
-    String label,
-  ) async {
-    var input = '';
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(label),
-        content: TextField(
-          onChanged: (value) => input = value.trim(),
-          maxLength: 120,
-          decoration: InputDecoration(
-            labelText: key == 'officerId'
-                ? copy.local('Officer user ID', 'معرّف المستخدم المسؤول')
-                : copy.local('Reference code', 'رمز المرجع'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(copy.local('Cancel', 'إلغاء')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input),
-            child: Text(copy.local('Confirm', 'تأكيد')),
-          ),
-        ],
-      ),
-    );
-    if (context.mounted && result != null && result.isNotEmpty) {
-      await cubit.run(
-        () => cubit.repo.action(row['id'] as String, action, {key: result}),
-      );
-    }
-  }
 }

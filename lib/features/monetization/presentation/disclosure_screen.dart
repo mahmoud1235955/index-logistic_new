@@ -7,15 +7,9 @@ import '../domain/commercial_repository.dart';
 import 'commercial_cubit.dart';
 
 class DisclosureScreen extends StatelessWidget {
-  const DisclosureScreen({
-    super.key,
-    required this.copy,
-    this.organization,
-    this.review = false,
-  });
+  const DisclosureScreen({super.key, required this.copy, this.organization});
   final AppCopy copy;
   final String? organization;
-  final bool review;
 
   Future<void> _consent(BuildContext context) async {
     final cubit = context.read<CommercialCubit>();
@@ -130,56 +124,11 @@ class DisclosureScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _review(BuildContext context, String id, bool approve) async {
-    final cubit = context.read<CommercialCubit>();
-    var reference = '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          approve
-              ? copy.local('Approve disclosure', 'الموافقة على الإفصاح')
-              : copy.local('Reject disclosure', 'رفض الإفصاح'),
-        ),
-        content: approve
-            ? TextField(
-                maxLength: 160,
-                onChanged: (value) => reference = value.trim(),
-                decoration: InputDecoration(
-                  labelText: copy.local(
-                    'Legal approval reference',
-                    'مرجع الموافقة القانونية',
-                  ),
-                ),
-              )
-            : null,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(copy.local('Cancel', 'إلغاء')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(copy.local('Confirm', 'تأكيد')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await cubit.change('POST', 'community/disclosures/review/$id', {
-        'approve': approve,
-        if (approve) 'reference': reference,
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (context) => CommercialCubit(
       context.read<CommercialRepository>(),
-      review
-          ? 'community/disclosures/review'
-          : organization == null
+      organization == null
           ? 'community/organizations'
           : 'community/disclosures/organizations/$organization',
     )..load(),
@@ -199,7 +148,7 @@ class DisclosureScreen extends StatelessWidget {
                   'عملية الإفصاح غير متاحة.',
                 ),
               ),
-            if (!review && organization == null)
+            if (organization == null)
               for (final row
                   in (state.data['data'] as List? ?? [])
                       .cast<CommercialRecord>())
@@ -213,34 +162,7 @@ class DisclosureScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-            if (review)
-              for (final row
-                  in (state.data['data'] as List? ?? [])
-                      .cast<CommercialRecord>())
-                ListTile(
-                  title: Text('${row['companyId']}'),
-                  subtitle: Text('${row['fields']}'),
-                  trailing: Wrap(
-                    children: [
-                      IconButton(
-                        tooltip: copy.local('Approve', 'موافقة'),
-                        onPressed: state.busy
-                            ? null
-                            : () => _review(context, row['id'] as String, true),
-                        icon: const Icon(Icons.check),
-                      ),
-                      IconButton(
-                        tooltip: copy.local('Reject', 'رفض'),
-                        onPressed: state.busy
-                            ? null
-                            : () =>
-                                  _review(context, row['id'] as String, false),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-            if (!review && organization != null && !state.busy) ...[
+            if (organization != null && !state.busy) ...[
               FilledButton(
                 onPressed: () => _consent(context),
                 child: Text(copy.local('Record consent', 'تسجيل الموافقة')),

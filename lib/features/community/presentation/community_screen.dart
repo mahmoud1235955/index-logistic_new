@@ -52,20 +52,35 @@ class CommunityScreen extends StatelessWidget {
   final Map<String, String> initialFilters;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => CommunityCubit(
-      context.read<CommunityRepository>(),
-      screen,
-      kind: initialKind,
-      initialFilters: initialFilters,
-    )..load(),
-    child: _CommunityView(
-      copy: copy,
-      screen: screen,
-      initialKind: initialKind,
-      initialFilters: initialFilters,
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (!const {
+          'posts',
+          'my-posts',
+          'contacts',
+          'reports',
+          'consent',
+        }.contains(screen) &&
+        !RegExp(r'^contacts/[A-Za-z0-9_-]+/messages$').hasMatch(screen)) {
+      return WorkspacePage(
+        title: copy.communityTab,
+        children: [Text(copy.unavailable)],
+      );
+    }
+    return BlocProvider(
+      create: (context) => CommunityCubit(
+        context.read<CommunityRepository>(),
+        screen,
+        kind: initialKind,
+        initialFilters: initialFilters,
+      )..load(),
+      child: _CommunityView(
+        copy: copy,
+        screen: screen,
+        initialKind: initialKind,
+        initialFilters: initialFilters,
+      ),
+    );
+  }
 }
 
 class _CommunityView extends StatefulWidget {
@@ -129,9 +144,6 @@ class _CommunityViewState extends State<_CommunityView> {
     'consent' => copy.local('Community consent', 'الموافقات للمجتمع'),
     'reports' => copy.local('My reports and appeals', 'بلاغاتي وتظلماتي'),
     'my-posts' => copy.local('My community posts', 'منشوراتي'),
-    'review/reports' => copy.local('Review reports', 'مراجعة البلاغات'),
-    'review/appeals' => copy.local('Review appeals', 'مراجعة التظلمات'),
-    'review/retention' => copy.local('Evidence retention', 'الاحتفاظ بالأدلة'),
     _ => copy.local('Conversation', 'المحادثة'),
   };
 
@@ -685,82 +697,8 @@ class _CommunityViewState extends State<_CommunityView> {
           ),
           child: Text(copy.local('Appeal', 'تظلم')),
         ),
-      if (screen == 'review/retention') ...[
-        if (row['snapshotRetainUntil'] case final String date)
-          Text(date.split('T').first),
-        if (!state.busy)
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (action, label) in [
-                if (row['snapshotLegalHold'] == true)
-                  (
-                    'release',
-                    copy.local('Release legal hold', 'رفع التعليق القانوني'),
-                  )
-                else
-                  ('hold', copy.local('Place legal hold', 'فرض تعليق قانوني')),
-                (
-                  'purge',
-                  copy.local('Purge expired evidence', 'حذف الأدلة المنتهية'),
-                ),
-              ])
-                TextButton(
-                  onPressed: () => _confirm(
-                    label,
-                    () => cubit.mutate(
-                      'review/${row['id']}/retention/$action',
-                      {},
-                    ),
-                  ),
-                  child: Text(label),
-                ),
-            ],
-          ),
-      ],
-      if (!state.busy &&
-          screen.startsWith('review/') &&
-          screen != 'review/retention')
-        TextButton(
-          onPressed: () => cubit.inspect('$screen/${row['id']}'),
-          child: Text(
-            copy.local('Open protected evidence', 'فتح الأدلة المحمية'),
-          ),
-        ),
-      if (state.details['id'] == row['id'] &&
-          state.details['snapshot'] is Map) ...[
-        for (final key in ['title', 'description', 'text'])
-          if ((state.details['snapshot'] as Map)[key] is String)
-            SelectableText((state.details['snapshot'] as Map)[key] as String),
-        if (!state.busy)
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final action
-                  in screen == 'review/appeals'
-                      ? ['uphold', 'overturn']
-                      : ['hide', 'dismiss'])
-                TextButton(
-                  onPressed: () => _confirm(
-                    _decisionLabel(action),
-                    () => cubit.mutate('review/${row['id']}/decision', {
-                      'action': action,
-                    }),
-                  ),
-                  child: Text(_decisionLabel(action)),
-                ),
-            ],
-          ),
-      ],
     ],
   );
-
-  String _decisionLabel(String value) => switch (value) {
-    'hide' => copy.local('Hide content', 'إخفاء المحتوى'),
-    'dismiss' => copy.local('Dismiss report', 'رفض البلاغ'),
-    'uphold' => copy.local('Uphold decision', 'تأييد القرار'),
-    _ => copy.local('Overturn decision', 'إلغاء القرار'),
-  };
 
   String _reason(String value) => switch (value) {
     'spam' => copy.local('Spam', 'محتوى مزعج'),

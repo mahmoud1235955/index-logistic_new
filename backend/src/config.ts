@@ -4,6 +4,7 @@ export const environment = Symbol('environment');
 export const functionalDatabase = 'index_logistics_functional_test';
 const runtimeFile = '/app/.index-runtime';
 export const functionalTesting = () => process.env.INDEX_FUNCTIONAL_TEST === '1';
+export const functionalMailbox = () => functionalTesting() && process.env.INDEX_FUNCTIONAL_MAILPIT === '1';
 
 export function runtimeProfile(): string | undefined {
   try {
@@ -35,6 +36,9 @@ export function readEnvironment(env: NodeJS.ProcessEnv, profile = runtimeProfile
   const url = databaseUrl ? URL.parse(databaseUrl) : null;
   const container = env.INDEX_CONTAINER === '1';
   const functional = env.INDEX_FUNCTIONAL_TEST === '1';
+  if (env.INDEX_FUNCTIONAL_MAILPIT === '1' && (!functional || profile !== 'functional' || mode !== 'test')) {
+    throw new Error('NODE_ENV must use the isolated functional profile for Mailpit');
+  }
   if ((profile && !['production', 'functional'].includes(profile)) ||
       (profile === 'production' && (!container || mode !== 'production' || functional)) ||
       (profile === 'functional' && (!container || !functional || mode !== 'test')) ||

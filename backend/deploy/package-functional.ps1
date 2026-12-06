@@ -22,7 +22,7 @@ try {
         'backend/.dockerignore', 'backend/Dockerfile', 'backend/package.json', 'backend/package-lock.json',
         'backend/prisma.config.ts', 'backend/tsconfig.json', 'backend/compose.functional.yaml',
         'backend/deploy/staging-nginx.conf', 'backend/deploy/seed-functional.cjs', 'backend/deploy/functional-stage.sh',
-        'backend/deploy/verify-functional.cjs'
+        'backend/deploy/verify-functional.cjs', 'backend/deploy/verify-functional-registration.cjs'
     )
     $sources = Join-Path $pack 'source.tar'
     git archive --format=tar --prefix=src/ "--output=$sources" $Revision -- @files

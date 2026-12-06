@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:index_logistic/features/community/presentation/community_screen.dart';
 import 'package:index_logistic/core/localization/app_copy.dart';
 import 'package:index_logistic/features/journeys/domain/commercial_models.dart';
 import 'package:index_logistic/features/journeys/domain/local_workspace.dart';
@@ -9,6 +10,16 @@ import 'package:index_logistic/features/journeys/presentation/leopard_workspace.
 const copy = AppCopy(AppLanguage.english);
 
 void main() {
+  testWidgets('a staff review route cannot open from the public community', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CommunityScreen(copy: copy, screen: 'review/reports'),
+      ),
+    );
+    expect(find.text(copy.unavailable), findsOneWidget);
+  });
   testWidgets(
     'message composition retains an unsent draft and gates delivery',
     (tester) async {
@@ -33,36 +44,29 @@ void main() {
     },
   );
 
-  testWidgets(
-    'account previews expose administrator cases without staff access',
-    (tester) async {
-      final workspace = LocalWorkspace();
-      addTearDown(workspace.close);
-      workspace.report((
-        id: 'sample',
-        subject: 'Sample report subject',
-        reason: ReportReason.inaccurate,
-      ));
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AccountWorkspace(
-            copy: copy,
-            workspace: workspace,
-            onToggleLanguage: () {},
-          ),
+  testWidgets('public account has customer actions and no staff navigation', (
+    tester,
+  ) async {
+    final workspace = LocalWorkspace();
+    addTearDown(workspace.close);
+    workspace.report((
+      id: 'sample',
+      subject: 'Sample report subject',
+      reason: ReportReason.inaccurate,
+    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountWorkspace(
+          copy: copy,
+          workspace: workspace,
+          onToggleLanguage: () {},
         ),
-      );
-      await tester.tap(find.text('Administration preview'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('require server authorization'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('User reports'));
-      await tester.pumpAndSettle();
-      expect(find.text('Sample report subject'), findsOneWidget);
-    },
-  );
+      ),
+    );
+    expect(find.text('Administration preview'), findsNothing);
+    expect(find.text('Leopard request inbox'), findsNothing);
+    expect(find.text('Resume freight quotation draft'), findsOneWidget);
+  });
 
   testWidgets('Leopard copies only the feed product name after consent', (
     tester,

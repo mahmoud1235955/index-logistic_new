@@ -82,9 +82,13 @@ Manage Forage products and companies through the existing catalog and directory 
 
 ## Isolated functional testing on Ubuntu 24.04
 
-The standalone `compose.functional.yaml` uses project `index-logistics-functional`, PostgreSQL database `index_logistics_functional_test`, a dedicated volume, credentials and web root, and loopback web port `18766`. Its API and database join internal networks. Only the web proxy joins the tunnel-facing network. The long-running services have a combined limit of 2.5 CPUs and 1,408 MiB memory. The installer requires 10 GB of free disk for the release and image build. The migration and seed run sequentially. Coordinate the image build with other VPS work.
+The standalone `compose.functional.yaml` uses project `index-logistics-functional`, PostgreSQL database `index_logistics_functional_test`, a dedicated volume, credentials and web root, and loopback web port `18766`. Its API and database join internal networks. Only the web proxy joins the tunnel-facing network. The long-running services have a combined limit of 2.75 CPUs and 1,504 MiB memory. The installer requires 10 GB of free disk for the release and image build. The migration and seed run sequentially. Coordinate the image build with other VPS work.
 
-The production image verifies its embedded profile before starting. The functional image requires its own profile, explicit test mode, the isolated database and role, and disabled M7 provider flags. The API rejects checkout, payment callbacks, native verification, reconciliation, and outward email challenge generation in this environment. Subscriptions use synthetic entitlements, and freight and community actions remain internal. The isolated proxy only publishes an IPv4 loopback port. Continue using the existing SSH account and tunnel restrictions.
+The production image verifies its embedded profile before starting. The functional image requires its own profile, explicit test mode, the isolated database and role, and disabled M7 provider flags. The API rejects checkout, payment callbacks, native verification, reconciliation, in this environment. Registration and password reset challenges use Mailpit on a dedicated internal network without published HTTP or SMTP ports or a configured relay. Use synthetic addresses and retrieve challenges through an authorized Docker session. Mailpit is ephemeral and capped at 100 messages. Subscriptions use synthetic entitlements, and freight and community actions remain internal. The isolated proxy only publishes an IPv4 loopback port. Continue using the existing SSH account and tunnel restrictions.
+
+The public Flutter app contains customer workflows. Future desktop administration and Leopard management clients should use separate application entry points and releases, backed by the existing APIs, server-side roles, MFA and audit logs.
+
+For an update to a healthy functional deployment, back up its database as below, then run "docker compose --env-file /srv/index-logistics-functional/private/compose.env -p index-logistics-functional -f /srv/index-logistics-functional/src/backend/compose.functional.yaml stop web api" before invoking the replacement installer with "recover". PostgreSQL remains running. The Mailpit inbox can be queried from the running API container using http://mail:8025/api/v1/messages. Staff MFA enrollment is available through the existing authorized backend API.
 
 Build and package on Windows from a clean checkout of the approved commit with Flutter on PATH. The package archives the backend inputs directly from that commit and records its full hash in `source-revision.txt`.
 
@@ -146,7 +150,7 @@ Use a second local port to preserve the original staging tunnel.
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18081:127.0.0.1:18766 indexadmin@77.216.185.183
 ```
 
-Open `http://127.0.0.1:18081/`. The root-only file `/srv/index-logistics-functional/private/fixture-password` holds the distinct passwords for `supplier`, `subscriber`, `importer`, `submitter` and `reviewer`, each under `@functional.example.test`. Staff enroll MFA using the existing UI. Treat the country names as geographic labels and the companies, trade values, HS classifications and entitlement as synthetic test data.
+Open `http://127.0.0.1:18081/`. The root-only file `/srv/index-logistics-functional/private/fixture-password` holds the distinct passwords for `supplier`, `subscriber`, `importer`, `submitter` and `reviewer`, each under `@functional.example.test`. Staff MFA enrollment is handled separately through the authorized backend API. Treat the country names as geographic labels and the companies, trade values, HS classifications and entitlement as synthetic test data.
 
 | Acceptance path | Expected outcome |
 | --- | --- |

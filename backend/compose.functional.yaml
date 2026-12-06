@@ -49,8 +49,9 @@ services:
       target: functional-runtime
     environment:
       M6_KEY_FILE: /run/secrets/security_key
+      INDEX_FUNCTIONAL_MAILPIT: "1"
     secrets: [database_url, security_key]
-    networks: [data, application]
+    networks: [data, application, mailbox]
     cpus: 1
     mem_limit: 512m
     read_only: true
@@ -62,6 +63,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+  mail:
+    image: axllent/mailpit:v1.27
+    user: "1000:1000"
+    environment:
+      MP_MAX_MESSAGES: "100"
+    networks: [mailbox]
+    cpus: 0.25
+    mem_limit: 96m
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
   web:
     image: nginx:stable-alpine
     entrypoint: ["nginx", "-g", "daemon off;", "-c", "/etc/nginx/staging.conf"]
@@ -88,6 +101,8 @@ networks:
   data:
     internal: true
   application:
+    internal: true
+  mailbox:
     internal: true
   tunnel: {}
 volumes:

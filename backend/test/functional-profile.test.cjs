@@ -29,3 +29,10 @@ test('all functional payment and external notification flags fail closed', () =>
     assert.doesNotThrow(() => readEnvironment({ ...testConfig, [key]: '0' }, 'functional'));
   }
 });
+test('Mailpit opt-in requires the functional test image and database configuration', () => {
+  const config = { ...testConfig, INDEX_FUNCTIONAL_MAILPIT: '1' };
+  assert.doesNotThrow(() => readEnvironment(config, 'functional'));
+  assert.throws(() => readEnvironment(config, 'production'));
+  assert.throws(() => readEnvironment(config, ''));
+  assert.throws(() => readEnvironment({ ...config, NODE_ENV: 'production' }, 'functional'));
+});

@@ -18,7 +18,7 @@ typedef ClaimState = ({
 });
 
 class ClaimCubit extends Cubit<ClaimState> {
-  ClaimCubit(this.repository, this.review)
+  ClaimCubit(this.repository)
     : super((
         busy: false,
         entries: [],
@@ -27,7 +27,6 @@ class ClaimCubit extends Cubit<ClaimState> {
         expires: null,
       ));
   final ClaimRepository repository;
-  final bool review;
 
   Future<void> load() => run();
 
@@ -46,7 +45,7 @@ class ClaimCubit extends Cubit<ClaimState> {
         await operation();
         changed = true;
       }
-      final items = await repository.list(review: review);
+      final items = await repository.list(review: false);
       if (!isClosed) {
         emit((
           busy: false,
@@ -104,15 +103,9 @@ class ClaimCubit extends Cubit<ClaimState> {
 }
 
 class ClaimsScreen extends StatelessWidget {
-  const ClaimsScreen({
-    super.key,
-    required this.copy,
-    this.companyId,
-    this.review = false,
-  });
+  const ClaimsScreen({super.key, required this.copy, this.companyId});
   final AppCopy copy;
   final String? companyId;
-  final bool review;
 
   String _label(String key) => switch (key) {
     'pending' ||
@@ -166,8 +159,7 @@ class ClaimsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (context) =>
-        ClaimCubit(context.read<ClaimRepository>(), review)..load(),
+    create: (context) => ClaimCubit(context.read<ClaimRepository>())..load(),
     child: BlocBuilder<ClaimCubit, ClaimState>(
       builder: (context, state) {
         final cubit = context.read<ClaimCubit>();
@@ -175,9 +167,7 @@ class ClaimsScreen extends StatelessWidget {
         final protectedEvidence = context.read<EvidenceRepository?>() != null;
         return WorkspacePage(
           icon: Icons.domain_verification_outlined,
-          title: review
-              ? copy.local('Review company claims', 'مراجعة مطالبات الشركات')
-              : copy.local('Company representation', 'تمثيل الشركة'),
+          title: copy.local('Company representation', 'تمثيل الشركة'),
           children: [
             WorkspaceNotice(
               copy: copy,
@@ -206,7 +196,7 @@ class ClaimsScreen extends StatelessWidget {
                 onPressed: cubit.load,
                 child: Text(copy.local('Refresh', 'تحديث')),
               ),
-            if (!review && companyId != null && !state.busy) ...[
+            if (companyId != null && !state.busy) ...[
               FilledButton(
                 onPressed: () => cubit.run(() => repo.submit(companyId!)),
                 child: Text(
@@ -250,20 +240,15 @@ class ClaimsScreen extends StatelessWidget {
                         EvidenceScreen(
                           copy: copy,
                           claimId: entry.id,
-                          reviewer: review,
-                          canUpload:
-                              !review &&
-                              [
-                                'pending',
-                                'needsEvidence',
-                              ].contains(entry.state),
+                          canUpload: [
+                            'pending',
+                            'needsEvidence',
+                          ].contains(entry.state),
                         ),
                       ),
                     ),
                   for (final step in entry.history) Text(_label(step)),
-                  if (!state.busy && review)
-                    ..._reviewActions(context, cubit, entry),
-                  if (!state.busy && !review) ...[
+                  if (!state.busy) ...[
                     if (entry.state == 'approved') ...[
                       OutlinedButton(
                         onPressed: () => cubit.check(entry.id),
@@ -310,65 +295,6 @@ class ClaimsScreen extends StatelessWidget {
         );
       },
     ),
-  );
-
-  Iterable<Widget> _reviewActions(
-    BuildContext context,
-    ClaimCubit cubit,
-    ClaimEntry entry,
-  ) sync* {
-    if (entry.state != 'approved') {
-      yield _decision(
-        context,
-        cubit,
-        entry,
-        'approve',
-        'authorityConfirmed',
-        copy.local('Approve verified authority', 'اعتماد التفويض الموثق'),
-      );
-      yield _decision(
-        context,
-        cubit,
-        entry,
-        'reject',
-        'insufficientEvidence',
-        copy.local('Reject for insufficient evidence', 'رفض لعدم كفاية الدليل'),
-      );
-      yield _decision(
-        context,
-        cubit,
-        entry,
-        'requestEvidence',
-        'insufficientEvidence',
-        copy.local('Request additional evidence', 'طلب دليل إضافي'),
-      );
-    }
-    if (entry.state == 'approved' || entry.state == 'disputed') {
-      yield _decision(
-        context,
-        cubit,
-        entry,
-        'revoke',
-        'authorityWithdrawn',
-        copy.local('Revoke representation', 'إلغاء التمثيل'),
-      );
-    }
-  }
-
-  Widget _decision(
-    BuildContext context,
-    ClaimCubit cubit,
-    ClaimEntry entry,
-    String action,
-    String reason,
-    String label,
-  ) => OutlinedButton(
-    onPressed: () => _confirm(
-      context,
-      label,
-      () => cubit.run(() => cubit.repository.decide(entry.id, action, reason)),
-    ),
-    child: Text(label),
   );
 
   Future<void> _confirm(
