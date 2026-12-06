@@ -7,7 +7,34 @@ import 'package:index_logistic/core/localization/app_copy.dart';
 import 'package:index_logistic/features/directory/domain/company.dart';
 import 'package:index_logistic/features/directory/presentation/company_card.dart';
 import 'package:index_logistic/features/home/data/home_mock_data.dart';
+import 'package:index_logistic/features/home/domain/home_repository.dart';
+import 'package:index_logistic/features/home/domain/sector.dart';
 import 'package:index_logistic/features/home/presentation/home_screen.dart';
+
+class _PublishedHome implements HomeRepository {
+  const _PublishedHome();
+
+  @override
+  Future<List<Sector>> getSectors() async => HomeMockData.sectors;
+
+  @override
+  Future<List<Company>> getFeaturedCompanies() async => [
+    for (final row in HomeMockData.companies.take(2))
+      Company(
+        id: row.initials,
+        name: row.name,
+        category: row.category,
+        businessActivityAr: row.businessActivityAr,
+        country: row.country,
+        countryAr: row.countryAr,
+        location: row.location,
+        initials: row.initials,
+        accent: row.accent,
+        trustStatus: CompanyTrustStatus.unclaimed,
+      ),
+    HomeMockData.companies.last,
+  ];
+}
 
 Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
   await Scrollable.ensureVisible(
@@ -169,7 +196,9 @@ void main() {
     tester.view.physicalSize = const Size(390, 900);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const IndexLogisticsApp());
+    await tester.pumpWidget(
+      const IndexLogisticsApp(homeRepository: _PublishedHome()),
+    );
     await tester.pumpAndSettle();
 
     final card = find.byKey(const ValueKey('company-card-Northstar Freight'));
@@ -185,7 +214,8 @@ void main() {
     expect(find.text('Last reviewed'), findsWidgets);
     expect(find.text('Primary data source'), findsWidgets);
     expect(find.text('Not provided'), findsWidgets);
-    expect(find.text('Sample data'), findsWidgets);
+    expect(find.text('Unclaimed'), findsWidgets);
+    expect(find.text('Atlas Components'), findsNothing);
     expect(find.text('Verified'), findsNothing);
 
     await tester.tap(
@@ -193,7 +223,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Northstar Freight'), findsWidgets);
-    expect(find.text('Sample data'), findsOneWidget);
+    expect(find.text('Unclaimed'), findsOneWidget);
     expect(find.text('Not provided'), findsWidgets);
   });
 
@@ -252,7 +282,9 @@ void main() {
     tester.view.physicalSize = const Size(390, 900);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const IndexLogisticsApp());
+    await tester.pumpWidget(
+      const IndexLogisticsApp(homeRepository: _PublishedHome()),
+    );
     await tester.pumpAndSettle();
     tester.element(find.byType(HomeScreen)).read<AppCubit>().toggleLanguage();
     await tester.pumpAndSettle();
@@ -281,7 +313,21 @@ void main() {
     expect(find.text('مصدر البيانات الأساسي'), findsWidgets);
     expect(find.text('مصر'), findsOneWidget);
     expect(find.text('تصدير الأغذية'), findsOneWidget);
-    expect(find.text('بيانات تجريبية'), findsWidgets);
+    expect(
+      find.text(
+        AppCopy(AppLanguage.arabic).companyTrustLabel(
+          const Company(
+            name: 'Fixture',
+            category: 'Fixture',
+            location: 'Fixture',
+            initials: 'F',
+            accent: 0,
+            trustStatus: CompanyTrustStatus.unclaimed,
+          ),
+        ),
+      ),
+      findsWidgets,
+    );
     expect(find.text('موثّق'), findsNothing);
   });
 }

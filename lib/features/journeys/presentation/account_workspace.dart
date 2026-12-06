@@ -26,17 +26,20 @@ class MessagesWorkspace extends StatelessWidget {
     super.key,
     required this.copy,
     required this.workspace,
+    this.embedded = false,
   });
   final AppCopy copy;
   final LocalWorkspace workspace;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) =>
       context.read<CommunityRepository?>() != null
-      ? CommunityScreen(copy: copy, screen: 'contacts')
+      ? CommunityScreen(copy: copy, screen: 'contacts', embedded: embedded)
       : BlocBuilder<LocalWorkspace, WorkspaceState>(
           bloc: workspace,
           builder: (context, state) => WorkspacePage(
+            embedded: embedded,
             title: copy.messagesTab,
             header: WorkspaceHeader(
               title: copy.messagesTab,
@@ -159,14 +162,17 @@ class AccountWorkspace extends StatelessWidget {
     super.key,
     required this.copy,
     required this.workspace,
+    this.embedded = false,
     required this.onToggleLanguage,
   });
   final AppCopy copy;
   final LocalWorkspace workspace;
+  final bool embedded;
   final VoidCallback onToggleLanguage;
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
+    embedded: embedded,
     title: copy.myAccountTab,
     header: WorkspaceHeader(
       title: copy.myAccountTab,
@@ -294,7 +300,7 @@ class AccountWorkspace extends StatelessWidget {
             ),
             icon: Icons.language,
             onTap: () {
-              Navigator.of(context).pop();
+              if (!embedded) Navigator.of(context).pop();
               onToggleLanguage();
             },
           ),

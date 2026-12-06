@@ -7,8 +7,98 @@ import 'package:index_logistic/app.dart';
 import 'package:index_logistic/app/cubit/app_cubit.dart';
 import 'package:index_logistic/features/directory/data/http_directory_repository.dart';
 import 'package:index_logistic/features/home/presentation/home_screen.dart';
+import 'package:index_logistic/features/access/data/http_auth_repository.dart';
+import 'package:index_logistic/features/community/data/http_community_repository.dart';
+import 'package:index_logistic/features/monetization/data/http_commercial_repository.dart';
 
 void main() {
+  testWidgets('header uses the session-backed notifications screen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var notificationRequests = 0;
+    final authenticatedDestinations = <String>[];
+    final client = MockClient((request) async {
+      return switch (request.url.path) {
+        '/api/v1/auth/login' => http.Response(
+          '{"accessToken":"access","refreshToken":"refresh"}',
+          200,
+        ),
+        '/api/v1/me' => http.Response(
+          '{"name":"Test user","email":"fixture@example.test","accountType":"importer"}',
+          200,
+        ),
+        '/api/v1/notifications' => () {
+          expect(request.headers['Authorization'], 'Bearer access');
+          notificationRequests++;
+          return http.Response('{"data":[],"unread":7}', 200);
+        }(),
+        '/api/v1/community/posts' => () {
+          authenticatedDestinations.add(request.url.path);
+          return http.Response('{"data":[]}', 200);
+        }(),
+        '/api/v1/community/contacts' => () {
+          expect(request.headers['Authorization'], 'Bearer access');
+          authenticatedDestinations.add(request.url.path);
+          return http.Response('{"data":[]}', 200);
+        }(),
+        _ => http.Response('{}', 404),
+      };
+    });
+    addTearDown(client.close);
+    final auth = HttpAuthRepository(
+      Uri.parse('http://localhost/api/v1/'),
+      client,
+    );
+    await tester.pumpWidget(
+      IndexLogisticsApp(
+        authRepository: auth,
+        communityRepository: HttpCommunityRepository(auth),
+        commercialRepository: HttpCommercialRepository(auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('global-notifications')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Sign in to view your notifications'),
+      findsOneWidget,
+    );
+    expect(notificationRequests, 0);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(360, 900);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.pumpAndSettle();
+    await auth.signIn('fixture@example.test', 'local-example-only');
+    await tester.tap(find.byKey(const ValueKey('global-notifications')));
+    await tester.pumpAndSettle();
+    expect(notificationRequests, greaterThanOrEqualTo(1));
+    expect(find.text('7'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    nav.onDestinationSelected!(2);
+    await tester.pumpAndSettle();
+    expect(authenticatedDestinations, contains('/api/v1/community/posts'));
+    nav.onDestinationSelected!(3);
+    await tester.pumpAndSettle();
+    expect(authenticatedDestinations, contains('/api/v1/community/contacts'));
+    nav.onDestinationSelected!(4);
+    await tester.pumpAndSettle();
+    expect(find.text('Account sign-in and profile'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-page-scroll')), findsOneWidget);
+  });
+
   Future<void> tapExplorerEntry(WidgetTester tester, Finder entry) async {
     await Scrollable.ensureVisible(tester.element(entry), alignment: 0.5);
     await tester.pumpAndSettle();
@@ -167,7 +257,7 @@ void main() {
     const englishEntries = {
       'exporter': "I'm an Exporter",
       'importer': "I'm an Importer",
-      'vehicles': 'Vehicles',
+      'vehicles': 'Cars',
       'jobs': 'Jobs',
       'community': 'Community',
       'leopard': 'Leopard',
@@ -236,15 +326,18 @@ void main() {
         case 2:
           expect(
             find.text(
-              'The community area is an initial UI. No sample posts are available.',
+              'Fictional commercial examples. Member identity and activity are unavailable.',
             ),
             findsWidgets,
           );
         case 3:
-          expect(find.textContaining('Initial messages UI.'), findsWidgets);
+          expect(
+            find.textContaining('Sample threads and unsent drafts'),
+            findsWidgets,
+          );
         case 4:
           expect(
-            find.textContaining('You are browsing as a visitor.'),
+            find.textContaining('Profile management preview'),
             findsWidgets,
           );
       }
@@ -280,16 +373,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'The community area is an initial UI. No sample posts are available.',
+        'Fictional commercial examples. Member identity and activity are unavailable.',
       ),
       findsWidgets,
     );
     await tester.tap(find.text('Messages'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Initial messages UI.'), findsWidgets);
+    expect(
+      find.textContaining('Sample threads and unsent drafts'),
+      findsWidgets,
+    );
     await tester.tap(find.text('My Account'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('You are browsing as a visitor.'), findsWidgets);
+    expect(find.textContaining('Profile management preview'), findsWidgets);
   });
 
   testWidgets('Arabic navigation labels and direction are applied', (

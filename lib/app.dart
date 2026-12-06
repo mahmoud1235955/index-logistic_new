@@ -28,6 +28,7 @@ import 'features/home/data/home_mock_data.dart';
 import 'features/home/domain/home_repository.dart';
 import 'features/home/presentation/cubit/home_cubit.dart';
 import 'features/home/presentation/home_screen.dart';
+import 'features/home/presentation/home_browser_history.dart';
 
 class IndexLogisticsApp extends StatelessWidget {
   const IndexLogisticsApp({
@@ -153,6 +154,7 @@ class IndexLogisticsApp extends StatelessWidget {
         child: app,
       );
     }
+    if (kIsWeb) app = HomeBrowserHistory(child: app);
     final vehicle = vehicleRuleProvider;
     return vehicle == null
         ? app

@@ -6,6 +6,7 @@ class IndexSearchField extends StatelessWidget {
     required this.hint,
     this.compact = false,
     this.controller,
+    this.focusNode,
     this.onChanged,
     this.onSubmitted,
     this.onSearch,
@@ -13,6 +14,7 @@ class IndexSearchField extends StatelessWidget {
   final String hint;
   final bool compact;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onSearch;
@@ -22,6 +24,7 @@ class IndexSearchField extends StatelessWidget {
     constraints: BoxConstraints(minHeight: compact ? 48 : 52),
     child: TextField(
       controller: controller,
+      focusNode: focusNode,
       textInputAction: TextInputAction.search,
       onChanged: onChanged,
       onSubmitted: onSubmitted,

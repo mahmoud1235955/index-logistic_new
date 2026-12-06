@@ -19,7 +19,7 @@ void main() {
     _viewport(tester, 390);
     await tester.pumpWidget(const IndexLogisticsApp());
     await tester.pumpAndSettle();
-    final button = find.text('Vehicles');
+    final button = find.text('Cars');
     await tester.dragUntilVisible(
       button.hitTestable(),
       find.byKey(const ValueKey('home-page-scroll')),

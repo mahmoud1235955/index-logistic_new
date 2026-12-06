@@ -38,7 +38,7 @@ void main() {
     WidgetTester tester,
   ) async {
     const scales = [1.0, 1.25, 1.5, 2.0];
-    const widths = [360, 390, 768, 1280, 1440];
+    const widths = [360, 390, 768, 1024, 1440];
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -50,7 +50,9 @@ void main() {
       for (final width in widths) {
         for (final isArabic in [false, true]) {
           tester.view.physicalSize = Size(width.toDouble(), 900);
-          await tester.pumpWidget(const IndexLogisticsApp());
+          await tester.pumpWidget(
+            IndexLogisticsApp(key: ValueKey((scale, width, isArabic))),
+          );
           await tester.pumpAndSettle();
 
           if (isArabic) {
@@ -60,6 +62,10 @@ void main() {
                 .toggleLanguage();
             await tester.pumpAndSettle();
           }
+          expect(
+            Directionality.of(tester.element(find.byType(HomeScreen))),
+            isArabic ? TextDirection.rtl : TextDirection.ltr,
+          );
 
           final errors = <Object>[];
           Object? error;

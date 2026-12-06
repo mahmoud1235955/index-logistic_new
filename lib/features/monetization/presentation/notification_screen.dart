@@ -148,7 +148,7 @@ class NotificationScreen extends StatelessWidget {
     child: BlocBuilder<CommercialCubit, CommercialState>(
       builder: (context, state) {
         final cubit = context.read<CommercialCubit>();
-        final unread = state.data['unread'] as int? ?? 0;
+        final unread = state.data['unread'] as int?;
         return WorkspacePage(
           title: preferences
               ? copy.local('Notification preferences', 'تفضيلات الإشعارات')
@@ -211,12 +211,13 @@ class NotificationScreen extends StatelessWidget {
                 spacing: 12,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Badge(
-                    label: Text('$unread'),
-                    child: const Icon(Icons.notifications_outlined),
-                  ),
+                  if (unread != null)
+                    Badge(
+                      label: Text('$unread'),
+                      child: const Icon(Icons.notifications_outlined),
+                    ),
                   TextButton(
-                    onPressed: unread == 0 || state.busy
+                    onPressed: unread == null || unread == 0 || state.busy
                         ? null
                         : () => cubit.change(
                             'POST',

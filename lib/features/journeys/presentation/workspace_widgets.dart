@@ -179,6 +179,8 @@ class WorkspaceSelect<T extends Object> extends StatelessWidget {
     required this.copy,
     this.selected,
     this.canClear = false,
+    this.searchable = false,
+    this.searchText,
   });
   final String title;
   final Iterable<T> options;
@@ -187,6 +189,8 @@ class WorkspaceSelect<T extends Object> extends StatelessWidget {
   final AppCopy copy;
   final T? selected;
   final bool canClear;
+  final bool searchable;
+  final String Function(T)? searchText;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -203,29 +207,107 @@ class WorkspaceSelect<T extends Object> extends StatelessWidget {
         onTap: () async {
           final result = await showDialog<({T? value})>(
             context: context,
-            builder: (context) => SimpleDialog(
-              title: Text(title),
-              children: [
-                if (canClear)
-                  SimpleDialogOption(
-                    padding: const EdgeInsets.all(AppTokens.space4),
-                    onPressed: () => Navigator.of(context).pop((value: null)),
-                    child: Text(copy.local('All', 'الكل')),
+            builder: (context) => searchable
+                ? _SearchOptions<T>(select: this)
+                : SimpleDialog(
+                    title: Text(title),
+                    children: [
+                      if (canClear)
+                        SimpleDialogOption(
+                          padding: const EdgeInsets.all(AppTokens.space4),
+                          onPressed: () =>
+                              Navigator.of(context).pop((value: null)),
+                          child: Text(copy.local('All', 'الكل')),
+                        ),
+                      for (final option in options)
+                        SimpleDialogOption(
+                          padding: const EdgeInsets.all(AppTokens.space4),
+                          onPressed: () =>
+                              Navigator.of(context).pop((value: option)),
+                          child: Text(label(option)),
+                        ),
+                    ],
                   ),
-                for (final option in options)
-                  SimpleDialogOption(
-                    padding: const EdgeInsets.all(AppTokens.space4),
-                    onPressed: () => Navigator.of(context).pop((value: option)),
-                    child: Text(label(option)),
-                  ),
-              ],
-            ),
           );
           if (context.mounted && result != null) onChanged(result.value);
         },
       ),
     ],
   );
+}
+
+class _SearchOptions<T extends Object> extends StatefulWidget {
+  const _SearchOptions({required this.select});
+  final WorkspaceSelect<T> select;
+
+  @override
+  State<_SearchOptions<T>> createState() => _SearchOptionsState<T>();
+}
+
+class _SearchOptionsState<T extends Object> extends State<_SearchOptions<T>> {
+  String _query = '';
+
+  String _normalize(String value) => value
+      .toLowerCase()
+      .trim()
+      .replaceAll(RegExp(r'[\u0640\u064b-\u065f]'), '')
+      .replaceAll(RegExp(r'[أإآ]'), 'ا')
+      .replaceAll('ى', 'ي');
+
+  @override
+  Widget build(BuildContext context) {
+    final select = widget.select;
+    final matches = select.options
+        .where(
+          (option) => _normalize(
+            select.searchText?.call(option) ?? select.label(option),
+          ).contains(_query),
+        )
+        .toList();
+    return AlertDialog(
+      title: Text(select.title),
+      content: SizedBox(
+        width: 420,
+        height: 320,
+        child: Column(
+          children: [
+            TextField(
+              decoration: InputDecoration(
+                labelText: select.copy.local('Find an option', 'ابحث عن خيار'),
+                prefixIcon: const Icon(Icons.search),
+              ),
+              onChanged: (value) => setState(() => _query = _normalize(value)),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (select.canClear && _query.isEmpty)
+                    ListTile(
+                      title: Text(select.copy.local('All', 'الكل')),
+                      onTap: () => Navigator.of(context).pop((value: null)),
+                    ),
+                  for (final option in matches)
+                    ListTile(
+                      title: Text(select.label(option)),
+                      selected: option == select.selected,
+                      onTap: () => Navigator.of(context).pop((value: option)),
+                    ),
+                  if (matches.isEmpty)
+                    ListTile(title: Text(select.copy.noResults)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(select.copy.local('Cancel', 'إلغاء')),
+        ),
+      ],
+    );
+  }
 }
 
 Widget previewResult(AppCopy copy, String title, String description) =>

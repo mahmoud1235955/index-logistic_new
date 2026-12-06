@@ -128,6 +128,7 @@ class CommercialBoard extends StatelessWidget {
       context.read<CommunityRepository?>() != null
       ? CommunityScreen(
           copy: copy,
+          embedded: embedded,
           initialKind: switch (initialType) {
             CommercialType.buying => 'purchase',
             CommercialType.selling => 'offer',

@@ -82,6 +82,10 @@ class _IndexedSearchPanelState extends State<IndexedSearchPanel> {
     builder: (context, state) {
       final filters = state.filters;
       final category = filters.entity == SearchEntity.category;
+      final grouped = <SearchEntity, List<SearchHit>>{};
+      for (final hit in state.results) {
+        (grouped[hit.entity] ??= []).add(hit);
+      }
       return ContentPanel(
         children: [
           Wrap(
@@ -157,27 +161,40 @@ class _IndexedSearchPanelState extends State<IndexedSearchPanel> {
                 ),
               ),
             ),
-          for (final hit in state.results)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: WorkspaceCard(
-                title: copy.local(hit.nameEn, hit.nameAr),
-                subtitle: [
-                  _entity(hit.entity),
-                  if (hit.entity == SearchEntity.category) hit.id,
-                  if (hit.code != null) hit.code!,
-                  if (hit.verification != null)
-                    _verification(hit.verification!),
-                ].join(' · '),
-                icon: switch (hit.entity) {
-                  SearchEntity.company => Icons.business_outlined,
-                  SearchEntity.product => Icons.inventory_2_outlined,
-                  SearchEntity.hsCode => Icons.tag,
-                  SearchEntity.category => Icons.design_services_outlined,
-                },
-                onTap: () => unawaited(_open(context, hit)),
+          for (final group in grouped.entries) ...[
+            Semantics(
+              header: true,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 8),
+                child: Text(
+                  _tabLabel(group.key),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
             ),
+            for (final hit in group.value)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: WorkspaceCard(
+                  title: copy.local(hit.nameEn, hit.nameAr),
+                  subtitle: [
+                    _entity(hit.entity),
+                    if (hit.entity == SearchEntity.category) hit.id,
+                    if (hit.code != null) hit.code!,
+                    if (hit.country != null) hit.country!,
+                    if (hit.verification != null)
+                      _verification(hit.verification!),
+                  ].join(' · '),
+                  icon: switch (hit.entity) {
+                    SearchEntity.company => Icons.business_outlined,
+                    SearchEntity.product => Icons.inventory_2_outlined,
+                    SearchEntity.hsCode => Icons.tag,
+                    SearchEntity.category => Icons.design_services_outlined,
+                  },
+                  onTap: () => unawaited(_open(context, hit)),
+                ),
+              ),
+          ],
           if (state.next != null && !state.loading && !state.failed)
             OutlinedButton(
               onPressed: _cubit.more,
@@ -262,12 +279,20 @@ class _IndexedSearchPanelState extends State<IndexedSearchPanel> {
         children: [
           if (!category) ...[
             WorkspaceSelect(
+              key: const ValueKey('search-country-filter'),
               title: copy.local(
                 'Country / HS jurisdiction',
                 'الدولة / النطاق الجمركي',
               ),
               options: state.countries.map((item) => item.code),
               selected: filters.country,
+              searchable: true,
+              searchText: (code) {
+                final country = state.countries.firstWhere(
+                  (item) => item.code == code,
+                );
+                return '$code ${country.nameEn} ${country.nameAr}';
+              },
               copy: copy,
               canClear: true,
               label: (code) {
@@ -288,9 +313,17 @@ class _IndexedSearchPanelState extends State<IndexedSearchPanel> {
               ),
             ),
             WorkspaceSelect(
+              key: const ValueKey('search-sector-filter'),
               title: copy.local('Industry sector', 'القطاع الصناعي'),
               options: widget.sectors.map((item) => item.id),
               selected: filters.sector,
+              searchable: true,
+              searchText: (id) {
+                final sector = widget.sectors.firstWhere(
+                  (item) => item.id == id,
+                );
+                return '$id ${sector.titleEn} ${sector.titleAr}';
+              },
               copy: copy,
               canClear: true,
               label: (id) {

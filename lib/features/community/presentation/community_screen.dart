@@ -43,11 +43,13 @@ class CommunityScreen extends StatelessWidget {
     super.key,
     required this.copy,
     this.screen = 'posts',
+    this.embedded = false,
     this.initialKind,
     this.initialFilters = const {},
   });
   final AppCopy copy;
   final String screen;
+  final bool embedded;
   final String? initialKind;
   final Map<String, String> initialFilters;
 
@@ -63,6 +65,7 @@ class CommunityScreen extends StatelessWidget {
         !RegExp(r'^contacts/[A-Za-z0-9_-]+/messages$').hasMatch(screen)) {
       return WorkspacePage(
         title: copy.communityTab,
+        embedded: embedded,
         children: [Text(copy.unavailable)],
       );
     }
@@ -75,6 +78,7 @@ class CommunityScreen extends StatelessWidget {
       )..load(),
       child: _CommunityView(
         copy: copy,
+        embedded: embedded,
         screen: screen,
         initialKind: initialKind,
         initialFilters: initialFilters,
@@ -87,11 +91,13 @@ class _CommunityView extends StatefulWidget {
   const _CommunityView({
     required this.copy,
     required this.screen,
+    required this.embedded,
     this.initialKind,
     required this.initialFilters,
   });
   final AppCopy copy;
   final String screen;
+  final bool embedded;
   final String? initialKind;
   final Map<String, String> initialFilters;
 
@@ -211,6 +217,7 @@ class _CommunityViewState extends State<_CommunityView> {
       final locked = state.details['locked'] == true;
       return WorkspacePage(
         title: _title,
+        embedded: widget.embedded,
         header: screen == 'posts' || screen == 'contacts'
             ? WorkspaceHeader(
                 title: _title,

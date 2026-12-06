@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
@@ -29,7 +31,10 @@ import '../domain/sector.dart';
 import 'cubit/home_cubit.dart';
 import 'cubit/home_state.dart';
 import 'entry_point_preview_screen.dart';
-import 'initial_tab_screen.dart';
+import 'home_browser_history.dart';
+import '../../monetization/domain/commercial_repository.dart';
+import '../../monetization/presentation/notification_screen.dart';
+import '../../../core/widgets/adaptive_content.dart';
 import 'sector_details_screen.dart';
 import 'sector_photo.dart';
 
@@ -49,7 +54,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController _searchController;
+  final _searchFocus = FocusNode();
   final _workspace = LocalWorkspace();
+  int? _browserTab;
+  HomeBrowserHistoryState? _history;
 
   AppLanguage get language => widget.language;
   VoidCallback get onToggleLanguage => widget.onToggleLanguage;
@@ -58,19 +66,44 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _searchController = TextEditingController();
+    if (kIsWeb) {
+      _history = HomeBrowserHistory.maybeOf(context);
+      _history?.onTabHistory = _restoreBrowserTab;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await SystemNavigator.selectMultiEntryHistory();
+        if (mounted) {
+          await _writeBrowserTab(
+            context.read<HomeCubit>().state.selectedTab,
+            replace: true,
+          );
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     _workspace.close();
+    if (_history?.onTabHistory == _restoreBrowserTab) {
+      _history?.onTabHistory = null;
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final copy = AppCopy(language);
-    return BlocBuilder<HomeCubit, HomeState>(
+    return BlocConsumer<HomeCubit, HomeState>(
+      listenWhen: (before, after) => before.selectedTab != after.selectedTab,
+      listener: (context, state) {
+        if (!kIsWeb) return;
+        final fromHistory = _browserTab == state.selectedTab;
+        _browserTab = null;
+        if (!fromHistory) _writeBrowserTab(state.selectedTab);
+      },
       builder: (context, homeState) {
         if (_searchController.text != homeState.searchQuery) {
           _searchController.value = TextEditingValue(
@@ -92,7 +125,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               },
               child: Scaffold(
-                appBar: mobile ? _mobileBar(context, copy) : null,
+                appBar: mobile
+                    ? _mobileBar(context, copy, homeState.selectedTab)
+                    : null,
                 body: Column(
                   children: [
                     if (!mobile)
@@ -124,6 +159,30 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _writeBrowserTab(int tab, {bool replace = false}) =>
+      SystemNavigator.routeInformationUpdated(
+        uri: Uri.parse(ModalRoute.of(context)?.settings.name ?? '/home'),
+        state: {'indexLogisticsTab': tab},
+        replace: replace,
+      );
+
+  Future<bool> _restoreBrowserTab(RouteInformation information) async {
+    final state = information.state;
+    if (!mounted || state is! Map) return false;
+    final tab = state['indexLogisticsTab'];
+    if (tab is! int || tab < 0 || tab > 4) return false;
+    final cubit = context.read<HomeCubit>();
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      await Navigator.of(context).maybePop();
+      if (!mounted) return true;
+    }
+    if (tab != cubit.state.selectedTab) {
+      _browserTab = tab;
+      cubit.selectTab(tab);
+    }
+    return true;
+  }
+
   Widget _tabContent(
     BuildContext context,
     AppCopy copy,
@@ -134,73 +193,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return switch (state.selectedTab) {
       0 => _homePage(context, copy, state, mobile: mobile, tablet: tablet),
       1 => _discoverPage(context, copy, state, mobile: mobile, tablet: tablet),
-      2 => InitialTabScreen(
-        title: copy.communityTab,
-        description: copy.communityDescription,
-        icon: Icons.groups_outlined,
+      2 => CommercialBoard(copy: copy, workspace: _workspace, embedded: true),
+      3 => MessagesWorkspace(copy: copy, workspace: _workspace, embedded: true),
+      _ => AccountWorkspace(
         copy: copy,
-        actionLabel: copy.discoverTab,
-        onAction: () => context.read<HomeCubit>().selectTab(1),
-        actions: [
-          WorkspaceCard(
-            key: const ValueKey('community-board-entry'),
-            icon: Icons.groups_outlined,
-            title: copy.local(
-              'Browse commercial community preview',
-              'تصفح معاينة المجتمع التجاري',
-            ),
-            onTap: () => openWorkspace(
-              context,
-              CommercialBoard(copy: copy, workspace: _workspace),
-            ),
-          ),
-        ],
-      ),
-      3 => InitialTabScreen(
-        title: copy.messagesTab,
-        description: copy.messagesDescription,
-        icon: Icons.forum_outlined,
-        copy: copy,
-        actionLabel: copy.homeLabel,
-        onAction: () => context.read<HomeCubit>().selectTab(0),
-        actions: [
-          WorkspaceCard(
-            key: const ValueKey('messages-preview-entry'),
-            icon: Icons.forum_outlined,
-            title: copy.local(
-              'Open local conversations',
-              'افتح المحادثات المحلية',
-            ),
-            onTap: () => openWorkspace(
-              context,
-              MessagesWorkspace(copy: copy, workspace: _workspace),
-            ),
-          ),
-        ],
-      ),
-      _ => InitialTabScreen(
-        title: copy.myAccountTab,
-        description: copy.accountDescription,
-        icon: Icons.person_outline_rounded,
-        showVisitorMode: true,
-        copy: copy,
-        actionLabel: copy.homeLabel,
-        onAction: () => context.read<HomeCubit>().selectTab(0),
-        actions: [
-          WorkspaceCard(
-            key: const ValueKey('account-preview-entry'),
-            icon: Icons.manage_accounts_outlined,
-            title: copy.local('Open account workspace', 'افتح مساحة الحساب'),
-            onTap: () => openWorkspace(
-              context,
-              AccountWorkspace(
-                copy: copy,
-                workspace: _workspace,
-                onToggleLanguage: onToggleLanguage,
-              ),
-            ),
-          ),
-        ],
+        workspace: _workspace,
+        onToggleLanguage: onToggleLanguage,
+        embedded: true,
       ),
     };
   }
@@ -235,42 +234,53 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 TradeExplorerLinks(copy: copy, section: true),
                 const SizedBox(height: 16),
-                CatalogShortcut(
-                  key: const ValueKey('home-catalog-shortcut'),
-                  copy: copy,
-                  workspace: (
-                    session: _workspace,
-                    sectors: state.sectors,
-                    companies: state.featuredCompanies,
-                  ),
+                ContentPanel(
+                  title: copy.local('35 logistics services', '٣٥ خدمة لوجستية'),
+                  icon: Icons.view_list_outlined,
+                  children: [
+                    CatalogShortcut(
+                      key: const ValueKey('home-catalog-shortcut'),
+                      copy: copy,
+                      workspace: (
+                        session: _workspace,
+                        sectors: state.sectors,
+                        companies: state.featuredCompanies,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                ContentPanel(
+                  title: copy.local('Smart calculators', 'الحاسبات الذكية'),
                   children: [
-                    for (final (mode, label, icon) in [
-                      (
-                        TradeMode.landed,
-                        copy.local('Landed cost', 'تكلفة الوصول'),
-                        Icons.calculate_outlined,
-                      ),
-                      (
-                        TradeMode.export,
-                        copy.local('Export pricing', 'تسعير التصدير'),
-                        Icons.price_check_outlined,
-                      ),
-                      (
-                        TradeMode.freight,
-                        copy.local('Freight estimate', 'تقدير تكلفة الشحن'),
-                        Icons.local_shipping_outlined,
-                      ),
-                    ])
-                      ActionChip(
-                        avatar: Icon(icon, size: 18),
-                        label: Text(label),
-                        onPressed: () => openTrade(context, copy, mode),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final (mode, label, icon) in [
+                          (
+                            TradeMode.landed,
+                            copy.local('Landed cost', 'تكلفة الوصول'),
+                            Icons.calculate_outlined,
+                          ),
+                          (
+                            TradeMode.export,
+                            copy.local('Export pricing', 'تسعير التصدير'),
+                            Icons.price_check_outlined,
+                          ),
+                          (
+                            TradeMode.freight,
+                            copy.local('Freight estimate', 'تقدير تكلفة الشحن'),
+                            Icons.local_shipping_outlined,
+                          ),
+                        ])
+                          ActionChip(
+                            avatar: Icon(icon, size: 18),
+                            label: Text(label),
+                            onPressed: () => openTrade(context, copy, mode),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -292,7 +302,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   _companies(
                     context,
                     copy,
-                    state.featuredCompanies,
+                    state.featuredCompanies
+                        .where(
+                          (company) =>
+                              company.id != null &&
+                              company.trustStatus != CompanyTrustStatus.sample,
+                        )
+                        .toList(),
                     mobile: mobile,
                     tablet: tablet,
                     onSeeAll: () {
@@ -377,13 +393,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       IndexSearchField(
                         hint: copy.searchHint,
                         controller: _searchController,
+                        focusNode: _searchFocus,
                         onChanged: context.read<HomeCubit>().setSearchQuery,
                         onSubmitted: (_) => FocusScope.of(context).unfocus(),
                       ),
                     ],
                   ),
                 ),
-                TradeExplorerLinks(copy: copy, section: true),
                 if (indexed) ...[
                   const SizedBox(height: 12),
                   IndexedSearchPanel(
@@ -398,6 +414,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ],
+                TradeExplorerLinks(copy: copy, section: true),
                 const SizedBox(height: 16),
                 if (indexed)
                   Semantics(
@@ -489,7 +506,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  PreferredSizeWidget _mobileBar(BuildContext context, AppCopy copy) => AppBar(
+  PreferredSizeWidget _mobileBar(
+    BuildContext context,
+    AppCopy copy,
+    int selectedTab,
+  ) => AppBar(
+    toolbarHeight: MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 72 : 56,
     backgroundColor: AppTokens.navyDeep,
     foregroundColor: AppTokens.white,
     surfaceTintColor: Colors.transparent,
@@ -497,11 +519,7 @@ class _HomeScreenState extends State<HomeScreen> {
     titleSpacing: 18,
     title: _brand(copy, compact: true, onDarkSurface: true),
     actions: [
-      IconButton(
-        tooltip: copy.searchHint,
-        onPressed: () => _showSearch(context, copy),
-        icon: const Icon(Icons.search_rounded),
-      ),
+      ..._headerActions(context, copy, selectedTab),
       IconButton(
         tooltip: copy.languageButton,
         onPressed: onToggleLanguage,
@@ -552,6 +570,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       selectedTab == index,
                       () => cubit.selectTab(index),
                     ),
+                  ..._headerActions(context, copy, selectedTab),
                   TextButton(
                     onPressed: onToggleLanguage,
                     style: TextButton.styleFrom(
@@ -585,31 +604,39 @@ class _HomeScreenState extends State<HomeScreen> {
         child: const Icon(Icons.route_rounded, color: Colors.white, size: 22),
       ),
       const SizedBox(width: 10),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            copy.brand,
-            style: TextStyle(
-              fontSize: 15,
-              letterSpacing: 1.7,
-              height: 1.1,
-              fontWeight: FontWeight.w800,
-              color: onDarkSurface ? AppTokens.white : AppTokens.navy,
+      Flexible(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              copy.brand,
+              maxLines: compact ? 2 : null,
+              overflow: compact ? TextOverflow.ellipsis : null,
+              style: TextStyle(
+                fontSize: 15,
+                letterSpacing: 1.7,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                color: onDarkSurface ? AppTokens.white : AppTokens.navy,
+              ),
             ),
-          ),
-          Text(
-            copy.brandSub,
-            style: TextStyle(
-              fontSize: 9,
-              letterSpacing: 1.8,
-              height: 1.45,
-              fontWeight: FontWeight.w700,
-              color: onDarkSurface ? const Color(0xFFD7E1E8) : AppTokens.muted,
+            Text(
+              copy.brandSub,
+              maxLines: compact ? 1 : null,
+              overflow: compact ? TextOverflow.ellipsis : null,
+              style: TextStyle(
+                fontSize: 9,
+                letterSpacing: 1.8,
+                height: 1.45,
+                fontWeight: FontWeight.w700,
+                color: onDarkSurface
+                    ? const Color(0xFFD7E1E8)
+                    : AppTokens.muted,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ],
   );
@@ -635,12 +662,6 @@ class _HomeScreenState extends State<HomeScreen> {
     AppCopy copy, {
     required bool mobile,
   }) {
-    final cubit = context.read<HomeCubit>();
-    void openSearch() {
-      FocusScope.of(context).unfocus();
-      cubit.selectTab(1);
-    }
-
     return PortSurface(
       radius: BorderRadius.circular(AppTokens.radiusLg),
       alignment: Alignment(copy.isArabic ? -.45 : .5, .35),
@@ -652,7 +673,10 @@ class _HomeScreenState extends State<HomeScreen> {
             : const [Color(0xF50A2035), Color(0xC60A2035), Color(0x140A2035)],
       ),
       child: Padding(
-        padding: EdgeInsets.all(mobile ? 18 : 40),
+        padding: EdgeInsets.symmetric(
+          horizontal: mobile ? 20 : 40,
+          vertical: mobile ? 26 : 44,
+        ),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
@@ -675,14 +699,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: AppTokens.onNavy,
                     fontSize: 14,
                   ),
-                ),
-                SizedBox(height: mobile ? 14 : 22),
-                IndexSearchField(
-                  hint: copy.searchHint,
-                  controller: _searchController,
-                  onChanged: cubit.setSearchQuery,
-                  onSubmitted: (_) => openSearch(),
-                  onSearch: openSearch,
                 ),
               ],
             ),
@@ -783,9 +799,11 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               copy.entryPointTitle(point),
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontSize: 14, height: 1.25),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: 14,
+                height: 1.25,
+                fontWeight: FontWeight.w600,
+              ),
               maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 3 : 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -1170,89 +1188,36 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  Future<void> _showSearch(BuildContext context, AppCopy copy) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (sheetContext) => _SearchSheet(
-          copy: copy,
-          initialQuery: context.read<HomeCubit>().state.searchQuery,
-          onChanged: context.read<HomeCubit>().setSearchQuery,
-          onSearch: (query) {
-            context.read<HomeCubit>().setSearchQuery(query);
-            context.read<HomeCubit>().selectTab(1);
-            Navigator.of(sheetContext).pop();
-          },
-        ),
-      );
+  List<Widget> _headerActions(
+    BuildContext context,
+    AppCopy copy,
+    int selectedTab,
+  ) => [
+    if (selectedTab != 1)
+      IconButton(
+        key: const ValueKey('global-search'),
+        color: AppTokens.white,
+        tooltip: copy.local('Search', 'البحث'),
+        onPressed: () {
+          context.read<HomeCubit>().selectTab(1);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _searchFocus.requestFocus();
+          });
+        },
+        icon: const Icon(Icons.search_rounded),
+      ),
+    if (context.read<CommercialRepository?>() != null)
+      IconButton(
+        key: const ValueKey('global-notifications'),
+        color: AppTokens.white,
+        tooltip: copy.local('Notifications', 'الإشعارات'),
+        onPressed: () => openWorkspace(context, NotificationScreen(copy: copy)),
+        icon: const Icon(Icons.notifications_none_rounded),
+      ),
+  ];
 
   double _scaledCardHeight(BuildContext context, double baseHeight) {
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return baseHeight * scale;
   }
-}
-
-class _SearchSheet extends StatefulWidget {
-  const _SearchSheet({
-    required this.copy,
-    required this.initialQuery,
-    required this.onChanged,
-    required this.onSearch,
-  });
-
-  final AppCopy copy;
-  final String initialQuery;
-  final ValueChanged<String> onChanged;
-  final ValueChanged<String> onSearch;
-
-  @override
-  State<_SearchSheet> createState() => _SearchSheetState();
-}
-
-class _SearchSheetState extends State<_SearchSheet> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialQuery);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      24,
-      20,
-      MediaQuery.viewInsetsOf(context).bottom + 24,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IndexSearchField(
-          hint: widget.copy.searchHint,
-          controller: _controller,
-          onChanged: (value) {
-            widget.onChanged(value);
-          },
-          onSubmitted: widget.onSearch,
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: () => widget.onSearch(_controller.text),
-            icon: const Icon(Icons.search_rounded),
-            label: Text(widget.copy.discoverTab),
-          ),
-        ),
-      ],
-    ),
-  );
 }

@@ -125,7 +125,7 @@ class AppCopy {
       : 'This is a local initial screen for review. It does not submit data or connect to an external service.';
   String get exporterTitle => isArabic ? 'أنا مصدر' : "I'm an Exporter";
   String get importerTitle => isArabic ? 'أنا مستورد' : "I'm an Importer";
-  String get vehiclesTitle => isArabic ? 'السيارات' : 'Vehicles';
+  String get vehiclesTitle => isArabic ? 'السيارات' : 'Cars';
   String get jobsTitle => isArabic ? 'الوظائف' : 'Jobs';
   String get leopardTitle => 'Leopard';
   String get exporterDescription => isArabic
