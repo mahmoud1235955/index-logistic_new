@@ -2,6 +2,20 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { CommunityService } = require('../dist/community/community.service');
 const { notify } = require('../dist/notifications/notification-events');
+const { chatAccess } = require('../dist/community/commercial-chat');
+
+test('legacy chat requires a commercial scope when either participant is an importer', async () => {
+  const checked = [];
+  const tx = { membership: { findFirst: async ({ where }) => {
+    checked.push(where.userId.in);
+    return where.userId.in.includes('importer') ? { userId: 'importer' } : null;
+  } } };
+  const link = { firstId: 'importer', secondId: 'supplier' };
+  const denied = error => error.getResponse().errorCode === 'COMMERCIAL_CONTACT_REQUIRED';
+  await assert.rejects(chatAccess(tx, link, 'importer'), denied);
+  await assert.rejects(chatAccess(tx, link, 'supplier'), denied);
+  assert.deepEqual(checked, [['importer', 'supplier'], ['supplier', 'importer']]);
+});
 
 test('contact updates create generic in-app notices without external delivery', async () => {
   const inserted = [];

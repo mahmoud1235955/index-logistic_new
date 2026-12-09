@@ -281,6 +281,23 @@ class _CommunityViewState extends State<_CommunityView> {
                 'This conversation is unavailable.',
                 'هذه المحادثة غير متاحة.',
               ),
+              'COMMERCIAL_CONTACT_REQUIRED' ||
+              'COMMERCIAL_CONTACT_UNAVAILABLE' => copy.local(
+                'An eligible commercial contact is required.',
+                'يلزم وجود تواصل تجاري مؤهل.',
+              ),
+              'FREE_CHAT_CONTACT_DETAILS' => copy.local(
+                'Remove contact details to send this message.',
+                'احذف بيانات الاتصال لإرسال هذه الرسالة.',
+              ),
+              'MESSAGE_CURSOR_UNAVAILABLE' => copy.local(
+                'This message page expired. Reload the latest messages.',
+                'انتهت صلاحية صفحة الرسائل. أعد تحميل أحدث الرسائل.',
+              ),
+              'SUBSCRIPTION_REQUIRED' => copy.local(
+                'Refresh this conversation to check subscription access.',
+                'حدّث هذه المحادثة للتحقق من صلاحية الاشتراك.',
+              ),
               'COMMUNITY_REVIEW_REQUIRED' ||
               'INDEPENDENT_REVIEW_REQUIRED' => copy.local(
                 'An independent authorized reviewer is required.',
@@ -786,6 +803,12 @@ class _CommunityViewState extends State<_CommunityView> {
         : copy.local('Other member', 'العضو الآخر'),
     children: [
       Text(row['text'] as String),
+      if (row['createdAt'] case final String stamp)
+        if (DateTime.tryParse(stamp)?.toLocal() case final DateTime date)
+          Text(
+            '${MaterialLocalizations.of(context).formatShortDate(date)} · '
+            '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
+          ),
       if (!state.busy && row['mine'] != true)
         TextButton(
           onPressed: () => _report(cubit, 'message', row['id'] as String),

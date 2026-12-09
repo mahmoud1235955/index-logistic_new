@@ -27,3 +27,9 @@ Durable account-linked saves remain QC-06. Comprehensive synthetic datasets rema
 In the same isolated acceptance cycle, page the public feed across posts with identical and different timestamps. Verify filter-scoped cursors, expired and withdrawn posts, and exclusion of primary and secondary importer organizations from product matches. Verify guest access, consent revocation, recipient approval, blocked contact, and the absence of external delivery. Exercise session-local save, follow-sector and hide controls in both languages and confirm these controls create no server writes or subscription changes.
 
 Verify first contact from both commercial directions, including eligible organization selection, suspended or revoked organizations, and duplicate requests. Check that contact invitations and outcomes produce one generic in-app notice per transition without queuing provider delivery. Run publishing, report evidence, independent moderation and appeal regressions against the actual API. Keep staff actions on authorized backend routes.
+
+## QC-05 Messages verification
+
+V4 SOC-03 and M7 review covers authorization on both sides of legacy threads, protected history, localized message timestamps and fail-closed cursor recovery. The existing notification, disclosure and subscription boundaries remain in effect.
+
+Exercise both participants in legacy chats after either acquires an importer role. Verify that the old unscoped thread is denied and the existing commercial first-contact workflow supplies the authorized route. Test expired cursors after block, withdrawal and entitlement change. Confirm retry returns only the currently authorized latest page. Recheck concurrent third replies, expiry and revocation, idempotent resend, and message reporting against the isolated service.

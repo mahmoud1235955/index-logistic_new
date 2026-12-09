@@ -215,14 +215,16 @@ class CommunityCubit extends Cubit<CommunityState> {
       }
     } catch (error) {
       if (!isClosed) {
+        final code = error is AuthFailure ? error.code : 'UNAVAILABLE';
+        if (code == 'MESSAGE_CURSOR_UNAVAILABLE') _messageBefore = null;
         emit((
           busy: false,
           rows: screen == 'posts' && (append || command != null)
               ? _openPosts(old.rows)
               : [],
           details: {},
-          next: old.next,
-          error: error is AuthFailure ? error.code : 'UNAVAILABLE',
+          next: screen.endsWith('/messages') ? null : old.next,
+          error: code,
           saved: saved,
         ));
       }

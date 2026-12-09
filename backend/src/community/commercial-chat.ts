@@ -33,7 +33,7 @@ export async function bindCommercialPair(tx: Prisma.TransactionClient, supplierI
 export async function chatAccess(tx: Prisma.TransactionClient, link: MemberContact, actor: string) {
   const other = link.firstId === actor ? link.secondId : link.firstId;
   if (!link.commercialPairId || !link.importerUserId) {
-    if (await tx.membership.findFirst({ where: { userId: other, organization: {
+    if (await tx.membership.findFirst({ where: { userId: { in: [actor, other] }, organization: {
       commercialProfile: commercialRole('importer'),
     } }, select: { userId: true } })) fail(403, 'COMMERCIAL_CONTACT_REQUIRED');
     return null;

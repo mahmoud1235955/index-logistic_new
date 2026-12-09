@@ -7,6 +7,7 @@ class _Repository implements CommunityRepository {
   bool blocked = false;
   bool failPosts = false;
   bool includeExpired = false;
+  bool expiredCursor = false;
 
   @override
   Future<CommunityRecord> posts(Map<String, String> filters) async {
@@ -24,6 +25,9 @@ class _Repository implements CommunityRepository {
   @override
   Future<CommunityRecord> read(String path) async {
     if (blocked) throw const AuthFailure('CONTACT_UNAVAILABLE');
+    if (expiredCursor && path.contains('?before=')) {
+      throw const AuthFailure('MESSAGE_CURSOR_UNAVAILABLE');
+    }
     return {
       'data': [
         {'id': 'message', 'text': 'Private fixture'},
@@ -40,6 +44,22 @@ class _Repository implements CommunityRepository {
 }
 
 void main() {
+  test(
+    'expired thread cursor clears content and retries from the latest page',
+    () async {
+      final repository = _Repository();
+      final cubit = CommunityCubit(repository, 'contacts/thread/messages');
+      addTearDown(cubit.close);
+      await cubit.load();
+      repository.expiredCursor = true;
+      await cubit.viewMessages('old');
+      expect(cubit.viewingOlderMessages, isFalse);
+      expect(cubit.state.rows, isEmpty);
+      expect(cubit.state.next, isNull);
+      await cubit.load();
+      expect(cubit.state.rows.single['text'], 'Private fixture');
+    },
+  );
   test(
     'expired feed entries and results from a failed filter are cleared',
     () async {
