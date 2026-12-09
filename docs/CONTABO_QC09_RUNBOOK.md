@@ -126,7 +126,11 @@ docker run -d --name "$reg-db" --network none \
   -v "$secrets/postgres-password:/run/secrets/postgres_password:ro" \
   -v "$reg:/var/lib/postgresql/data" postgres:17-alpine
 docker run -d --name "$reg-mail" --network "container:$reg-db" axllent/mailpit:v1.27
-docker exec "$reg-db" pg_isready -U index_qc09_owner -d index_m7_test_qc09
+for attempt in $(seq 1 30); do
+  docker exec "$reg-db" pg_isready -h 127.0.0.1 -U index_qc09_owner -d index_m7_test_qc09 && break
+  sleep 2
+done
+docker exec "$reg-db" pg_isready -h 127.0.0.1 -U index_qc09_owner -d index_m7_test_qc09 || exit 1
 docker run --rm --network "container:$reg-db" --user node \
   -e NODE_ENV=test -e MAILPIT_PORT=8025 \
   -v "$secrets/database-url:/run/secrets/database_url:ro" \
@@ -212,7 +216,11 @@ For a restore rehearsal in the disposable regression database container, create 
 ```bash
 restore="qc09_restore_$(date +%s)"
 docker start "$reg-db"
-docker exec "$reg-db" pg_isready -U index_qc09_owner
+for attempt in $(seq 1 30); do
+  docker exec "$reg-db" pg_isready -h 127.0.0.1 -U index_qc09_owner -d postgres && break
+  sleep 2
+done
+docker exec "$reg-db" pg_isready -h 127.0.0.1 -U index_qc09_owner -d postgres || exit 1
 docker exec "$reg-db" createdb -U index_qc09_owner "$restore"
 sudo cat "$backup/database.dump" | docker exec -i "$reg-db" pg_restore -U index_qc09_owner \
   --no-owner --no-acl --exit-on-error -d "$restore"
