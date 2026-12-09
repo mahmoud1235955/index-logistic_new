@@ -66,6 +66,18 @@ model User {
   notifications UserNotification[]
   notificationPreference NotificationPreference?
   notificationDevices NotificationDevice[]
+  savedDirectoryItems SavedDirectoryItem[]
+}
+
+model SavedDirectoryItem {
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind String @db.VarChar(7)
+  recordId String @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@id([userId, kind, recordId])
+  @@index([userId, createdAt])
 }
 
 enum NotificationKind {

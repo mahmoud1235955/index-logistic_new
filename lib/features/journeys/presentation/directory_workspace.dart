@@ -16,6 +16,7 @@ import '../domain/local_workspace.dart';
 import 'quote_workspace.dart';
 import 'global_trade_explorer.dart';
 import 'workspace_widgets.dart';
+import 'account_saved_records.dart';
 
 enum DirectoryKind { products, companies }
 
@@ -703,12 +704,17 @@ class SaveWorkspaceButton extends StatelessWidget {
     required this.copy,
     required this.workspace,
     required this.item,
+    this.sessionOnly = false,
   });
   final AppCopy copy;
   final LocalWorkspace workspace;
   final SavedItem item;
+  final bool sessionOnly;
   @override
   Widget build(BuildContext context) =>
+      (!sessionOnly
+          ? AccountSavedRecords.available(context, copy, item: item)
+          : null) ??
       BlocBuilder<LocalWorkspace, WorkspaceState>(
         bloc: workspace,
         builder: (context, state) => WorkspaceLink(
@@ -733,30 +739,37 @@ class SavedWorkspace extends StatelessWidget {
   final LocalWorkspace workspace;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocBuilder<LocalWorkspace, WorkspaceState>(
-    bloc: workspace,
-    builder: (context, state) => WorkspacePage(
-      title: copy.local('Saved items', 'المحفوظات'),
-      children: [
-        WorkspaceNotice(
-          copy: copy,
-          message: copy.local(
-            'Available during this app session.',
-            'متاحة خلال جلسة التطبيق الحالية.',
-          ),
+  Widget build(BuildContext context) =>
+      BlocBuilder<LocalWorkspace, WorkspaceState>(
+        bloc: workspace,
+        builder: (context, state) => WorkspacePage(
+          title: copy.local('Saved items', 'المحفوظات'),
+          children: [
+            ?AccountSavedRecords.available(context, copy),
+            WorkspaceNotice(
+              copy: copy,
+              message: copy.local(
+                'Available during this app session.',
+                'متاحة خلال جلسة التطبيق الحالية.',
+              ),
+            ),
+            if (state.saved.isEmpty)
+              Text(
+                copy.local('No saved items yet.', 'لا توجد عناصر محفوظة بعد.'),
+              ),
+            for (final item in state.saved)
+              ContentPanel(
+                title: copy.local(item.english, item.arabic),
+                children: [
+                  SaveWorkspaceButton(
+                    copy: copy,
+                    workspace: workspace,
+                    item: item,
+                    sessionOnly: true,
+                  ),
+                ],
+              ),
+          ],
         ),
-        if (state.saved.isEmpty)
-          Text(copy.local('No saved items yet.', 'لا توجد عناصر محفوظة بعد.')),
-        for (final item in state.saved)
-          ContentPanel(
-            title: copy.local(item.english, item.arabic),
-            children: [
-              SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
-            ],
-          ),
-      ],
-    ),
-  );
+      );
 }

@@ -33,3 +33,9 @@ Verify first contact from both commercial directions, including eligible organiz
 V4 SOC-03 and M7 review covers authorization on both sides of legacy threads, protected history, localized message timestamps and fail-closed cursor recovery. The existing notification, disclosure and subscription boundaries remain in effect.
 
 Exercise both participants in legacy chats after either acquires an importer role. Verify that the old unscoped thread is denied and the existing commercial first-contact workflow supplies the authorized route. Test expired cursors after block, withdrawal and entitlement change. Confirm retry returns only the currently authorized latest page. Recheck concurrent third replies, expiry and revocation, idempotent resend, and message reporting against the isolated service.
+
+## QC-06 account saves verification
+
+V4 §4 saved results now have an account-linked company and product path. Public visibility is checked when adding, listing, and reopening an item. Guest and sample saves remain session-local. Commercial relationship and disclosure data are absent from saved records.
+
+Apply the saves migration to fresh and existing disposable databases. Test concurrent duplicate adds, the per-account limit, removal, session revocation, cross-account reads and writes, and a saved company becoming suspended, unpublished or importer-protected. Verify the same account can read its eligible saves after signing in on a second device. Run the HTTP tests with real `no-store` headers and check logout clears access.

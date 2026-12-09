@@ -18,6 +18,7 @@ import 'features/claims/domain/evidence_repository.dart';
 import 'features/community/domain/community_repository.dart';
 import 'features/monetization/domain/commercial_repository.dart';
 import 'features/journeys/domain/freight_repository.dart';
+import 'features/journeys/domain/account_saved_repository.dart';
 import 'features/trade/domain/tariff_provider.dart';
 import 'features/trade/data/http_tariffs.dart';
 import 'features/vehicle/domain/country_rule_provider.dart';
@@ -44,6 +45,7 @@ class IndexLogisticsApp extends StatelessWidget {
     this.communityRepository,
     this.commercialRepository,
     this.freightRepository,
+    this.accountSavedRepository,
     this.tariffProvider,
     this.calculatorApi,
     this.vehicleRuleProvider,
@@ -60,6 +62,7 @@ class IndexLogisticsApp extends StatelessWidget {
   final CommunityRepository? communityRepository;
   final CommercialRepository? commercialRepository;
   final FreightRepository? freightRepository;
+  final AccountSavedRepository? accountSavedRepository;
   final TariffProvider? tariffProvider;
   final CalculatorApi? calculatorApi;
   final CountryRuleProvider? vehicleRuleProvider;
@@ -81,6 +84,12 @@ class IndexLogisticsApp extends StatelessWidget {
       );
     }
     final catalog = categoryRepository;
+    if (accountSavedRepository case final saved?) {
+      app = RepositoryProvider<AccountSavedRepository>.value(
+        value: saved,
+        child: app,
+      );
+    }
     if (catalog != null) {
       app = RepositoryProvider<CategoryRepository>.value(
         value: catalog,

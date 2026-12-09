@@ -8,6 +8,7 @@ import 'features/claims/data/http_evidence_repository.dart';
 import 'features/community/data/http_community_repository.dart';
 import 'features/monetization/data/http_commercial_repository.dart';
 import 'features/journeys/data/http_freight_repository.dart';
+import 'features/journeys/data/http_account_saved_repository.dart';
 import 'features/trade/data/http_tariffs.dart';
 import 'features/vehicle/data/http_vehicle_rules.dart';
 import 'features/directory/data/http_directory_repository.dart';
@@ -31,6 +32,7 @@ void main() {
       communityRepository: HttpCommunityRepository(auth),
       commercialRepository: HttpCommercialRepository(auth),
       freightRepository: HttpFreightRepository(auth),
+      accountSavedRepository: HttpAccountSavedRepository(auth),
       tariffProvider: HttpTariffs(calculators),
       calculatorApi: calculators,
       vehicleRuleProvider: HttpVehicleRules(calculators),

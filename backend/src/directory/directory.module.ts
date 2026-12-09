@@ -8,10 +8,11 @@ import { ReferenceController } from './reference.controller';
 import { ReferenceImportController, ReferenceImportGuard } from './reference-import.controller';
 import { TradeExplorerController, TradeExplorerService } from './trade-explorer.controller';
 import { TradeExplorerImportController } from './trade-explorer-import.controller';
+import { SavedDirectoryController } from './saved-directory.controller';
 
 @Module({
   imports: [DatabaseModule, IdentityModule, SearchModule],
-  controllers: [PublicDirectoryController, ManageDirectoryController, DirectoryReviewController, ReferenceController, ReferenceImportController, TradeExplorerController, TradeExplorerImportController],
+  controllers: [PublicDirectoryController, ManageDirectoryController, DirectoryReviewController, ReferenceController, ReferenceImportController, TradeExplorerController, TradeExplorerImportController, SavedDirectoryController],
   providers: [DirectoryAccess, ReferenceImportGuard, TradeExplorerService],
   exports: [DirectoryAccess],
 })
