@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http_parser/http_parser.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -6,7 +9,8 @@ import '../../access/data/http_auth_repository.dart';
 import '../../access/domain/auth_repository.dart';
 import '../domain/community_repository.dart';
 
-class HttpCommunityRepository implements CommunityRepository {
+class HttpCommunityRepository
+    implements CommunityRepository, CommunityMediaRepository {
   HttpCommunityRepository(this.auth);
   final HttpAuthRepository auth;
 
@@ -41,12 +45,54 @@ class HttpCommunityRepository implements CommunityRepository {
   @override
   Future<CommunityRecord> read(String path) =>
       auth.profile == null &&
-          RegExp(r'^posts/[A-Za-z0-9-]+/comments(?:\?|$)').hasMatch(path)
+          RegExp(
+            r'^(?:posts/[a-f0-9-]+/(?:comments|attachments)|companies/[a-f0-9-]+/quote-reviews)(?:\?|$)',
+          ).hasMatch(path)
       ? _publicRead(auth.baseUrl.resolve('community/$path'))
       : auth.requestWithSession(
           'community/$path',
           (url) => http.Request('GET', url),
         );
+
+  @override
+  Future<void> uploadAttachment(
+    String path,
+    Uint8List bytes,
+    String mime,
+  ) async {
+    await auth.requestWithSession(
+      'community/$path',
+      (url) => http.MultipartRequest('POST', url)
+        ..files.add(
+          http.MultipartFile.fromBytes(
+            'file',
+            bytes,
+            filename: 'attachment',
+            contentType: MediaType.parse(mime),
+          ),
+        ),
+    );
+  }
+
+  @override
+  Future<Uint8List> downloadAttachment(String path, String mime) async {
+    if (!RegExp(
+      r'^attachments/[a-f0-9-]+/content\?expires=\d{13}&token=[a-f0-9]{64}$',
+    ).hasMatch(path)) {
+      throw const AuthFailure('ATTACHMENT_UNAVAILABLE');
+    }
+    if (auth.profile != null) {
+      return auth.privateBytesWithSession('community/$path', null, mime: mime);
+    }
+    final response = await auth.client
+        .get(auth.baseUrl.resolve('community/$path'))
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200 ||
+        response.headers['content-type']?.split(';').first != mime) {
+      throw const AuthFailure('ATTACHMENT_UNAVAILABLE');
+    }
+    return response.bodyBytes;
+  }
 
   @override
   Future<CommunityRecord> write(

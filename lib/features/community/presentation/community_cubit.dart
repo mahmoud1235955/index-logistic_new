@@ -158,6 +158,8 @@ class CommunityCubit extends Cubit<CommunityState> {
         if (values is List) {
           if (result['paywall'] case final Map<String, Object?> paywall) {
             data = paywall;
+          } else if (result['attachmentsAllowed'] == true) {
+            data = {'attachmentsAllowed': true};
           }
           final received = values.cast<CommunityRecord>();
           final unique = <Object?, CommunityRecord>{

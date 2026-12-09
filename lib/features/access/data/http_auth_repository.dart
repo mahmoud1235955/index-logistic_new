@@ -192,33 +192,35 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
 
   Future<Uint8List> privateBytesWithSession(
     String path,
-    Map<String, String> data,
-  ) => _sessionRequest(path, (url) => _jsonRequest('POST', url, data), (
-    request,
-    access,
-  ) async {
-    try {
-      request.headers['Authorization'] = 'Bearer $access';
-      final response = await client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) {
-        final error = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
-        throw AuthFailure(error['errorCode'] as String? ?? 'UNAVAILABLE');
-      }
-      if (!(response.headers['content-type'] ?? '').startsWith(
-        'application/octet-stream',
-      )) {
+    Map<String, String>? data, {
+    String mime = 'application/octet-stream',
+  }) => _sessionRequest(
+    path,
+    (url) => data == null
+        ? http.Request('GET', url)
+        : _jsonRequest('POST', url, data),
+    (request, access) async {
+      try {
+        request.headers['Authorization'] = 'Bearer $access';
+        final response = await client
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 15));
+        if (response.statusCode != 200) {
+          final error = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+          throw AuthFailure(error['errorCode'] as String? ?? 'UNAVAILABLE');
+        }
+        if (!(response.headers['content-type'] ?? '').startsWith(mime)) {
+          throw const AuthFailure('UNAVAILABLE');
+        }
+        return response.bodyBytes;
+      } on AuthFailure {
+        rethrow;
+      } catch (_) {
         throw const AuthFailure('UNAVAILABLE');
       }
-      return response.bodyBytes;
-    } on AuthFailure {
-      rethrow;
-    } catch (_) {
-      throw const AuthFailure('UNAVAILABLE');
-    }
-  });
+    },
+  );
 
   Future<T> _sessionRequest<T>(
     String path,

@@ -8,17 +8,25 @@ Future<void> savePrivatePdf(Future<Uint8List> Function() download) =>
 Future<void> savePrivateReceipt(Future<Uint8List> Function() download) =>
     _save(download, true);
 
-Future<void> _save(Future<Uint8List> Function() download, bool receipt) async {
+Future<void> _save(Future<Uint8List> Function() download, bool receipt) =>
+    saveCommunityFile(
+      receipt ? 'index-payment-receipt.csv' : 'claim-evidence.pdf',
+      receipt ? 'text/csv' : 'application/pdf',
+      download,
+    );
+
+Future<void> saveCommunityFile(
+  String name,
+  String mime,
+  Future<Uint8List> Function() download,
+) async {
   final bytes = await download();
   try {
-    final blob = web.Blob(
-      [bytes.toJS].toJS,
-      web.BlobPropertyBag(type: receipt ? 'text/csv' : 'application/pdf'),
-    );
+    final blob = web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: mime));
     final url = web.URL.createObjectURL(blob);
     final link = web.HTMLAnchorElement()
       ..href = url
-      ..download = receipt ? 'index-payment-receipt.csv' : 'claim-evidence.pdf';
+      ..download = name;
     try {
       web.document.body?.append(link);
       link.click();

@@ -16,24 +16,33 @@ import UIKit
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IndexPrivatePdf") else { return }
     FlutterMethodChannel(name: "index_logistics/private_pdf", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { [weak self] call, result in
-        guard call.method == "save" || call.method == "saveReceipt" else { result(FlutterMethodNotImplemented); return }
+        guard call.method == "save" || call.method == "saveReceipt" || call.method == "saveAttachment" else { result(FlutterMethodNotImplemented); return }
         guard let self = self else { result(FlutterError(code: "EXPORT_UNAVAILABLE", message: nil, details: nil)); return }
-        self.savePrivatePdf(call.arguments, receipt: call.method == "saveReceipt", result: result)
+        let attachment = call.method == "saveAttachment"
+        let fields = call.arguments as? [String: Any]
+        let name = attachment ? fields?["name"] as? String :
+          (call.method == "saveReceipt" ? "index-payment-receipt.csv" : "claim-evidence.pdf")
+        guard let name = name,
+              !attachment || name.range(of: "^attachment[.](jpg|png|webp|pdf|docx|xlsx)$", options: .regularExpression) != nil else {
+          result(FlutterError(code: "EXPORT_UNAVAILABLE", message: nil, details: nil))
+          return
+        }
+        self.savePrivatePdf(attachment ? fields?["bytes"] : call.arguments, name: name, attachment: attachment, result: result)
       }
   }
 
-  private func savePrivatePdf(_ arguments: Any?, receipt: Bool, result: @escaping FlutterResult) {
+  private func savePrivatePdf(_ arguments: Any?, name: String, attachment: Bool, result: @escaping FlutterResult) {
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
       .first { $0.activationState == .foregroundActive }
     guard export == nil, let data = (arguments as? FlutterStandardTypedData)?.data,
-          (10...2097152).contains(data.count),
+          (attachment ? 1...10485760 : 10...2097152).contains(data.count),
           var presenter = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
       result(FlutterError(code: "EXPORT_UNAVAILABLE", message: nil, details: nil))
       return
     }
     while let presented = presenter.presentedViewController { presenter = presented }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("index-private-pdf", isDirectory: true)
-    let file = folder.appendingPathComponent(receipt ? "index-payment-receipt.csv" : "claim-evidence.pdf")
+    let file = folder.appendingPathComponent(name)
     do {
       if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

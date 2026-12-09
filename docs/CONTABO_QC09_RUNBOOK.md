@@ -2,7 +2,7 @@
 
 Status is prepared for review. Execute only after an explicit staging deployment instruction. Host is Ubuntu 24.04 with Docker. Functional staging is separate from `index-logistics-contabo-staging`. Use synthetic fixtures only. Leave payment providers, external delivery, and production gates disabled.
 
-Two V4 cases need owner decisions before they can enter the live acceptance matrix. For attachments, approve the publication audience, allowed file types, retention and moderation policy, and availability of an isolated scanner. Claim evidence is scoped to claimants and assigned staff. For experience reviews, approve whether a recorded quotation interaction qualifies under a narrowly worded label or whether publication requires separate evidence of completed service. The current quotation records establish quote activity. They lack a completion attestation.
+The attachment and quote review policies are approved. Run their [pending acceptance cases](QC09_DEFERRED_ACCEPTANCE.md#community-attachments-and-verified-reviews) in the disposable test project. Verified Service Experience remains unavailable until the application has independently reviewed completed-service evidence.
 
 ## Release and upload
 
@@ -228,3 +228,9 @@ docker exec "$reg-db" psql -U index_qc09_owner -d "$restore" -Atc \
   'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'
 docker stop "$reg-db"
 ```
+
+## Isolated scanner for the Community acceptance cases
+
+The normal functional bundle starts with uploads failing closed until a scanner is configured. For the scanner-enabled rehearsal use a pinned, verified local ClamAV image with current signature files prepared separately. The scanner uses an internal network with no published ports or external delivery. It must answer ClamAV INSTREAM on port 3310 and accept a stream of at least 10 MiB. Supply an offline scanner configuration and signature material with permissions readable by the scanner UID. Check memory and CPU headroom on the VPS before adding the scanner. Use a disposable functional project for its acceptance tests.
+
+Set the API's 'M6_CLAMAV_HOST' to 'clamav' and 'M6_CLAMAV_PORT' to '3310' only in the disposable Compose override. Join the API and scanner to a dedicated 'internal: true' network. Do not join the scanner to 'tunnel', 'data', 'mailbox' or the restricted staging networks. Mount verified definitions read-only, disable update traffic, set CPU and memory limits, and verify clean and rejected verdicts before uploading test files. Remove the override after the scanner rehearsal. Keep 'M6_KEY_FILE' on the existing functional secret mount and never rotate it during recovery. Database backups and WAL may retain older ciphertext until their configured expiry. Recover a snapshot in isolation, apply holds and deletion/expiry rules, and verify the download path before allowing testers to connect.

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 typedef CommunityRecord = Map<String, Object?>;
 
 abstract interface class CommunityRepository {
@@ -8,4 +10,9 @@ abstract interface class CommunityRepository {
     CommunityRecord body, {
     bool replace = false,
   });
+}
+
+abstract interface class CommunityMediaRepository {
+  Future<void> uploadAttachment(String path, Uint8List bytes, String mime);
+  Future<Uint8List> downloadAttachment(String path, String mime);
 }

@@ -14,13 +14,19 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "index_logistics/private_pdf")
             .setMethodCallHandler { call, result ->
-                if (call.method != "save" && call.method != "saveReceipt") {
+                if (call.method != "save" && call.method != "saveReceipt" && call.method != "saveAttachment") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
                 val receipt = call.method == "saveReceipt"
-                val bytes = call.arguments as? ByteArray
-                if (bytes == null || bytes.size !in 10..2097152 || pending != null) {
+                val attachment = call.method == "saveAttachment"
+                val bytes = if (attachment) call.argument<ByteArray>("bytes") else call.arguments as? ByteArray
+                val type = if (attachment) call.argument<String>("mime") else if (receipt) "text/csv" else "application/pdf"
+                val name = if (attachment) call.argument<String>("name") else if (receipt) "index-payment-receipt.csv" else "claim-evidence.pdf"
+                val allowedName = Regex("attachment[.](jpg|png|webp|pdf|docx|xlsx)")
+                val limit = if (attachment) (1..10485760) else (10..2097152)
+                if (bytes == null || bytes.size !in limit || pending != null ||
+                    name == null || type == null || (attachment && !allowedName.matches(name))) {
                     result.error("EXPORT_UNAVAILABLE", null, null)
                     return@setMethodCallHandler
                 }
@@ -28,8 +34,8 @@ class MainActivity : FlutterActivity() {
                 try {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = if (receipt) "text/csv" else "application/pdf"
-                        putExtra(Intent.EXTRA_TITLE, if (receipt) "index-payment-receipt.csv" else "claim-evidence.pdf")
+                        this.type = type
+                        putExtra(Intent.EXTRA_TITLE, name)
                     }, exportRequest)
                 } catch (_: Exception) {
                     pending = null

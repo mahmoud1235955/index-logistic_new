@@ -1,4 +1,6 @@
-import { Body, CanActivate, Controller, Get, Headers, HttpCode, Injectable, Module, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, CanActivate, Controller, ExecutionContext, Get, Header, Headers, HttpCode, Injectable, Module, Param, Post, Put, Query, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { uploadLimit } from './attachment-validation';
 import { z } from 'zod';
 import { DatabaseModule } from '../database';
 import { DirectoryModule } from '../directory/directory.module';
@@ -16,10 +18,103 @@ class LocalCommunityGuard implements CanActivate {
   }
 }
 
+@Injectable()
+class CommunityUploadGuard implements CanActivate {
+  private readonly active = new Set<string>();
+  private readonly nextAttempt = new Map<string, number>();
+
+  constructor(private readonly auth: AuthService) {}
+
+  async canActivate(context: ExecutionContext) {
+    const request = context.switchToHttp();
+    const actor = await this.auth.identify(request.getRequest().headers.authorization);
+    if (this.active.size >= 4 || this.active.has(actor)) fail(429, 'ATTACHMENT_RATE_LIMIT');
+    const now = Date.now();
+    for (const [user, until] of this.nextAttempt) if (until <= now) this.nextAttempt.delete(user);
+    if (this.nextAttempt.has(actor) || this.nextAttempt.size >= 256) fail(429, 'ATTACHMENT_RATE_LIMIT');
+    this.nextAttempt.set(actor, now + 3_000);
+    this.active.add(actor);
+    request.getResponse().once('close', () => this.active.delete(actor));
+    return true;
+  }
+}
+
 @Controller('community')
 @UseGuards(LocalCommunityGuard)
 class CommunityController {
   constructor(private readonly service: CommunityService, private readonly auth: AuthService) {}
+
+  @Get(':scope/:id/attachments')
+  @Header('Cache-Control', 'private, no-store')
+  async attachments(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Param('scope') scope: string) {
+    return this.service.listAttachments(auth === undefined ? undefined : await this.auth.identify(auth),
+      parse(z.enum(['posts', 'contacts']), scope), parse(uuid, id));
+  }
+
+  @Post(':scope/:id/attachments')
+  @UseGuards(CommunityUploadGuard)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: uploadLimit, files: 1, fields: 0, parts: 2 } }))
+  async upload(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Param('scope') scope: string,
+    @UploadedFile() file?: Express.Multer.File) {
+    return this.service.addAttachment(await this.auth.identify(auth), parse(z.enum(['posts', 'contacts']), scope), parse(uuid, id), file);
+  }
+
+  @Get('attachments/:id/content')
+  @Header('Cache-Control', 'private, no-store')
+  async download(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Query() query: unknown) {
+    const { expires, token } = parse(z.strictObject({ expires: z.string().regex(/^\d{13}$/).transform(Number),
+      token: z.string().length(64) }), query);
+    const file = await this.service.downloadAttachment(auth === undefined ? undefined : await this.auth.identify(auth),
+      parse(uuid, id), expires, token);
+    return this.file(file);
+  }
+
+  @Post('attachments/:id/withdraw')
+  @HttpCode(204)
+  async withdrawAttachment(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    await this.service.withdrawAttachment(await this.auth.identify(auth), parse(uuid, id));
+  }
+
+  @Get('attachment-review')
+  @Header('Cache-Control', 'private, no-store')
+  async attachmentReview(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.attachmentQueue((await this.auth.identifyStaff(auth, true)).userId) };
+  }
+
+  @Post('attachment-review/:id/:action')
+  @Header('Cache-Control', 'private, no-store')
+  @HttpCode(200)
+  async reviewAttachment(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Param('action') action: string) {
+    const file = await this.service.reviewAttachment((await this.auth.identifyStaff(auth, true)).userId, parse(uuid, id),
+      parse(z.enum(['preview', 'approve', 'reject', 'hold', 'release']), action));
+    return file ? this.file(file) : { ok: true };
+  }
+
+  private file(file: { content: Buffer; mime: string }) {
+    const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'application/pdf': 'pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' } as const;
+    return new StreamableFile(file.content, { type: file.mime,
+      disposition: `attachment; filename="attachment.${extensions[file.mime as keyof typeof extensions]}"` });
+  }
+
+  @Get('companies/:id/quote-review-options')
+  @Header('Cache-Control', 'private, no-store')
+  async reviewOptions(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    return this.service.reviewOptions(await this.auth.identify(auth), parse(uuid, id));
+  }
+
+  @Get('companies/:id/quote-reviews')
+  @Header('Cache-Control', 'private, no-store')
+  async quoteReviews(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Query('after') after: unknown) {
+    return this.service.quoteReviews(auth === undefined ? undefined : await this.auth.identify(auth),
+      parse(uuid, id), after === undefined ? undefined : parse(uuid, after));
+  }
+
+  @Post('companies/:id/quote-reviews')
+  async addQuoteReview(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.addQuoteReview(await this.auth.identify(auth), parse(uuid, id), body);
+  }
 
   @Get('posts')
   posts(@Query() query: unknown) { return this.service.posts(query); }
@@ -175,5 +270,5 @@ class CommunityController {
 }
 
 @Module({ imports: [DatabaseModule, IdentityModule, DirectoryModule], controllers: [CommunityController, DisclosureController],
-  providers: [CommunityService, LocalCommunityGuard] })
+  providers: [CommunityService, LocalCommunityGuard, CommunityUploadGuard] })
 export class CommunityModule {}

@@ -9,6 +9,8 @@ import '../../../core/widgets/adaptive_content.dart';
 import '../domain/company.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
 import '../../community/domain/community_repository.dart';
+import '../../access/domain/auth_repository.dart';
+import '../../community/presentation/community_media_screens.dart';
 import '../../journeys/domain/local_workspace.dart';
 import '../../journeys/presentation/account_saved_records.dart';
 import 'company_directory_facts.dart';
@@ -214,6 +216,20 @@ class CompanyDetailsScreen extends StatelessWidget {
                       id: id,
                       english: company.name,
                       arabic: company.nameAr ?? company.name,
+                    ),
+                  ),
+                if (community != null)
+                  WorkspaceLink(
+                    label: copy.local('Company reviews', 'تقييمات الشركة'),
+                    onTap: () => openWorkspace(
+                      context,
+                      CompanyReviewsScreen(
+                        copy: copy,
+                        companyId: company.id!,
+                        repository: community,
+                        signedIn:
+                            context.read<AuthRepository?>()?.profile != null,
+                      ),
                     ),
                   ),
                 if (community != null)

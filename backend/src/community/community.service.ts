@@ -1,11 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Database } from '../database';
 import { DirectoryAccess, directoryWrite } from '../directory/manage-directory.controller';
 import { publicCompanyEligibility } from '../directory/public-company';
 import type { Prisma } from '../generated/prisma/client';
 import { fail, parse, uuid } from '../identity/security';
+import { openPrivate, seal } from '../identity/private-content';
+import { attachmentToken, prepareAttachment, verifyAttachmentToken } from './attachment-validation';
 import { notify } from '../notifications/notification-events';
 import { notifyOpportunity } from '../notifications/opportunities';
 import { approvedImporter, bindCommercialPair, chatAccess, commercialRole, containsContactDetails, disclosedImporter } from './commercial-chat';
@@ -69,6 +71,9 @@ function commentVisibility(excluded: string[]): Prisma.CommunityCommentWhereInpu
 
 @Injectable()
 export class CommunityService {
+  private readonly logger = new Logger(CommunityService.name);
+  private attachmentCleanup?: NodeJS.Timeout;
+
   constructor(private readonly db: Database, private readonly access: DirectoryAccess) {}
 
   private write<T>(action: (tx: Prisma.TransactionClient) => Promise<T>) {
@@ -399,7 +404,7 @@ export class CommunityService {
       ] : undefined }, select: { id: true, senderId: true, text: true, createdAt: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 51 });
       return { data: rows.slice(0, 50).reverse().map(({ senderId, ...row }) => ({ ...row, mine: senderId === actor })),
-        paywall, nextCursor: rows.length > 50 ? rows[49].id : null };
+        paywall, attachmentsAllowed: !access, nextCursor: rows.length > 50 ? rows[49].id : null };
     });
   }
 
@@ -483,11 +488,234 @@ export class CommunityService {
     });
   }
 
-  report(actor: string, input: unknown) {
-    const { targetType, targetId, reason } = parse(z.strictObject({
-      targetType: z.enum(['post', 'message', 'comment']), targetId: uuid, reason: z.enum(['spam', 'impersonation', 'harassment', 'privacy', 'other']),
+  private async attachmentScope(tx: Prisma.TransactionClient, actor: string | undefined,
+    scope: 'posts' | 'contacts', id: string, upload = false) {
+    if (scope === 'posts') {
+      if (actor) await this.lock(tx, actor);
+      const post = await tx.communityPost.findFirst({ where: { id,
+        ...threadVisibility(actor ? await this.blockedPeers(tx, actor) : []),
+        ...(upload ? { authorId: actor } : {}) }, select: { authorId: true, organizationId: true } });
+      if (!post) fail(404, 'ATTACHMENT_UNAVAILABLE');
+      return { postId: id, ownerId: post.authorId, organizationId: post.organizationId };
+    }
+    if (!actor) fail(404, 'ATTACHMENT_UNAVAILABLE');
+    const link = await this.contact(tx, actor, id, true);
+    if (link.state !== 'accepted' || await chatAccess(tx, link, actor)) fail(403, 'ATTACHMENT_UNAVAILABLE');
+    return { contactId: id, contactEpoch: link.epoch };
+  }
+
+  async addAttachment(actor: string, scope: 'posts' | 'contacts', parent: string, file?: Express.Multer.File) {
+    if (!file) fail(400, 'ATTACHMENT_REQUIRED');
+    await this.write(tx => this.attachmentScope(tx, actor, scope, parent, true));
+    const content = await prepareAttachment(file.buffer, file.mimetype, scope === 'posts');
+    return this.write(async tx => {
+      const { ownerId: _owner, organizationId: _organization, ...where } =
+        await this.attachmentScope(tx, actor, scope, parent, true);
+      const now = new Date();
+      const daily = await tx.communityAttachment.aggregate({ where: { uploaderId: actor,
+        createdAt: { gt: new Date(now.getTime() - 86_400_000) } }, _sum: { byteLength: true }, _count: true });
+      const stored = await tx.communityAttachment.aggregate({ where: { uploaderId: actor, purgedAt: null },
+        _sum: { byteLength: true } });
+      if (daily._count >= 10 || (daily._sum.byteLength ?? 0) + content.length > 30 * 1024 * 1024 ||
+          (stored._sum.byteLength ?? 0) + content.length > 100 * 1024 * 1024 ||
+          await tx.communityAttachment.count({ where: { ...where, deletedAt: null, purgedAt: null } }) >= 20) {
+        fail(429, 'ATTACHMENT_QUOTA');
+      }
+      const id = randomUUID();
+      return tx.communityAttachment.create({ data: { ...where, id, uploaderId: actor, mime: file.mimetype,
+        byteLength: content.length, content: seal(content, `community-attachment:${id}`),
+        retainUntil: scope === 'contacts' ? new Date(now.getTime() + 180 * 86_400_000) : null },
+        select: { id: true } });
+    });
+  }
+
+  listAttachments(actor: string | undefined, scope: 'posts' | 'contacts', parent: string) {
+    return this.write(async tx => {
+      const { ownerId, organizationId: _organization, ...where } = await this.attachmentScope(tx, actor, scope, parent);
+      const data = await tx.communityAttachment.findMany({ where: { ...where, deletedAt: null, hiddenAt: null, purgedAt: null,
+        ...(scope === 'contacts' ? { retainUntil: { gt: new Date() } } :
+          actor && actor === ownerId ? {} : { approvedAt: { not: null } }) },
+        select: { id: true, mime: true, byteLength: true, uploaderId: true, approvedAt: true },
+        take: 20, orderBy: { createdAt: 'asc' } });
+      return { data: data.map(({ uploaderId, approvedAt, ...row }) => {
+        const expires = Date.now() + 90_000;
+        const pending = scope === 'posts' && !approvedAt;
+        return { ...row, pending, canWithdraw: actor === uploaderId, download: pending ? undefined :
+          `attachments/${row.id}/content?expires=${expires}&token=${attachmentToken(row.id, actor, expires)}` };
+      }) };
+    });
+  }
+
+  private async visibleAttachment(tx: Prisma.TransactionClient, actor: string | undefined, id: string) {
+    const row = await tx.communityAttachment.findFirst({ where: { id, deletedAt: null, hiddenAt: null, purgedAt: null },
+      select: { id: true, postId: true, contactId: true, contactEpoch: true, retainUntil: true, approvedAt: true,
+        mime: true, uploaderId: true, byteLength: true } });
+    if (!row) fail(404, 'ATTACHMENT_UNAVAILABLE');
+    const scope = await this.attachmentScope(tx, actor, row.postId ? 'posts' : 'contacts', (row.postId ?? row.contactId)!);
+    if (row.postId ? !row.approvedAt :
+      scope.contactEpoch !== row.contactEpoch || !row.retainUntil || row.retainUntil <= new Date()) fail(404, 'ATTACHMENT_UNAVAILABLE');
+    return { ...row, organizationId: scope.organizationId };
+  }
+
+  downloadAttachment(actor: string | undefined, id: string, expires: number, token: string) {
+    verifyAttachmentToken(id, actor, expires, token);
+    return this.write(async tx => {
+      const row = await this.visibleAttachment(tx, actor, id);
+      const stored = await tx.communityAttachment.findFirst({ where: { id, deletedAt: null, hiddenAt: null, purgedAt: null },
+        select: { content: true } });
+      if (!stored?.content) fail(404, 'ATTACHMENT_UNAVAILABLE');
+      return { mime: row.mime, content: openPrivate(stored.content, `community-attachment:${id}`) };
+    });
+  }
+
+  withdrawAttachment(actor: string, id: string) {
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      const now = new Date();
+      const result = await tx.communityAttachment.updateMany({ where: { id, uploaderId: actor, deletedAt: null },
+        data: { deletedAt: now } });
+      if (!result.count) fail(404, 'ATTACHMENT_UNAVAILABLE');
+      await tx.communityAttachment.updateMany({ where: { id, legalHold: false, purgedAt: null },
+        data: { content: null, purgedAt: now } });
+    });
+  }
+
+  async attachmentQueue(actor: string) {
+    return this.write(async tx => {
+      await this.reviewer(tx, actor, false);
+      return tx.communityAttachment.findMany({ where: { post: threadVisibility([]), uploaderId: { not: actor },
+        approvedAt: null, deletedAt: null, hiddenAt: null, purgedAt: null },
+        select: { id: true, mime: true, byteLength: true, createdAt: true, postId: true },
+        take: 50, orderBy: { createdAt: 'asc' } });
+    });
+  }
+
+  reviewAttachment(actor: string, id: string, action: 'preview' | 'approve' | 'reject' | 'hold' | 'release') {
+    return this.write(async tx => {
+      await this.reviewer(tx, actor, false);
+      await tx.$queryRaw`SELECT id FROM "CommunityAttachment" WHERE id = ${id}::uuid FOR UPDATE`;
+      const row = await tx.communityAttachment.findFirst({ where: { id }, include: {
+        post: { select: { organizationId: true } },
+      } });
+      if (!row || row.uploaderId === actor || (row.post && await tx.membership.count({
+        where: { organizationId: row.post.organizationId, userId: actor },
+      })) || (row.contactId && await tx.memberContact.count({ where: { id: row.contactId,
+        OR: [{ firstId: actor }, { secondId: actor }] } }))) fail(404, 'ATTACHMENT_UNAVAILABLE');
+      if (action === 'hold' || action === 'release') {
+        if (row.purgedAt) fail(409, 'ATTACHMENT_UNAVAILABLE');
+        await tx.communityAttachment.update({ where: { id }, data: { legalHold: action === 'hold' } });
+      } else {
+        if (!row.postId || row.approvedAt || row.deletedAt || row.purgedAt || row.hiddenAt || !row.content ||
+            !await tx.communityPost.count({ where: { id: row.postId, ...threadVisibility([]) } })) fail(404, 'ATTACHMENT_UNAVAILABLE');
+        if (action === 'preview') {
+          await tx.communityAttachmentEvent.create({ data: { attachmentId: id, actorId: actor, action } });
+          return { mime: row.mime, content: openPrivate(row.content, `community-attachment:${id}`) };
+        }
+        if (action === 'approve' && !await tx.communityAttachmentEvent.count({
+          where: { attachmentId: id, actorId: actor, action: 'preview' },
+        })) fail(409, 'ATTACHMENT_PREVIEW_REQUIRED');
+        const now = new Date();
+        await tx.communityAttachment.update({ where: { id }, data: action === 'approve'
+          ? { approvedAt: now, approvedBy: actor }
+          : { deletedAt: now, ...(row.legalHold ? {} : { content: null, purgedAt: now }) } });
+        await notify(tx, row.uploaderId, 'accountUpdate', `attachment:${id}:${action}`, 'inApp');
+      }
+      await tx.communityAttachmentEvent.create({ data: { attachmentId: id, actorId: actor, action } });
+    });
+  }
+
+  async purgeAttachments() {
+    const now = new Date();
+    await this.db.communityAttachment.updateMany({ where: { legalHold: false, purgedAt: null, OR: [
+      { deletedAt: { not: null } }, { retainUntil: { lte: now } },
+      { post: { is: { OR: [{ published: false }, { expiresAt: { lte: now } }] } } },
+    ] }, data: { content: null, purgedAt: now } });
+  }
+
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'production' ||
+        (process.env.NODE_ENV === 'test' && process.env.INDEX_FUNCTIONAL_TEST !== '1')) return;
+    this.purgeExpiredAttachments();
+    this.attachmentCleanup = setInterval(() => this.purgeExpiredAttachments(), 15 * 60_000).unref();
+  }
+
+  onModuleDestroy() { clearInterval(this.attachmentCleanup); }
+
+  private purgeExpiredAttachments() {
+    void this.purgeAttachments().catch(() => this.logger.error('Community attachment cleanup failed'));
+  }
+
+  private async reviewCompany(tx: Prisma.TransactionClient, id: string) {
+    const company = await tx.company.findFirst({ where: { ...publicCompanyEligibility, id },
+      select: { organizationId: true } });
+    if (!company) fail(404, 'COMPANY_UNAVAILABLE');
+    return company;
+  }
+
+  private async eligibleQuotes(tx: Prisma.TransactionClient, actor: string, companyId: string) {
+    await this.allowed(tx, actor, 'posting');
+    const { organizationId: providerId } = await this.reviewCompany(tx, companyId);
+    if (await tx.company.count({ where: { ...publicCompanyEligibility, organizationId: providerId } }) !== 1) {
+      fail(409, 'QUOTE_PROVIDER_AMBIGUOUS');
+    }
+    if (await tx.membership.count({ where: { userId: actor, organizationId: providerId } })) fail(403, 'SELF_REVIEW_NOT_ALLOWED');
+    const excluded = await this.blockedPeers(tx, actor);
+    return { providerId, where: {
+      providerId, submittedBy: { notIn: [...excluded, actor] },
+      request: { submittedAt: { not: null }, status: { not: 'draft' }, providerIds: { has: providerId },
+        ownerId: { not: providerId }, owner: { memberships: { some: { userId: actor, role: { in: ['owner', 'admin'] } } } } },
+    } satisfies Prisma.FreightQuotationWhereInput };
+  }
+
+  reviewOptions(actor: string, companyId: string) {
+    return this.write(async tx => {
+      const { where } = await this.eligibleQuotes(tx, actor, companyId);
+      const reviewed = await tx.quoteInteractionReview.findMany({ where: { providerId: where.providerId,
+        request: where.request }, select: { requestId: true } });
+      const data = await tx.freightQuotation.findMany({ where: { ...where,
+        requestId: { notIn: reviewed.map(row => row.requestId) } }, distinct: ['requestId'], orderBy: [{ createdAt: 'desc' }, { version: 'desc' }],
+        take: 30, select: { requestId: true, version: true, createdAt: true } });
+      return { data };
+    });
+  }
+
+  quoteReviews(actor: string | undefined, companyId: string, after?: string) {
+    return this.write(async tx => {
+      const { organizationId: providerId } = await this.reviewCompany(tx, companyId);
+      const excluded = actor ? await this.blockedPeers(tx, actor) : [];
+      const data = await tx.quoteInteractionReview.findMany({ where: { companyId, providerId, hiddenAt: null,
+        reviewer: { communityConsent: { version, posting: true } }, reviewerId: { notIn: excluded }, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' },
+        take: 21, select: { id: true, responsiveness: true, communication: true, professionalism: true } });
+      return { data: data.slice(0, 20), nextCursor: data.length > 20 ? data[19].id : null,
+        serviceExperience: 'unavailable' };
+    });
+  }
+
+  addQuoteReview(actor: string, companyId: string, input: unknown) {
+    const rating = z.number().int().min(1).max(5);
+    const { requestId, version: quotationVersion, ...ratings } = parse(z.strictObject({
+      requestId: uuid, version: z.number().int().positive(), responsiveness: rating, communication: rating, professionalism: rating,
     }), input);
     return this.write(async tx => {
+      await this.lock(tx, actor);
+      const { providerId, where } = await this.eligibleQuotes(tx, actor, companyId);
+      const quote = await tx.freightQuotation.findFirst({ where: { ...where, requestId, version: quotationVersion },
+        select: { request: { select: { ownerId: true } } } });
+      if (!quote) fail(404, 'QUOTE_INTERACTION_UNAVAILABLE');
+      const id = randomUUID();
+      const result = await tx.quoteInteractionReview.createMany({ data: { id, companyId, reviewerId: actor,
+        buyerId: quote.request.ownerId, requestId, providerId, quotationVersion, ...ratings }, skipDuplicates: true });
+      if (!result.count) fail(409, 'QUOTE_REVIEW_EXISTS');
+      return { id };
+    });
+  }
+
+  report(actor: string, input: unknown) {
+    const { targetType, targetId, reason } = parse(z.strictObject({
+      targetType: z.enum(['post', 'message', 'comment', 'review', 'attachment']), targetId: uuid, reason: z.enum(['spam', 'impersonation', 'harassment', 'privacy', 'other']),
+    }), input);
+    return this.write(async tx => {
+      const attachment = targetType === 'attachment' ? await this.visibleAttachment(tx, actor, targetId) : undefined;
       await this.lock(tx, actor);
       if (await tx.communityReport.count({ where: { reporterId: actor, createdAt: { gt: new Date(Date.now()-86_400_000) } } }) >= 10) {
         fail(429, 'COMMUNITY_RATE_LIMITED');
@@ -509,6 +737,21 @@ export class CommunityService {
         subjectId = comment.authorId;
         organizationId = comment.post.organizationId;
         snapshot = { id: comment.id, body: comment.body, createdAt: comment.createdAt.toISOString() };
+      } else if (targetType === 'review') {
+        const excluded = await this.blockedPeers(tx, actor);
+        const review = await tx.quoteInteractionReview.findFirst({ where: { id: targetId, hiddenAt: null,
+          reviewerId: { notIn: excluded }, reviewer: { communityConsent: { version, posting: true } } } });
+        if (!review) fail(404, 'REPORT_TARGET_UNAVAILABLE');
+        const company = await this.reviewCompany(tx, review.companyId);
+        if (company.organizationId !== review.providerId) fail(404, 'REPORT_TARGET_UNAVAILABLE');
+        subjectId = review.reviewerId;
+        organizationId = review.providerId;
+        snapshot = { id: review.id, responsiveness: review.responsiveness,
+          communication: review.communication, professionalism: review.professionalism };
+      } else if (attachment) {
+        subjectId = attachment.uploaderId;
+        organizationId = attachment.organizationId;
+        snapshot = { id: attachment.id, mime: attachment.mime, byteLength: attachment.byteLength };
       } else {
         // Historical participants can report abuse even after blocking closes the thread.
         const message = await tx.memberMessage.findFirst({ where: { id: targetId, hiddenAt: null,
@@ -629,11 +872,15 @@ export class CommunityService {
         await tx.communityPost.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
       } else if (row.targetType === 'comment') {
         await tx.communityComment.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
+      } else if (row.targetType === 'review') {
+        await tx.quoteInteractionReview.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
+      } else if (row.targetType === 'attachment') {
+        await tx.communityAttachment.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
       } else {
         await tx.memberMessage.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
       }
-      await notify(tx, row.reporterId, 'accountUpdate', `report:${id}:${action}`);
-      if (action !== 'dismiss' || appeal) await notify(tx, row.subjectId, 'accountUpdate', `report:${id}:${action}`);
+      await notify(tx, row.reporterId, 'accountUpdate', `report:${id}:${action}`, 'inApp');
+      if (action !== 'dismiss' || appeal) await notify(tx, row.subjectId, 'accountUpdate', `report:${id}:${action}`, 'inApp');
       return { id, state: state[action] };
     });
   }

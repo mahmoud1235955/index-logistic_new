@@ -11,6 +11,7 @@ import '../../journeys/presentation/workspace_widgets.dart';
 import '../../monetization/domain/commercial_repository.dart';
 import '../../monetization/presentation/billing_screen.dart';
 import '../domain/community_repository.dart';
+import 'community_media_screens.dart';
 import 'community_cubit.dart';
 
 const _kinds = [
@@ -507,6 +508,12 @@ class _CommunityViewState extends State<_CommunityView> {
           if (screen.endsWith('/messages') &&
               state.error == null &&
               !locked) ...[
+            if (state.details['attachmentsAllowed'] == true)
+              _attachments(
+                '${screen.substring(0, screen.lastIndexOf('/'))}/attachments',
+                isPublic: false,
+                upload: true,
+              ),
             TextField(
               controller: _message,
               maxLength: 1500,
@@ -660,6 +667,35 @@ class _CommunityViewState extends State<_CommunityView> {
     );
   }
 
+  Widget _attachments(
+    String path, {
+    required bool isPublic,
+    required bool upload,
+  }) {
+    final repository = context.read<CommunityRepository>();
+    final media = repository is CommunityMediaRepository
+        ? repository as CommunityMediaRepository
+        : null;
+    if (media == null) return const SizedBox.shrink();
+    return TextButton.icon(
+      icon: const Icon(Icons.attach_file),
+      label: Text(copy.local('Attachments', 'المرفقات')),
+      onPressed: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CommunityAttachmentsScreen(
+            copy: copy,
+            repository: repository,
+            media: media,
+            path: path,
+            isPublic: isPublic,
+            canUpload: upload,
+            signedIn: context.read<AuthRepository?>()?.profile != null,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _post(
     CommunityCubit cubit,
     CommunityState state,
@@ -674,6 +710,12 @@ class _CommunityViewState extends State<_CommunityView> {
           : row['title'] as String? ?? copy.unavailable,
       children: [
         Text(_kindLabel(copy, row['kind'] as String)),
+        if (!protected)
+          _attachments(
+            'posts/$id/attachments',
+            isPublic: true,
+            upload: screen == 'my-posts',
+          ),
         if (!protected) ...[
           if (row['tradeDirection'] case final String direction)
             Text(_directionLabel(copy, direction)),
@@ -918,6 +960,8 @@ class _CommunityViewState extends State<_CommunityView> {
   ) => ContentPanel(
     title: switch (row['targetType']) {
       'message' => copy.local('Message report', 'بلاغ عن رسالة'),
+      'attachment' => copy.local('Attachment report', 'بلاغ عن مرفق'),
+      'review' => copy.local('Company review report', 'بلاغ عن تقييم شركة'),
       'comment' => copy.local('Comment report', 'بلاغ عن تعليق'),
       _ => copy.local('Post report', 'بلاغ عن منشور'),
     },

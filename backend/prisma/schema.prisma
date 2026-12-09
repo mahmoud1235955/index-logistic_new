@@ -43,6 +43,7 @@ enum MembershipRole {
 }
 
 model User {
+  quoteInteractionReviews QuoteInteractionReview[]
   id                      String            @id @default(uuid()) @db.Uuid
   email                   String            @unique
   passwordHash            String
@@ -68,6 +69,7 @@ model User {
   notificationPreference NotificationPreference?
   notificationDevices NotificationDevice[]
   savedDirectoryItems SavedDirectoryItem[]
+  communityAttachments CommunityAttachment[]
 }
 
 model SavedDirectoryItem {
@@ -285,6 +287,7 @@ model EmailChallenge {
 }
 
 model Organization {
+  quoteInteractionReviews QuoteInteractionReview[]
   id             String          @id @default(uuid()) @db.Uuid
   name           String          @db.VarChar(120)
   memberships    Membership[]
@@ -502,6 +505,7 @@ model CalculatorRule {
 }
 
 model FreightRequest {
+  quoteInteractionReviews QuoteInteractionReview[]
   id String @id @default(uuid()) @db.Uuid
   ownerId String @db.Uuid
   owner Organization @relation("FreightOwner", fields: [ownerId], references: [id], onDelete: Restrict)
@@ -540,6 +544,7 @@ enum FreightRequestStatus {
 }
 
 model FreightQuotation {
+  interactionReviews QuoteInteractionReview[]
   requestId String @db.Uuid
   request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
   version Int
@@ -574,6 +579,7 @@ enum CommunityKind {
 
 model CommunityPost {
   comments CommunityComment[]
+  attachments CommunityAttachment[]
   tradeDirection String? @db.VarChar(6)
   id             String        @id @default(uuid()) @db.Uuid
   authorId       String        @db.Uuid
@@ -625,6 +631,7 @@ enum ContactState {
 }
 
 model MemberContact {
+  attachments CommunityAttachment[]
   id          String          @id @default(uuid()) @db.Uuid
   firstId     String          @db.Uuid
   secondId    String          @db.Uuid
@@ -640,6 +647,65 @@ model MemberContact {
   @@unique([firstId, secondId, commercialPairId, importerUserId])
   @@index([secondId, id])
   @@index([commercialPairId])
+}
+
+model CommunityAttachment {
+  id String @id @default(uuid()) @db.Uuid
+  uploaderId String @db.Uuid
+  uploader User @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  postId String? @db.Uuid
+  post CommunityPost? @relation(fields: [postId], references: [id], onDelete: Restrict)
+  contactId String? @db.Uuid
+  contact MemberContact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  contactEpoch Int?
+  mime String @db.VarChar(100)
+  byteLength Int
+  content Bytes?
+  approvedAt DateTime?
+  approvedBy String? @db.Uuid
+  createdAt DateTime @default(now())
+  retainUntil DateTime?
+  legalHold Boolean @default(false)
+  deletedAt DateTime?
+  hiddenAt DateTime?
+  purgedAt DateTime?
+  events CommunityAttachmentEvent[]
+  @@index([uploaderId, createdAt])
+  @@index([postId, id])
+  @@index([contactId, id])
+  @@index([retainUntil])
+}
+
+model CommunityAttachmentEvent {
+  id String @id @default(uuid()) @db.Uuid
+  attachmentId String @db.Uuid
+  attachment CommunityAttachment @relation(fields: [attachmentId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  action String @db.VarChar(12)
+  createdAt DateTime @default(now())
+  @@index([attachmentId, actorId, action])
+}
+
+model QuoteInteractionReview {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  reviewerId String @db.Uuid
+  buyerId String @db.Uuid
+  requestId String @db.Uuid
+  providerId String @db.Uuid
+  quotationVersion Int
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  reviewer User @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  buyer Organization @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  quotation FreightQuotation @relation(fields: [requestId, providerId, quotationVersion], references: [requestId, providerId, version], onDelete: Restrict, map: "quote_interaction_review_quotation_fkey")
+  responsiveness Int
+  communication Int
+  professionalism Int
+  createdAt DateTime @default(now())
+  hiddenAt DateTime?
+  @@unique([buyerId, requestId, providerId])
+  @@index([companyId, id])
 }
 
 model MemberMessage {
@@ -814,6 +880,7 @@ enum CompanyVerification {
 }
 
 model Company {
+  quoteInteractionReviews QuoteInteractionReview[]
   id                    String              @id @default(uuid()) @db.Uuid
   organizationId        String              @db.Uuid
   organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
