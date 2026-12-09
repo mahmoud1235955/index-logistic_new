@@ -67,8 +67,8 @@ class CommunityController {
 
   @Post('posts/:id/contact')
   async request(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
-    const input = parse(z.strictObject({ supplierOrganizationId: uuid.optional() }).optional(), body);
-    return this.service.request(await this.auth.identify(auth), parse(uuid, id), input?.supplierOrganizationId);
+    const input = parse(z.strictObject({ supplierOrganizationId: uuid.optional(), importerOrganizationId: uuid.optional() }).optional(), body);
+    return this.service.request(await this.auth.identify(auth), parse(uuid, id), input?.supplierOrganizationId, input?.importerOrganizationId);
   }
 
   @Get('contacts')

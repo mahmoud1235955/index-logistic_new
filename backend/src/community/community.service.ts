@@ -94,13 +94,23 @@ export class CommunityService {
       tradeDirection: tradeDirection.optional(), product: text(120).optional(), after: uuid.optional(), post: uuid.optional() }), raw);
     const { kind: type, country: whereCountry, sector: whereSector, product, after } = input;
     const matches = product ? product.replace(/[\\%_]/g, '\\$&') : undefined;
-    const rows = await this.db.communityPost.findMany({ where: {
+    const eligible = {
       ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, tradeDirection: input.tradeDirection,
-      id: input.post || after ? { equals: input.post, gt: after } : undefined,
+      id: input.post,
       product: matches ? { contains: matches, mode: 'insensitive' } : undefined,
-      organization: matches ? { NOT: { commercialProfile: commercialRole('importer') } } : undefined,
-    }, select: { ...publicPost, organization: { select: { commercialProfile: { select: { role: true, secondaryRole: true } } } } },
-    orderBy: { id: 'asc' }, take: 21 });
+      organization: matches ? publicCompanyEligibility.organization : undefined,
+    } satisfies Prisma.CommunityPostWhereInput;
+    const cursor = after ? await this.db.communityPost.findFirst({
+      where: { AND: [eligible, { id: after }] }, select: { id: true, createdAt: true },
+    }) : null;
+    if (after && !cursor) return { data: [], nextCursor: null };
+    const rows = await this.db.communityPost.findMany({
+      where: { AND: [eligible, ...(cursor ? [{ OR: [
+        { createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ] }] : [])] },
+      select: { ...publicPost, organization: { select: { commercialProfile: { select: { role: true, secondaryRole: true } } } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 21,
+    });
     return { data: rows.slice(0, 20).map(({ organization, ...row }) => ({
       ...([organization.commercialProfile?.role, organization.commercialProfile?.secondaryRole].includes('importer') ? {
         id: row.id, kind: row.kind, countryCode: row.countryCode, sectorId: row.sectorId, protectedImporter: true,
@@ -161,7 +171,7 @@ export class CommunityService {
     });
   }
 
-  request(actor: string, postId: string, supplierOrganizationId?: string) {
+  request(actor: string, postId: string, supplierOrganizationId?: string, importerOrganizationId?: string) {
     return this.write(async tx => {
       const post = await tx.communityPost.findFirst({ where: { id: postId, ...visible() }, select: { authorId: true, organizationId: true } });
       if (!post || post.authorId === actor) fail(404, 'CONTACT_UNAVAILABLE');
@@ -172,9 +182,24 @@ export class CommunityService {
       await this.allowed(tx, remote, 'contact');
       await this.noBlock(tx, actor, remote);
       const [firstId, secondId] = [actor, remote].sort();
+      const remoteImporter = await tx.membership.findFirst({ where: { userId: remote,
+        organization: { commercialProfile: commercialRole('importer') } }, select: { userId: true } });
+      const actorImporter = await tx.membership.findFirst({ where: { userId: actor,
+        organization: { commercialProfile: commercialRole('importer') } }, select: { userId: true } });
+      if (!remoteImporter && (actorImporter || importerOrganizationId)) {
+        if (supplierOrganizationId) fail(403, 'IMPORTER_ORGANIZATION_REQUIRED');
+        const candidates = await tx.membership.findMany({ where: { userId: actor, organizationId: importerOrganizationId,
+          organization: { commercialProfile: commercialRole('importer', true) },
+        }, select: { organizationId: true }, take: 2 });
+        const selected = candidates.length === 1 ? candidates[0].organizationId : undefined;
+        if (!selected || !await approvedImporter(tx, actor, selected)) fail(403, 'IMPORTER_ORGANIZATION_REQUIRED');
+        const commercial = await bindCommercialPair(tx, remote, selected, post.organizationId);
+        return this.openContact(tx, actor, firstId, secondId, commercial.id, actor);
+      }
+      if (importerOrganizationId) fail(404, 'CONTACT_UNAVAILABLE');
       const commercial = await approvedImporter(tx, remote, post.organizationId)
         ? await bindCommercialPair(tx, actor, post.organizationId, supplierOrganizationId) : null;
-      if (!commercial && (supplierOrganizationId || await tx.organization.findFirst({ where: { id: post.organizationId,
+      if (!commercial && (remoteImporter || supplierOrganizationId || await tx.organization.findFirst({ where: { id: post.organizationId,
         commercialProfile: commercialRole('importer') }, select: { id: true } }))) fail(404, 'CONTACT_UNAVAILABLE');
       return this.openContact(tx, actor, firstId, secondId, commercial?.id, commercial ? remote : undefined);
     });
@@ -236,6 +261,8 @@ export class CommunityService {
       const row = prior ? await tx.memberContact.update({ where: { id: prior.id }, data: {
         requesterId: actor, state: 'pending', createdAt: new Date(), epoch: { increment: 1 },
       } }) : await tx.memberContact.create({ data: { firstId, secondId, requesterId: actor, ...scope } });
+      await notify(tx, firstId === actor ? secondId : firstId, 'accountUpdate',
+        `contact:${row.id}:${row.epoch}:request`, 'inApp');
       return { id: row.id, state: row.state };
   }
 
@@ -269,6 +296,7 @@ export class CommunityService {
       if (link.state !== 'pending' || link.requesterId === actor) fail(403, 'RECIPIENT_REQUIRED');
       const state = accept ? 'accepted' : 'declined';
       await tx.memberContact.update({ where: { id }, data: { state } });
+      await notify(tx, link.requesterId, 'accountUpdate', `contact:${id}:${link.epoch}:${state}`, 'inApp');
       return { id, state };
     });
   }

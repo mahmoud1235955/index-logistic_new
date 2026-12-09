@@ -5,14 +5,21 @@ import 'package:index_logistic/features/community/presentation/community_cubit.d
 
 class _Repository implements CommunityRepository {
   bool blocked = false;
+  bool failPosts = false;
+  bool includeExpired = false;
 
   @override
-  Future<CommunityRecord> posts(Map<String, String> filters) async => {
-    'data': [
-      {'id': 'post', 'kind': filters['kind']},
-    ],
-    'nextCursor': filters.containsKey('after') ? null : 'post',
-  };
+  Future<CommunityRecord> posts(Map<String, String> filters) async {
+    if (failPosts) throw const AuthFailure('COMMUNITY_UNAVAILABLE');
+    return {
+      'data': [
+        {'id': 'post', 'kind': filters['kind']},
+        if (includeExpired)
+          {'id': 'expired', 'expiresAt': '2000-01-01T00:00:00Z'},
+      ],
+      'nextCursor': filters.containsKey('after') ? null : 'post',
+    };
+  }
 
   @override
   Future<CommunityRecord> read(String path) async {
@@ -33,6 +40,24 @@ class _Repository implements CommunityRepository {
 }
 
 void main() {
+  test(
+    'expired feed entries and results from a failed filter are cleared',
+    () async {
+      final repository = _Repository()..includeExpired = true;
+      final cubit = CommunityCubit(repository, 'posts');
+      addTearDown(cubit.close);
+      await cubit.load();
+      expect(cubit.state.rows.single['id'], 'post');
+      repository.failPosts = true;
+      await cubit.filter({'kind': 'offer'});
+      expect(cubit.state.error, 'COMMUNITY_UNAVAILABLE');
+      expect(cubit.state.rows, isEmpty);
+      expect(cubit.state.next, isNull);
+      repository.failPosts = false;
+      await cubit.load();
+      expect(cubit.state.rows.single['kind'], 'offer');
+    },
+  );
   test('community board applies kind and deduplicates the next page', () async {
     final cubit = CommunityCubit(_Repository(), 'posts', kind: 'job');
     addTearDown(cubit.close);

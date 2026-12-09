@@ -111,6 +111,10 @@ class _CommunityViewState extends State<_CommunityView> {
       _sector = TextEditingController(),
       _message = TextEditingController();
   String? _kind;
+  final _savedPosts = <String>{};
+  final _mutedPosts = <String>{};
+  final _followedSectors = <String>{};
+  bool _savedOnly = false, _followedOnly = false;
   String? _pendingMessageText, _pendingMessageId;
   bool? _posting, _contact;
   AppCopy get copy => widget.copy;
@@ -174,12 +178,16 @@ class _CommunityViewState extends State<_CommunityView> {
     CommunityRecord row,
   ) async {
     final path = 'posts/${row['id']}/contact';
-    if (row['protectedImporter'] != true) {
-      await cubit.mutate(path, {});
-      return;
-    }
+    final targetIsImporter = row['protectedImporter'] == true;
+    final organizationKey = targetIsImporter
+        ? 'supplierOrganizationId'
+        : 'importerOrganizationId';
     final result = await cubit.repository
-        .read('supplier-organizations')
+        .read(
+          targetIsImporter
+              ? 'supplier-organizations'
+              : 'importer-organizations',
+        )
         .catchError((Object _) => <String, Object?>{});
     final organizations = (result['data'] as List? ?? [])
         .cast<CommunityRecord>();
@@ -192,7 +200,15 @@ class _CommunityViewState extends State<_CommunityView> {
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(
-          copy.local('Choose the supplier organization', 'اختر مؤسسة المورد'),
+          targetIsImporter
+              ? copy.local(
+                  'Choose the supplier organization',
+                  'اختر مؤسسة المورد',
+                )
+              : copy.local(
+                  'Choose the importer organization',
+                  'اختر مؤسسة المستورد',
+                ),
         ),
         children: [
           for (final org in organizations)
@@ -204,7 +220,7 @@ class _CommunityViewState extends State<_CommunityView> {
       ),
     );
     if (choice != null) {
-      await cubit.mutate(path, {'supplierOrganizationId': choice});
+      await cubit.mutate(path, {organizationKey: choice});
     }
   }
 
@@ -215,6 +231,17 @@ class _CommunityViewState extends State<_CommunityView> {
     builder: (context, state) {
       final cubit = context.read<CommunityCubit>();
       final locked = state.details['locked'] == true;
+      final rows = screen == 'posts'
+          ? state.rows
+                .where(
+                  (row) =>
+                      !_mutedPosts.contains(row['id']) &&
+                      (!_savedOnly || _savedPosts.contains(row['id'])) &&
+                      (!_followedOnly ||
+                          _followedSectors.contains(row['sectorId'])),
+                )
+                .toList()
+          : state.rows;
       return WorkspacePage(
         title: _title,
         embedded: widget.embedded,
@@ -264,6 +291,14 @@ class _CommunityViewState extends State<_CommunityView> {
                 'تعذر إكمال الطلب.',
               ),
             }),
+          if (state.error == 'COMMUNITY_CONSENT_REQUIRED' && screen == 'posts')
+            WorkspaceLink(
+              label: copy.local(
+                'Review contact consent',
+                'راجع موافقة التواصل',
+              ),
+              onTap: () => _open('consent'),
+            ),
           if (state.saved)
             Text(
               copy.local(
@@ -273,7 +308,11 @@ class _CommunityViewState extends State<_CommunityView> {
             ),
           TextButton(
             onPressed: state.busy ? null : cubit.load,
-            child: Text(copy.local('Refresh', 'تحديث')),
+            child: Text(
+              state.error == null
+                  ? copy.local('Refresh', 'تحديث')
+                  : copy.local('Try again', 'أعد المحاولة'),
+            ),
           ),
           if (screen == 'posts' && state.error != 'COMMUNITY_LOCAL_ONLY')
             ..._board(cubit, state),
@@ -348,7 +387,7 @@ class _CommunityViewState extends State<_CommunityView> {
             ),
           if (screen != 'consent' &&
               !locked &&
-              state.rows.isEmpty &&
+              rows.isEmpty &&
               !state.busy &&
               state.error == null)
             Text(
@@ -357,7 +396,7 @@ class _CommunityViewState extends State<_CommunityView> {
                 'لا توجد سجلات في هذا العرض.',
               ),
             ),
-          for (final row in state.rows)
+          for (final row in rows)
             if (screen == 'posts' || screen == 'my-posts')
               _post(cubit, state, row)
             else if (screen == 'contacts')
@@ -434,6 +473,31 @@ class _CommunityViewState extends State<_CommunityView> {
       spacing: 8,
       runSpacing: 4,
       children: [
+        FilterChip(
+          label: Text(
+            copy.local('Saved this session', 'المحفوظ في هذه الجلسة'),
+          ),
+          selected: _savedOnly,
+          onSelected: (value) => setState(() => _savedOnly = value),
+        ),
+        FilterChip(
+          label: Text(copy.local('Followed sectors', 'القطاعات المتابَعة')),
+          selected: _followedOnly,
+          onSelected: (value) => setState(() => _followedOnly = value),
+        ),
+        if (_mutedPosts.isNotEmpty)
+          TextButton(
+            onPressed: () => setState(_mutedPosts.clear),
+            child: Text(
+              copy.local('Restore hidden posts', 'استعد المنشورات المخفية'),
+            ),
+          ),
+      ],
+    );
+    yield Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
         TextButton(
           onPressed: () => _open('consent'),
           child: Text(copy.local('Consent', 'الموافقات')),
@@ -497,6 +561,11 @@ class _CommunityViewState extends State<_CommunityView> {
           onPressed: state.busy
               ? null
               : () => cubit.filter({
+                  if (widget.initialFilters['post'] case final String post)
+                    'post': post,
+                  if (widget.initialFilters['tradeDirection']
+                      case final String direction)
+                    'tradeDirection': direction,
                   'kind': ?_kind,
                   if (_product.text.trim().isNotEmpty)
                     'product': _product.text.trim(),
@@ -504,8 +573,6 @@ class _CommunityViewState extends State<_CommunityView> {
                     'country': _country.text.trim().toUpperCase(),
                   if (_sector.text.trim().isNotEmpty)
                     'sector': _sector.text.trim().toUpperCase(),
-                  if (widget.initialFilters['post'] case final String post)
-                    'post': post,
                 }),
           child: Text(copy.local('Find matches', 'البحث عن مطابقات')),
         ),
@@ -526,95 +593,139 @@ class _CommunityViewState extends State<_CommunityView> {
     CommunityCubit cubit,
     CommunityState state,
     CommunityRecord row,
-  ) => ContentPanel(
-    title:
-        row['title'] as String? ??
-        copy.local('Protected importer', 'مستورد محمي'),
-    children: [
-      Text(_kindLabel(copy, row['kind'] as String)),
-      if (row['tradeDirection'] case final String direction)
-        Text(_directionLabel(copy, direction)),
-      if (row['description'] case final String description) Text(description),
-      if (row['protectedImporter'] == true)
-        ExcludeSemantics(
-          child: Row(
-            children: [
-              const Icon(Icons.lock_outline),
-              const SizedBox(width: 12),
-              ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(6),
+  ) {
+    final protected = row['protectedImporter'] == true;
+    final id = row['id'] as String;
+    final sector = row['sectorId'] as String?;
+    return ContentPanel(
+      title: protected
+          ? copy.local('Protected importer', 'مستورد محمي')
+          : row['title'] as String? ?? copy.unavailable,
+      children: [
+        Text(_kindLabel(copy, row['kind'] as String)),
+        if (!protected) ...[
+          if (row['tradeDirection'] case final String direction)
+            Text(_directionLabel(copy, direction)),
+          if (row['description'] case final String description)
+            Text(description),
+        ],
+        if (row['protectedImporter'] == true)
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                const Icon(Icons.lock_outline),
+                const SizedBox(width: 12),
+                ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const SizedBox(width: 92, height: 12),
                   ),
-                  child: const SizedBox(width: 92, height: 12),
                 ),
+              ],
+            ),
+          ),
+        for (final key in [
+          'countryCode',
+          'sectorId',
+          if (!protected) ...['product', 'workMode'],
+        ])
+          if (row[key] is String) Text(row[key] as String),
+        if (!protected && row['quantity'] != null)
+          Text('${row['quantity']} ${row['unit']}'),
+        if (!protected &&
+            screen == 'posts' &&
+            row['tradeDirection'] != null &&
+            row['product'] is String &&
+            row['countryCode'] is String)
+          TextButton(
+            onPressed: () => openWorkspace(
+              context,
+              CommunityScreen(
+                copy: copy,
+                initialKind: 'offer',
+                initialFilters: {
+                  'product': row['product'] as String,
+                  'country': row['countryCode'] as String,
+                },
+              ),
+            ),
+            child: Text(
+              copy.local('Find matching offers', 'ابحث عن عروض مطابقة'),
+            ),
+          ),
+        if (!protected && row['expiresAt'] is String)
+          Text(
+            "${copy.local('Closes', 'ينتهي')} ${(row['expiresAt'] as String).split('T').first}",
+          ),
+        if ((row['matchedBy'] as List?)?.isNotEmpty == true)
+          Text(
+            copy.local('Matched by ', 'تطابق حسب ') +
+                (row['matchedBy'] as List)
+                    .map(
+                      (field) => switch (field) {
+                        'country' => copy.local('country', 'الدولة'),
+                        'sector' => copy.local('sector', 'القطاع'),
+                        _ => copy.local('product', 'المنتج'),
+                      },
+                    )
+                    .join(' · '),
+          ),
+        if (!state.busy && screen == 'posts')
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  if (!_savedPosts.remove(id)) _savedPosts.add(id);
+                }),
+                child: Text(
+                  _savedPosts.contains(id)
+                      ? copy.local('Remove saved post', 'أزل المنشور المحفوظ')
+                      : copy.local('Save post', 'احفظ المنشور'),
+                ),
+              ),
+              if (sector != null)
+                TextButton(
+                  onPressed: () => setState(() {
+                    if (!_followedSectors.remove(sector)) {
+                      _followedSectors.add(sector);
+                    }
+                  }),
+                  child: Text(
+                    _followedSectors.contains(sector)
+                        ? copy.local('Unfollow sector', 'ألغِ متابعة القطاع')
+                        : copy.local('Follow sector', 'تابع القطاع'),
+                  ),
+                ),
+              TextButton(
+                onPressed: () => setState(() => _mutedPosts.add(id)),
+                child: Text(copy.local('Hide this post', 'أخفِ هذا المنشور')),
+              ),
+              TextButton(
+                onPressed: () => _requestContact(cubit, row),
+                child: Text(copy.local('Request contact', 'طلب تواصل')),
+              ),
+              TextButton(
+                onPressed: () => _report(cubit, 'post', row['id'] as String),
+                child: Text(copy.local('Report', 'إبلاغ')),
               ),
             ],
           ),
-        ),
-      for (final key in ['product', 'countryCode', 'sectorId', 'workMode'])
-        if (row[key] is String) Text(row[key] as String),
-      if (row['quantity'] != null) Text('${row['quantity']} ${row['unit']}'),
-      if (screen == 'posts' && row['tradeDirection'] != null)
-        TextButton(
-          onPressed: () => openWorkspace(
-            context,
-            CommunityScreen(
-              copy: copy,
-              initialKind: 'offer',
-              initialFilters: {
-                'product': row['product'] as String,
-                'country': row['countryCode'] as String,
-              },
+        if (!state.busy && screen == 'my-posts')
+          TextButton(
+            onPressed: () => _confirm(
+              copy.local('Withdraw post?', 'سحب المنشور؟'),
+              () => cubit.mutate('posts/${row['id']}/withdraw', {}),
             ),
+            child: Text(copy.local('Withdraw', 'سحب')),
           ),
-          child: Text(
-            copy.local('Find matching offers', 'ابحث عن عروض مطابقة'),
-          ),
-        ),
-      if (row['expiresAt'] is String)
-        Text(
-          "${copy.local('Closes', 'ينتهي')} ${(row['expiresAt'] as String).split('T').first}",
-        ),
-      if ((row['matchedBy'] as List?)?.isNotEmpty == true)
-        Text(
-          copy.local('Matched by ', 'تطابق حسب ') +
-              (row['matchedBy'] as List)
-                  .map(
-                    (field) => switch (field) {
-                      'country' => copy.local('country', 'الدولة'),
-                      'sector' => copy.local('sector', 'القطاع'),
-                      _ => copy.local('product', 'المنتج'),
-                    },
-                  )
-                  .join(' · '),
-        ),
-      if (!state.busy && screen == 'posts')
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton(
-              onPressed: () => _requestContact(cubit, row),
-              child: Text(copy.local('Request contact', 'طلب تواصل')),
-            ),
-            TextButton(
-              onPressed: () => _report(cubit, 'post', row['id'] as String),
-              child: Text(copy.local('Report', 'إبلاغ')),
-            ),
-          ],
-        ),
-      if (!state.busy && screen == 'my-posts')
-        TextButton(
-          onPressed: () => _confirm(
-            copy.local('Withdraw post?', 'سحب المنشور؟'),
-            () => cubit.mutate('posts/${row['id']}/withdraw', {}),
-          ),
-          child: Text(copy.local('Withdraw', 'سحب')),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _contactCard(
     CommunityCubit cubit,

@@ -21,3 +21,9 @@ For the full backend suite, use the dedicated test database naming required by t
 - Capture route template, elapsed time, Prisma and driver codes, PostgreSQL readiness and pool pressure, and container health events on recurrence. Report a failure even if a retry succeeds. The 200-request workload remains unexecuted.
 
 Durable account-linked saves remain QC-06. Comprehensive synthetic datasets remain QC-07. Native screen-reader coverage and five-person usability acceptance remain QC-08. Contabo deployment and external isolation checks remain QC-09. Company logo management remains a future enhancement.
+
+## QC-04 Community feed verification
+
+In the same isolated acceptance cycle, page the public feed across posts with identical and different timestamps. Verify filter-scoped cursors, expired and withdrawn posts, and exclusion of primary and secondary importer organizations from product matches. Verify guest access, consent revocation, recipient approval, blocked contact, and the absence of external delivery. Exercise session-local save, follow-sector and hide controls in both languages and confirm these controls create no server writes or subscription changes.
+
+Verify first contact from both commercial directions, including eligible organization selection, suspended or revoked organizations, and duplicate requests. Check that contact invitations and outcomes produce one generic in-app notice per transition without queuing provider delivery. Run publishing, report evidence, independent moderation and appeal regressions against the actual API. Keep staff actions on authorized backend routes.

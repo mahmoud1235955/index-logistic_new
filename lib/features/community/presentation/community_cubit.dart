@@ -50,6 +50,36 @@ class CommunityCubit extends Cubit<CommunityState> {
   Map<String, String> get filters => Map.unmodifiable(_filters);
   bool get viewingOlderMessages => _messageBefore != null;
 
+  DateTime? _postExpires(CommunityRecord row) => row['expiresAt'] is String
+      ? DateTime.tryParse(row['expiresAt'] as String)
+      : null;
+
+  List<CommunityRecord> _openPosts(List<CommunityRecord> rows) {
+    final now = DateTime.now();
+    return rows
+        .where((row) => _postExpires(row)?.isAfter(now) ?? true)
+        .toList();
+  }
+
+  void _schedulePostExpiry(List<CommunityRecord> rows) {
+    final dates = rows.map(_postExpires).nonNulls.toList()..sort();
+    if (dates.isEmpty) return;
+    _expiry = Timer(dates.first.difference(DateTime.now()), () {
+      if (isClosed) return;
+      final current = state;
+      final rows = _openPosts(current.rows);
+      emit((
+        busy: current.busy,
+        rows: rows,
+        details: current.details,
+        next: current.next,
+        error: current.error,
+        saved: current.saved,
+      ));
+      _schedulePostExpiry(rows);
+    });
+  }
+
   Future<void> viewMessages(String? before) async {
     if (state.busy) return;
     _messageBefore = before;
@@ -60,6 +90,16 @@ class CommunityCubit extends Cubit<CommunityState> {
   Future<void> filter(Map<String, String> values) async {
     if (state.busy) return;
     _filters = Map.of(values);
+    if (screen == 'posts') {
+      emit((
+        busy: false,
+        rows: [],
+        details: {},
+        next: null,
+        error: null,
+        saved: false,
+      ));
+    }
     await _run();
   }
 
@@ -134,6 +174,10 @@ class CommunityCubit extends Cubit<CommunityState> {
       }
       if (!isClosed) {
         _expiry?.cancel();
+        if (screen == 'posts') {
+          rows = _openPosts(rows);
+          _schedulePostExpiry(rows);
+        }
         final profile = data['importerProfile'] as Map<String, Object?>?;
         final dates = [
           data['entitledUntil'],
@@ -173,7 +217,9 @@ class CommunityCubit extends Cubit<CommunityState> {
       if (!isClosed) {
         emit((
           busy: false,
-          rows: screen == 'posts' ? old.rows : [],
+          rows: screen == 'posts' && (append || command != null)
+              ? _openPosts(old.rows)
+              : [],
           details: {},
           next: old.next,
           error: error is AuthFailure ? error.code : 'UNAVAILABLE',

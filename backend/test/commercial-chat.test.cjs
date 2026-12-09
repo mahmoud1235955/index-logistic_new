@@ -135,7 +135,11 @@ test('commercial replies are counted once per organization pair, with privacy an
       await assert.rejects(send(sender, thread, 'Cannot send'), isError('SUBSCRIPTION_REQUIRED'));
     }
     assert.ok((await messages(importer, contact)).data.some(row => row.text === 'Private fourth candidate'));
-    const notices = await db.userNotification.findMany({ where: { userId: { in: [supplier.id, secondSupplier.id] } }, include: { deliveries: true } });
+    const allNotices = await db.userNotification.findMany({ where: { userId: { in: [supplier.id, secondSupplier.id] } }, include: { deliveries: true } });
+    const notices = allNotices.filter(row => row.kind !== 'accountUpdate');
+    const contactNotices = allNotices.filter(row => row.kind === 'accountUpdate');
+    assert.ok(contactNotices.length > 0);
+    assert.ok(contactNotices.every(row => row.deliveries.length === 0));
     assert.deepEqual(notices.map(row => row.kind).sort(), ['conversationLocked', 'importerReply', 'secondFreeReply']);
     assert.ok(notices.every(row => row.deliveries.length === 1 && row.deliveries[0].state === 'pending'));
     assert.doesNotMatch(JSON.stringify(notices), /Private (?:third|fourth)|Synthetic Private Importer/);
