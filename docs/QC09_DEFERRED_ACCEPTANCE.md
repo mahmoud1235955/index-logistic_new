@@ -45,3 +45,7 @@ Apply the saves migration to fresh and existing disposable databases. Test concu
 V4 §5, §6 and UX-13 map all 35 stable catalog IDs to labelled synthetic directory fixtures spanning six markets and eight sectors. The importer category contains a protected negative case. Existing national and company trade-evidence fixtures remain separate. The shared scenario seed also supplies current, expired and withdrawn Community offers and an unsubmitted Leopard freight draft.
 
 Verify the immutable functional marker, test environment and isolated database before seeding. Seed twice and compare IDs and counts, then run the expanded `verify-functional.cjs` smoke. Use a freshly provisioned fixture database for the active Community offer. Verify the freight draft remains owner-only and requires explicit consent and submission. Exercise catalog navigation, calculators, trade discovery, directory, Community, account saves, outreach and paywall paths with the isolated fixtures. Directory rows provide navigation and publication coverage for the 35 categories. Coverage for live tariffs, carrier rates, licenses, bank/payment flows and external notification providers depends on their existing owner and provider requirements.
+
+## QC-08 live accessibility verification
+
+Run the platform and participant checks in [QC-08 accessibility and usability acceptance](QC08_ACCESSIBILITY_ACCEPTANCE.md). Use the isolated API for the contact, subscription, and disclosure states. Keep automated widget evidence distinct from platform reader and study results.
