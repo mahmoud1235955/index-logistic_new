@@ -1,6 +1,8 @@
-import { Controller, Get, Logger, Module, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Logger, Module, Res, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Database, DatabaseModule } from '../database';
+import type { Response } from 'express';
+import { errorDiagnostics } from './database-diagnostics';
 
 @ApiTags('Health')
 @Controller('health')
@@ -17,23 +19,26 @@ class HealthController {
 
   @Get('ready')
   @ApiOperation({ summary: 'Check database connectivity and the initial schema' })
-  async ready() {
+  async ready(@Res({ passthrough: true }) response: Response) {
+    const started = performance.now();
     try {
-      await Promise.all([
-        this.database.serviceCategory.findFirst({ select: { id: true } }),
-        this.database.user.findFirst({ select: { id: true } }),
-        this.database.company.findFirst({ select: { id: true } }),
-        this.database.sector.findFirst({ select: { id: true } }),
-        this.database.importBatch.findFirst({ select: { id: true } }),
-        this.database.staffFactor.findFirst({ select: { userId: true } }),
-        this.database.evidenceDocument.findFirst({ select: { id: true } }),
-        this.database.subscriptionPlan.findFirst({ select: { id: true } }),
-        this.database.notificationDelivery.findFirst({ select: { id: true } }),
-        this.database.tradeExplorerBatch.findFirst({ select: { id: true } }),
-      ]);
+      await this.database.$queryRaw`
+        SELECT EXISTS (SELECT 1 FROM service_categories),
+               EXISTS (SELECT 1 FROM "User"),
+               EXISTS (SELECT 1 FROM "Company"),
+               EXISTS (SELECT 1 FROM "Sector"),
+               EXISTS (SELECT 1 FROM "ImportBatch"),
+               EXISTS (SELECT 1 FROM "StaffFactor"),
+               EXISTS (SELECT 1 FROM "EvidenceDocument"),
+               EXISTS (SELECT 1 FROM "SubscriptionPlan"),
+               EXISTS (SELECT 1 FROM "NotificationDelivery"),
+               EXISTS (SELECT 1 FROM "TradeExplorerBatch")
+      `;
       return { status: 'ready', database: 'up' };
-    } catch {
-      this.logger.warn('Database readiness check failed');
+    } catch (error) {
+      this.logger.warn(JSON.stringify({ event: 'database_readiness_failed',
+        requestId: response.getHeader('X-Request-Id'), elapsedMs: Math.round(performance.now() - started),
+        ...errorDiagnostics(error) }));
       throw new ServiceUnavailableException({ errorCode: 'DATABASE_NOT_READY' });
     }
   }

@@ -172,6 +172,41 @@ test('commercial replies are counted once per organization pair, with privacy an
     await assert.rejects(messages(importer, contact), isError('CONTACT_UNAVAILABLE'));
     const oldReply = await db.memberMessage.findFirstOrThrow({ where: { contactId: contact.id, senderId: importer.id } });
     assert.equal((await community.report(supplier.id, { targetType: 'message', targetId: oldReply.id, reason: 'privacy' })).state, 'open');
+
+    const targetedOrg = await db.organization.create({ data: { name: 'Synthetic targeted supplier' } });
+    const recipient = await member('Synthetic targeted representative', targetedOrg, 'supplier');
+    const product = await db.product.create({ data: { slug: 'synthetic-targeted-' + label,
+      nameEn: 'Synthetic corn', nameAr: 'ذرة اصطناعية', source: 'Synthetic', sourceReference: 'Synthetic', published: true } });
+    const targetedCompany = await db.company.create({ data: {
+      organizationId: targetedOrg.id, countryCode: country.code, nameEn: 'Synthetic targeted supplier',
+      nameAr: 'مورد اصطناعي', normalizedName: 'synthetic targeted ' + label, activityEn: 'Supply', activityAr: 'توريد',
+      source: 'Synthetic', sourceReference: 'Internal fixture', published: true,
+      reviewStatus: 'reviewed', reviewedAt: new Date(), reviewedBy: outsider.id, publicReviewReference: 'Synthetic review',
+      products: { connect: { id: product.id } },
+    } });
+    await assert.rejects(community.requestCompany(importer.id, privateCompany.id, importerOrg.id), isError('CONTACT_UNAVAILABLE'));
+    await assert.rejects(community.requestCompany(importer.id, targetedCompany.id), isError('IMPORTER_ORGANIZATION_REQUIRED'));
+    await assert.rejects(community.requestCompany(importer.id, targetedCompany.id, targetedOrg.id), isError('IMPORTER_ORGANIZATION_REQUIRED'));
+    await community.setConsent(recipient.id, { version: 'm3-local-v1', posting: true, contact: false });
+    await assert.rejects(community.requestCompany(importer.id, targetedCompany.id, importerOrg.id), isError('CONTACT_UNAVAILABLE'));
+    await community.setConsent(recipient.id, { version: 'm3-local-v1', posting: true, contact: true });
+    const targeted = await community.requestCompany(importer.id, targetedCompany.id, importerOrg.id);
+    assert.equal(targeted.state, 'pending');
+    const order = { companyId: targetedCompany.id, productId: product.id, quantity: '2.5', unit: 'tonnes',
+      specifications: 'Grade A', expiresAt: new Date(Date.now() + 60_000).toISOString(), clientMessageId: randomUUID() };
+    await assert.rejects(community.sendPurchaseRequest(importer.id, targeted.id, order), isError('CONTACT_NOT_ACCEPTED'));
+    await community.respond(recipient.id, targeted.id, { accept: true });
+    assert.equal((await community.requestCompany(importer.id, targetedCompany.id, importerOrg.id)).state, 'accepted');
+    await assert.rejects(community.sendPurchaseRequest(recipient.id, targeted.id, order), isError('IMPORTER_ORGANIZATION_REQUIRED'));
+    await assert.rejects(community.sendPurchaseRequest(importer.id, targeted.id, { ...order, companyId: privateCompany.id }), isError('PURCHASE_PRODUCT_UNAVAILABLE'));
+    await assert.rejects(community.sendPurchaseRequest(importer.id, targeted.id, { ...order, specifications: 'Call 2025550199' }), isError('PURCHASE_CONTACT_DETAILS'));
+    const targetedMessage = await community.sendPurchaseRequest(importer.id, targeted.id, order);
+    assert.equal((await community.sendPurchaseRequest(importer.id, targeted.id, order)).id, targetedMessage.id);
+    assert.match((await messages(recipient, targeted)).data[0].text, /Grade A/);
+    await Promise.all([send(importer, targeted, 'Synthetic second reply'), send(importer, targeted, 'Synthetic third reply')]);
+    assert.deepEqual((await messages(recipient, targeted)).data, []);
+    await community.block(recipient.id, targeted.id);
+    await assert.rejects(community.requestCompany(importer.id, targetedCompany.id, importerOrg.id), isError('CONTACT_UNAVAILABLE'));
   } finally {
     await db.$disconnect();
   }

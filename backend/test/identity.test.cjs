@@ -940,6 +940,37 @@ test('B3 taxonomy, authorized writing and published directory', async t => {
   const next = await request('GET', query + '&after=' + first.nextCursor, 200);
   assert.deepEqual(new Set([first.data[0].id, next.data[0].id]), new Set([company.id, second.id]));
   assert.equal(next.nextCursor, null);
+  const list = '/directory/companies?country=XA&sector=SEC-02&category=CAT-02';
+  const search = list + '&q=' + nonce;
+  const byHs = list + '&activity=Test%20activity&limit=1&q=';
+  const exactHs = byHs + encodeURIComponent('٠١.٠٢.٠٣');
+  await db.query(`INSERT INTO "CommercialProfile" ("organizationId", role, "approvedAt")
+    VALUES ($1, 'supplier', now())`, [org.id]);
+  try {
+    await request('GET', publicPath, 200);
+    for (const path of [list, search]) {
+      assert.ok((await request('GET', path, 200)).data.some(row => row.id === company.id));
+    }
+    const firstHs = await request('GET', exactHs, 200);
+    assert.ok(firstHs.nextCursor);
+    const nextHs = await request('GET', exactHs + '&after=' + firstHs.nextCursor, 200);
+    assert.deepEqual(new Set([firstHs.data[0].id, nextHs.data[0].id]), new Set([company.id, second.id]));
+    assert.equal(nextHs.nextCursor, null);
+    assert.equal(firstHs.data[0].products[0].source, productFields.source);
+    assert.equal(firstHs.data[0].products[0].sourceReference, undefined);
+    assert.deepEqual((await request('GET', byHs + '0102', 200)).data, []);
+    assert.deepEqual((await request('GET', byHs.replace('Test%20activity', 'Other') + '010203', 200)).data, []);
+    for (const [role, secondaryRole] of [['supplier', 'importer'], ['importer', null]]) {
+      await db.query(`UPDATE "CommercialProfile" SET role=$2, "secondaryRole"=$3
+        WHERE "organizationId"=$1`, [org.id, role, secondaryRole]);
+      await request('GET', publicPath, 404);
+      for (const path of [list, search, exactHs]) {
+        assert.ok(!(await request('GET', path, 200)).data.some(row => row.id === company.id));
+      }
+    }
+  } finally {
+    await db.query('DELETE FROM "CommercialProfile" WHERE "organizationId"=$1', [org.id]);
+  }
   await request('PUT', companyPath + '/branches/' + branch.id, 200, { ...branchInput, cityEn: 'Edited' }, owner);
   await request('GET', publicPath, 404);
   await request('DELETE', companyPath, 204, undefined, owner);

@@ -5,23 +5,36 @@ import '../../claims/presentation/claims_screen.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/adaptive_content.dart';
 import '../domain/company.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
+import '../../community/domain/community_repository.dart';
+import 'company_directory_facts.dart';
+import 'directory_contact_screen.dart';
 
 class CompanyDetailsScreen extends StatelessWidget {
   const CompanyDetailsScreen({
     super.key,
     required this.company,
     required this.copy,
+    this.sectorNames = const [],
+    this.actions = const [],
+    this.onProduct,
   });
 
   final Company company;
   final AppCopy copy;
+  final List<String> sectorNames;
+  final List<Widget> actions;
+  final void Function(BuildContext, String)? onProduct;
 
   @override
   Widget build(BuildContext context) {
     final reviewedAt = company.effectiveReviewedAt;
     final source = company.effectiveDataSource;
+    final community = company.id == null
+        ? null
+        : context.read<CommunityRepository?>();
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -78,13 +91,20 @@ class CompanyDetailsScreen extends StatelessWidget {
                                 : company.businessActivity) ??
                             copy.unavailable,
                       ),
-                      _field(
-                        context,
-                        copy.productCategoryLabel,
-                        (copy.isArabic ? company.productCategoryAr : null) ??
-                            company.productCategory ??
-                            copy.unavailable,
-                      ),
+                      if (sectorNames.isNotEmpty)
+                        _field(
+                          context,
+                          copy.local('Industry sectors', 'القطاعات الصناعية'),
+                          sectorNames.join(' · '),
+                        ),
+                      if (company.products.isEmpty)
+                        _field(
+                          context,
+                          copy.productCategoryLabel,
+                          (copy.isArabic ? company.productCategoryAr : null) ??
+                              company.productCategory ??
+                              copy.unavailable,
+                        ),
                       _field(
                         context,
                         copy.lastReviewedLabel,
@@ -99,6 +119,37 @@ class CompanyDetailsScreen extends StatelessWidget {
                         copy.primaryDataSourceLabel,
                         source ?? copy.unavailable,
                       ),
+                      for (final product in company.products)
+                        if (onProduct == null)
+                          Text(copy.local(product.nameEn, product.nameAr))
+                        else
+                          WorkspaceLink(
+                            label: copy.local(product.nameEn, product.nameAr),
+                            onTap: () => onProduct!(context, product.id),
+                          ),
+                      if (company.products.isNotEmpty)
+                        ExpansionTile(
+                          title: Text(
+                            copy.local(
+                              'Product sources and review',
+                              'مصادر المنتجات ومراجعتها',
+                            ),
+                          ),
+                          children: [
+                            for (final product in company.products)
+                              CompanyProductProvenance(
+                                product: product,
+                                copy: copy,
+                              ),
+                            LabelValue(
+                              copy.local(
+                                'Independent evidence for the company–product link',
+                                'الدليل المستقل على ارتباط الشركة بالمنتج',
+                              ),
+                              copy.unavailable,
+                            ),
+                          ],
+                        ),
                       if (company.isVerified)
                         _field(
                           context,
@@ -151,6 +202,22 @@ class CompanyDetailsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                ...actions,
+                if (community != null)
+                  WorkspaceLink(
+                    label: copy.local(
+                      'Request company contact',
+                      'اطلب التواصل مع الشركة',
+                    ),
+                    onTap: () => openWorkspace(
+                      context,
+                      DirectoryContactScreen(
+                        company: company,
+                        copy: copy,
+                        repository: community,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

@@ -1021,25 +1021,26 @@ class _HomeScreenState extends State<HomeScreen> {
   ) {
     final live = context.read<DirectoryRepository?>() != null;
     final sectors = context.read<HomeCubit>().state.sectors;
+    if (live) {
+      openWorkspace(
+        context,
+        DirectoryWorkspace(
+          copy: copy,
+          workspace: _workspace,
+          sectors: sectors,
+          companies: const [],
+          sectorsFirst: true,
+          initialSector: sector.id,
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (routeContext) => SectorDetailsScreen(
+        builder: (_) => SectorDetailsScreen(
           sector: sector,
           companies: companies,
           copy: copy,
-          onBrowseCompanies: live
-              ? () => openWorkspace(
-                  routeContext,
-                  DirectoryWorkspace(
-                    copy: copy,
-                    workspace: _workspace,
-                    sectors: sectors,
-                    companies: const [],
-                    sectorsFirst: true,
-                    initialSector: sector.id,
-                  ),
-                )
-              : null,
           onHome: () {
             Navigator.of(context).pop();
             context.read<HomeCubit>().selectTab(0);

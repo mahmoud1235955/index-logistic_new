@@ -1,0 +1,23 @@
+# QC-03B conditional acceptance and QC-09 verification
+
+The owner conditionally accepted the QC-03B implementation. Final functional acceptance remains pending. Local evidence covers Flutter analysis, 206 Flutter tests, the release web build, backend type checking, eight database-independent checks, and bilingual visual replay. Replay uses recorded synthetic responses and supplies visual evidence only.
+
+| Deferred check | QC-09 evidence required |
+|---|---|
+| Fresh isolated build and database | Build the functional image from the candidate source. Use a separate Compose project, fresh database, private credentials, and a loopback-only frontend. Apply every migration. Run the synthetic seed twice and check stable IDs and counts. |
+| Complete backend regression | In a disposable regression database on loopback, apply migrations and reference seeding, then run the entire backend suite with the test database URL and local Mailpit. Keep the running functional database separate. |
+| Search and directory | Verify exact linked HS and leading zeros, combined country/sector/activity/category filters, stable cursors, published field provenance, and exclusion of unpublished profiles and organizations with either importer role. Check product-linked results, counts, and direct profiles. |
+| Buyer and supplier journeys | Verify comparison and eligible profile contact in both languages. Check guest denial, recipient acceptance and refusal, consent revocation, blocking, invalid organization and product scope, duplicate submissions, and M7 third-reply locking. Verify the targeted request stays in its authorized conversation. |
+| Availability and isolation | Run the 200-request workload and capture p50, p95, max latency, error rate, readiness, and request IDs for unexpected responses. Check fresh startup and a controlled database outage in the disposable project. Confirm PostgreSQL, Mailpit and API lack public listeners and external delivery and payments remain disabled. |
+
+Use the existing functional staging runbook during QC-09. The workload and live API checks are in `backend/test/qc09-directory-acceptance.cjs`. Run them once against fresh synthetic fixtures over a loopback or SSH forward. The script creates and blocks a synthetic conversation. Supply `QC09_API_BASE` and `QC09_FIXTURE_PASSWORD_FILE` through the private runner environment. Keep credentials outside Git and shell history. For another rehearsal, provision a fresh disposable project and retain previous volumes.
+
+For the full backend suite, use the dedicated test database naming required by the M7 suite, such as `index_m7_test_qc09`. In the isolated test checkout, compile the backend, deploy migrations, seed reference data, and run `node --test --test-concurrency=1 test/*.test.cjs` from `backend`, with the disposable database connection supplied through the environment.
+
+## Open incidents
+
+- A combined-filter request returned HTTP 500. Request ID `5abc42a1-d221-4345-9eec-5df283686981`. A later success did not establish a root cause.
+- Readiness returned HTTP 503 after the service had already become healthy. Request ID `7f0516cf-2154-46e6-8547-64a82350619d`. Startup 503 while the database or schema is unavailable is expected. A 503 after readiness is a loss of readiness and requires correlation with PostgreSQL and container events.
+- Capture route template, elapsed time, Prisma and driver codes, PostgreSQL readiness and pool pressure, and container health events on recurrence. Report a failure even if a retry succeeds. The 200-request workload remains unexecuted.
+
+Durable account-linked saves remain QC-06. Comprehensive synthetic datasets remain QC-07. Native screen-reader coverage and five-person usability acceptance remain QC-08. Contabo deployment and external isolation checks remain QC-09. Company logo management remains a future enhancement.

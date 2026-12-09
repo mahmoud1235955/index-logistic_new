@@ -24,6 +24,7 @@ abstract interface class DirectoryRepository {
   Future<DirectoryPage<DirectoryProduct>> getProducts({
     String? query,
     String? sector,
+    String? country,
     String? after,
   });
 }

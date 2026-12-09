@@ -16,10 +16,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('sector-filter-entry')));
       await tester.pumpAndSettle();
-      expect(find.text('Industry sector filters'), findsOneWidget);
-      await tester.tap(find.text('Companies'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Products'));
+      expect(find.text('Commercial directory'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Products'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('workspace-directory-search')),

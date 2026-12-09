@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:index_logistic/features/directory/data/http_directory_repository.dart';
 import 'package:index_logistic/app.dart';
 import 'package:index_logistic/app/cubit/app_cubit.dart';
 import 'package:index_logistic/core/localization/app_copy.dart';
@@ -46,6 +49,64 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final width in [390.0, 768.0, 1440.0]) {
+    testWidgets(
+      'all live industrial sectors open filtered directory at $width',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 960);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final sectors = <String?>[];
+        final directory = HttpDirectoryRepository(
+          Uri.parse('https://example.test/api/v1/'),
+          MockClient((request) async {
+            if (request.url.path.endsWith('/companies')) {
+              sectors.add(request.url.queryParameters['sector']);
+            }
+            return http.Response('{"data":[],"nextCursor":null}', 200);
+          }),
+        );
+        await tester.pumpWidget(
+          IndexLogisticsApp(
+            homeRepository: const _PublishedHome(),
+            directoryRepository: directory,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final arabic = width == 768;
+        if (arabic) {
+          tester
+              .element(find.byType(HomeScreen))
+              .read<AppCubit>()
+              .toggleLanguage();
+          await tester.pumpAndSettle();
+        }
+        for (final sector in HomeMockData.sectors) {
+          final tile = find.byKey(ValueKey('sector-${sector.id}'));
+          await scrollHomeTo(tester, tile);
+          await tester.tap(tile);
+          await tester.pumpAndSettle();
+          final directory = find.text(
+            arabic ? 'الدليل التجاري' : 'Commercial directory',
+          );
+          expect(directory, findsOneWidget);
+          expect(
+            Directionality.of(tester.element(directory)),
+            arabic ? TextDirection.rtl : TextDirection.ltr,
+          );
+          expect(
+            find.text(arabic ? 'تم تحميل 0 نتيجة' : '0 results loaded'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.byType(BackButton));
+          await tester.pumpAndSettle();
+        }
+        expect(sectors, HomeMockData.sectors.map((sector) => sector.id));
+      },
+    );
+  }
   test('V4 sector IDs and Arabic names are exact and unique', () {
     const expected = <(String, String)>[
       ('SEC-01', 'الأغذية والحاصلات الزراعية'),

@@ -19,6 +19,14 @@ const products = [
   ['grapes', 'Grapes', 'العنب', '080610', 'SEC-01'],
   ['furniture', 'Furniture', 'الأثاث', '940360', 'SEC-08'],
 ];
+const directoryProducts = [
+  ['fabric', 'Synthetic test fabric', 'قماش اختباري اصطناعي', '520811', 'SEC-02'],
+  ['fertilizer', 'Synthetic test fertilizer', 'سماد اختباري اصطناعي', '310210', 'SEC-03'],
+  ['steel', 'Synthetic test steel', 'فولاذ اختباري اصطناعي', '720810', 'SEC-04'],
+  ['motor', 'Synthetic test motor', 'محرك اختباري اصطناعي', '850110', 'SEC-05'],
+  ['bandages', 'Synthetic test bandages', 'ضمادات اختبارية اصطناعية', '300590', 'SEC-06'],
+  ['basket', 'Synthetic test basket', 'سلة اختبارية اصطناعية', '460219', 'SEC-07'],
+];
 const source = 'Synthetic functional test';
 const edition = 'Synthetic functional test';
 const date = new Date('2024-01-01Z');
@@ -39,7 +47,7 @@ async function seed(db, passwords) {
   for (const [code, nameEn, nameAr, region] of countries) {
     await db.country.upsert({ where: { code }, update: {}, create: { code, nameEn, nameAr, region, published: true } });
   }
-  for (const [key, nameEn, nameAr, code, sector] of products) {
+  for (const [key, nameEn, nameAr, code, sector] of [...products, ...directoryProducts]) {
     const productId = uuid(key);
     await db.product.upsert({ where: { id: productId }, update: {}, create: { id: productId, slug: 'synthetic-' + key,
       nameEn, nameAr, published: true, reviewedAt: date, source, sourceReference: source,
@@ -62,8 +70,47 @@ async function seed(db, passwords) {
       organizationId, countryCode, nameEn, nameAr, normalizedName: nameEn.toLowerCase(), activityEn: source, activityAr: 'بيانات اختبار اصطناعية',
       reviewStatus: 'verified', reviewedAt: date, reviewedBy: uuid('reviewer'), source, sourceReference: source,
       publicReviewReference: source, published: true } });
+    if (actor !== 'importer') {
+      await db.company.update({ where: { id: uuid(actor + '-company') }, data: {
+        sectors: { connect: { id: 'SEC-01' } },
+        categories: { connect: { id: 'CAT-02' } },
+        products: { connect: { id: uuid('corn') } },
+      } });
+    }
     await db.communityConsent.upsert({ where: { userId: uuid(actor) }, update: {}, create: { userId: uuid(actor),
       version: 'm3-local-v1', posting: true, contact: true } });
+  }
+  const sectorProducts = ['corn', ...directoryProducts.map(([key]) => key), 'furniture'];
+  for (let index = 0; index < 31; index++) {
+    const key = 'qc03-directory-' + index;
+    const organizationId = uuid(key + '-org');
+    const sectorIndex = index >= 22 && index <= 28 ? index - 21 : 0;
+    const sectorId = 'SEC-0' + (sectorIndex + 1);
+    const countryCode = countries[index % countries.length][0];
+    const role = index === 20 ? 'importer' : 'supplier';
+    const categoryId = index === 1 ? 'CAT-12' : index === 20 ? 'CAT-01' : 'CAT-02';
+    const nameEn = `Synthetic directory fixture ${index + 1}`;
+    const nameAr = `شركة دليل اختبارية اصطناعية ${index + 1}`;
+    await db.organization.upsert({
+      where: { id: organizationId }, update: {},
+      create: { id: organizationId, name: nameEn, commercialProfile: { create: {
+        role, secondaryRole: index === 30 ? 'importer' : undefined, approvedAt: date,
+      } } },
+    });
+    await db.company.upsert({
+      where: { id: uuid(key) }, update: {},
+      create: {
+        id: uuid(key), organizationId, countryCode, nameEn, nameAr, normalizedName: nameEn.toLowerCase(),
+        activityEn: index === 1 ? 'Synthetic freight forwarding' : source,
+        activityAr: index === 1 ? 'وساطة شحن اختبارية اصطناعية' : 'بيانات اختبار اصطناعية',
+        source, sourceReference: source, published: index !== 21,
+        ...(index === 21 ? {} : {
+          reviewStatus: 'reviewed', reviewedAt: date, reviewedBy: uuid('reviewer'), publicReviewReference: source,
+        }),
+        sectors: { connect: { id: sectorId } }, categories: { connect: { id: categoryId } },
+        products: { connect: { id: uuid(sectorProducts[sectorIndex]) } },
+      },
+    });
   }
   const importerPost = uuid('importer-post');
   await db.communityPost.upsert({ where: { id: importerPost }, update: {}, create: { id: importerPost,

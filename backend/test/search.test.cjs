@@ -5,6 +5,26 @@ const { Client } = require('pg');
 const { SearchService } = require('../dist/search/search.module');
 const { Prisma } = require('../dist/generated/prisma/client');
 
+test('company HS search binds exact leading-zero codes with the requested filters', async () => {
+  const queries = [];
+  const search = new SearchService({ $queryRaw: async (strings, ...values) => {
+    queries.push(Prisma.sql(strings, ...values));
+    return [];
+  } });
+  for (const q of ['010203', '٠١.٠٢.٠٣', '۰۱-۰۲-۰۳']) {
+    await search.find({ type: 'company', q, country: 'EG', sector: 'SEC-01', category: 'CAT-02',
+      activity: 'Freight', limit: '1' });
+  }
+  for (const query of queries) {
+    assert.ok(query.values.includes('010203'));
+    for (const value of ['EG', 'SEC-01', 'CAT-02', 'Freight']) assert.ok(query.values.includes(value));
+    assert.match(query.text, /"_CompanyToProduct"/);
+    assert.match(query.text, /"ProductHsClassification"/);
+    assert.match(query.text, /"secondaryRole" = 'importer'/);
+    assert.match(query.text, /link\.confirmed AND hs\.code = \$\d+/);
+  }
+});
+
 test('search rejects excess concurrent queries and releases capacity after errors', async () => {
   const pending = [];
   const search = new SearchService({

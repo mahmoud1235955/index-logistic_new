@@ -54,6 +54,11 @@ class CommunityController {
     return { data: await this.service.supplierOrganizations(await this.auth.identify(auth)) };
   }
 
+  @Get('importer-organizations')
+  async importers(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.importerOrganizations(await this.auth.identify(auth)) };
+  }
+
   @Post('posts/:id/withdraw')
   @HttpCode(204)
   async withdraw(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
@@ -69,6 +74,17 @@ class CommunityController {
   @Get('contacts')
   async contacts(@Headers('authorization') auth: string | undefined) {
     return { data: await this.service.contacts(await this.auth.identify(auth)) };
+  }
+
+  @Post('directory/companies/:id/contact')
+  async companyContact(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.strictObject({ importerOrganizationId: uuid.optional() }), body);
+    return this.service.requestCompany(await this.auth.identify(auth), parse(uuid, id), input.importerOrganizationId);
+  }
+
+  @Post('contacts/:id/purchase-requests')
+  async purchaseRequest(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.sendPurchaseRequest(await this.auth.identify(auth), parse(uuid, id), body);
   }
 
   @Post('contacts/:id/response')

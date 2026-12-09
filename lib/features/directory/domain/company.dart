@@ -1,5 +1,13 @@
 enum CompanyTrustStatus { sample, unclaimed, claimed, reviewed, verified }
 
+typedef CompanyProduct = ({
+  String id,
+  String nameEn,
+  String nameAr,
+  String? source,
+  DateTime? reviewedAt,
+});
+
 /// Evidence required before a verified badge can be shown.
 ///
 /// Values are intentionally absent from local demo fixtures. A data provider
@@ -39,12 +47,16 @@ class Company {
     this.id,
     this.nameAr,
     this.sectorIds = const [],
+    this.categoryIds = const [],
+    this.products = const [],
     this.branches = const [],
   });
 
   final String name;
   final String? id, nameAr;
   final List<String> sectorIds;
+  final List<String> categoryIds;
+  final List<CompanyProduct> products;
   final List<({String nameAr, String nameEn, String cityAr, String cityEn})>
   branches;
 

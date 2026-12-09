@@ -9,7 +9,9 @@ import '../../directory/domain/company.dart';
 import '../../directory/domain/directory_repository.dart';
 import '../../directory/domain/trade_explorer_repository.dart';
 import '../../directory/presentation/company_details_screen.dart';
+import '../../directory/presentation/company_directory_facts.dart';
 import '../../home/domain/sector.dart';
+import '../../search/domain/search_repository.dart';
 import '../domain/local_workspace.dart';
 import 'quote_workspace.dart';
 import 'global_trade_explorer.dart';
@@ -110,6 +112,7 @@ class DirectoryCubit extends Cubit<DirectoryState> {
       kind: kind,
       query: state.filter.query,
       sector: state.filter.sector,
+      country: state.filter.country,
     ),
   );
   void query(String query) => _update(
@@ -182,8 +185,7 @@ class DirectoryCubit extends Cubit<DirectoryState> {
     try {
       final api = repository!;
       final query = filter.query.trim();
-      final foundCountries =
-          countries.isNotEmpty || filter.kind == DirectoryKind.products
+      final foundCountries = countries.isNotEmpty
           ? countries
           : await api.getCountries();
       if (isClosed || request != _request) return;
@@ -192,7 +194,7 @@ class DirectoryCubit extends Cubit<DirectoryState> {
           query: query,
           sector: filter.sector,
           country: filter.country,
-          category: category,
+          category: category ?? filter.category,
           after: previous?.next,
         );
         if (isClosed || request != _request) return;
@@ -208,6 +210,7 @@ class DirectoryCubit extends Cubit<DirectoryState> {
         final page = await api.getProducts(
           query: query,
           sector: filter.sector,
+          country: filter.country,
           after: previous?.next,
         );
         if (isClosed || request != _request) return;
@@ -264,7 +267,11 @@ class DirectoryWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (context) => DirectoryCubit(
-      sectorsFirst ? DirectoryKind.companies : DirectoryKind.products,
+      sectorsFirst ||
+              exporter != null ||
+              context.read<DirectoryRepository?>() != null
+          ? DirectoryKind.companies
+          : DirectoryKind.products,
       repository: context.read<DirectoryRepository?>(),
       category: exporter == null
           ? null
@@ -313,69 +320,45 @@ class DirectoryWorkspace extends StatelessWidget {
                     company.sectorId,
                     company.productCategory,
                   ))
-                WorkspaceCard(
+                ContentPanel(
                   title: company.localizedName(copy.isArabic),
-                  icon: Icons.business_outlined,
-                  subtitle: copy.isArabic
-                      ? company.businessActivityAr ?? company.businessActivity
-                      : company.businessActivity,
-                  onTap: () => _company(context, company),
+                  children: [
+                    CompanyDirectoryFacts(company: company, copy: copy),
+                    WorkspaceLink(
+                      label: copy.local(
+                        'Open company profile',
+                        'افتح ملف الشركة',
+                      ),
+                      onTap: () => _company(context, company),
+                    ),
+                  ],
                 ),
         ];
-        final title = sectorsFirst && exporter == null
-            ? copy.local('Industry sector filters', 'مرشحات قطاعات الصناعة')
-            : copy.local('Commercial discovery', 'الاكتشاف التجاري');
+        final suppliers = state.companies
+            .where(
+              (company) =>
+                  company.id != null && company.categoryIds.contains('CAT-02'),
+            )
+            .toList();
+        final title = switch (exporter) {
+          true => copy.local('Exporters', 'المصدّرون'),
+          false => copy.local('Importers', 'المستوردون'),
+          null => copy.local('Commercial directory', 'الدليل التجاري'),
+        };
+        final sectorTitle = sectors
+            .where((item) => item.id == filter.sector)
+            .map((item) => copy.local(item.titleEn, item.titleAr))
+            .firstOrNull;
         return WorkspacePage(
           title: title,
-          header: WorkspaceHeader(title: title, icon: Icons.business_outlined),
+          header: WorkspaceHeader(
+            title: title,
+            description: sectorTitle,
+            icon: Icons.business_outlined,
+            compact: true,
+          ),
           children: [
-            TradeExplorerLinks(
-              copy: copy,
-              flow: exporter == null
-                  ? null
-                  : exporter!
-                  ? TradeFlow.export
-                  : TradeFlow.import,
-            ),
-            if (live)
-              ContentPanel(
-                children: [
-                  Text(
-                    copy.local(
-                      'Published directory records. Company activity does not establish documented trade.',
-                      'سجلات الدليل المنشورة. نشاط الشركة لا يُثبت عمليات تجارة موثقة.',
-                    ),
-                  ),
-                ],
-              )
-            else
-              WorkspaceNotice(
-                copy: copy,
-                message: copy.local(
-                  'Sample profiles represent potential contacts. Sample product codes are for search practice.',
-                  'تمثل الملفات التوضيحية جهات اتصال محتملة. رموز المنتجات مخصصة لتجربة البحث.',
-                ),
-              ),
-            if (exporter != null)
-              ContentPanel(
-                title: exporter!
-                    ? copy.local(
-                        'Exporter profile preview',
-                        'معاينة ملف المصدر',
-                      )
-                    : copy.local(
-                        'Importer profile preview',
-                        'معاينة ملف المستورد',
-                      ),
-                children: [
-                  Text(
-                    copy.local(
-                      'Browse potential trading partners and product categories.',
-                      'تصفح الشركاء التجاريين المحتملين وفئات المنتجات.',
-                    ),
-                  ),
-                ],
-              ),
+            if (!live) WorkspaceNotice(copy: copy),
             TextField(
               key: const ValueKey('workspace-directory-search'),
               onChanged: cubit.query,
@@ -391,63 +374,109 @@ class DirectoryWorkspace extends StatelessWidget {
                       ),
               ),
             ),
-            AdaptiveGrid(
+            if (exporter == null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final kind in DirectoryKind.values)
+                    ChoiceChip(
+                      selected: filter.kind == kind,
+                      label: Text(
+                        kind == DirectoryKind.products
+                            ? copy.local('Products', 'المنتجات')
+                            : copy.local('Companies', 'الشركات'),
+                      ),
+                      onSelected: (_) {
+                        if (filter.kind != kind) cubit.kind(kind);
+                      },
+                    ),
+                ],
+              ),
+            ExpansionTile(
+              key: const PageStorageKey('directory-filters'),
+              title: Text(
+                copy.local('Advanced filters', 'عوامل التصفية المتقدمة'),
+              ),
               children: [
-                WorkspaceSelect(
-                  title: copy.local('Record type', 'نوع السجل'),
-                  options: DirectoryKind.values,
-                  selected: filter.kind,
-                  copy: copy,
-                  label: (kind) => kind == DirectoryKind.products
-                      ? copy.local('Products', 'المنتجات')
-                      : copy.local('Companies', 'الشركات'),
-                  onChanged: (value) => cubit.kind(value!),
+                AdaptiveGrid(
+                  children: [
+                    WorkspaceSelect(
+                      title: copy.local('Industry sector', 'قطاع الصناعة'),
+                      options: sectors.map((sector) => sector.id),
+                      selected: filter.sector,
+                      copy: copy,
+                      canClear: true,
+                      searchable: true,
+                      label: (id) {
+                        final sector = sectors.firstWhere(
+                          (item) => item.id == id,
+                        );
+                        return copy.local(sector.titleEn, sector.titleAr);
+                      },
+                      onChanged: (value) =>
+                          cubit.filters(filter.country, value, filter.category),
+                    ),
+                    WorkspaceSelect(
+                      title: copy.countryLabel,
+                      options: countries,
+                      selected: filter.country,
+                      copy: copy,
+                      canClear: true,
+                      searchable: true,
+                      label: (code) {
+                        if (!live) return _country(code);
+                        final match = state.countries.firstWhere(
+                          (item) => item.code == code,
+                        );
+                        return copy.local(match.nameEn, match.nameAr);
+                      },
+                      searchText: (code) {
+                        if (!live) return code;
+                        final match = state.countries.firstWhere(
+                          (item) => item.code == code,
+                        );
+                        return '$code ${match.nameEn} ${match.nameAr}';
+                      },
+                      onChanged: (value) =>
+                          cubit.filters(value, filter.sector, filter.category),
+                    ),
+                    if (live && !products && exporter == null)
+                      WorkspaceSelect(
+                        title: copy.local('Company activity', 'نشاط الشركة'),
+                        options: _companyActivities.keys,
+                        selected: filter.category,
+                        copy: copy,
+                        canClear: true,
+                        label: (id) {
+                          final (english, arabic) = _companyActivities[id]!;
+                          return copy.local(english, arabic);
+                        },
+                        onChanged: (value) =>
+                            cubit.filters(filter.country, filter.sector, value),
+                      ),
+                    if (!live)
+                      WorkspaceSelect(
+                        title: copy.local('Product category', 'فئة المنتج'),
+                        options: categories,
+                        selected: filter.category,
+                        copy: copy,
+                        canClear: true,
+                        label: (value) => value,
+                        onChanged: (value) =>
+                            cubit.filters(filter.country, filter.sector, value),
+                      ),
+                  ],
                 ),
-                WorkspaceSelect(
-                  title: copy.local('Industry sector', 'قطاع الصناعة'),
-                  options: sectors.map((sector) => sector.id),
-                  selected: filter.sector,
-                  copy: copy,
-                  canClear: true,
-                  label: (id) {
-                    final sector = sectors.firstWhere(
-                      (sector) => sector.id == id,
-                    );
-                    return copy.local(sector.titleEn, sector.titleAr);
-                  },
-                  onChanged: (value) =>
-                      cubit.filters(filter.country, value, filter.category),
-                ),
-                if (!live || !products)
-                  WorkspaceSelect(
-                    title: copy.countryLabel,
-                    options: countries,
-                    selected: filter.country,
-                    copy: copy,
-                    canClear: true,
-                    label: (code) {
-                      if (!live) return _country(code);
-                      final match = state.countries.firstWhere(
-                        (item) => item.code == code,
-                      );
-                      return copy.local(match.nameEn, match.nameAr);
-                    },
-                    onChanged: (value) =>
-                        cubit.filters(value, filter.sector, filter.category),
-                  ),
-                if (!live)
-                  WorkspaceSelect(
-                    title: copy.local('Product category', 'فئة المنتج'),
-                    options: categories,
-                    selected: filter.category,
-                    copy: copy,
-                    canClear: true,
-                    label: (value) => value,
-                    onChanged: (value) =>
-                        cubit.filters(filter.country, filter.sector, value),
-                  ),
               ],
             ),
+            if (!state.loading && !state.failed)
+              Text(
+                copy.local(
+                  '${rows.length} results loaded',
+                  'تم تحميل ${rows.length} نتيجة',
+                ),
+              ),
             if (state.loading) const LinearProgressIndicator(),
             if (state.failed)
               WorkspaceLink(
@@ -459,6 +488,18 @@ class DirectoryWorkspace extends StatelessWidget {
               ),
             if (rows.isEmpty && !state.loading && !state.failed)
               ContentPanel(children: [Text(copy.noResults)]),
+            if (!products && suppliers.length >= 2)
+              WorkspaceLink(
+                label: copy.local('Compare suppliers', 'قارن الموردين'),
+                onTap: () => openWorkspace(
+                  context,
+                  DirectorySupplierComparison(
+                    companies: suppliers,
+                    copy: copy,
+                    openCompany: _company,
+                  ),
+                ),
+              ),
             ...rows,
             if (state.next != null && !state.loading && !state.failed)
               WorkspaceLink(
@@ -474,6 +515,21 @@ class DirectoryWorkspace extends StatelessWidget {
                 context,
                 SavedWorkspace(copy: copy, workspace: workspace),
               ),
+            ),
+            if (live)
+              Text(
+                copy.local(
+                  'Directory listings describe published profiles. Independently reviewed trade evidence and national statistics are available in Global Trade Explorer.',
+                  'تعرض نتائج الدليل الملفات المنشورة. تتوفر الأدلة التجارية المراجعة بشكل مستقل والإحصاءات الوطنية في مستكشف التجارة العالمية.',
+                ),
+              ),
+            TradeExplorerLinks(
+              copy: copy,
+              flow: exporter == null
+                  ? null
+                  : exporter!
+                  ? TradeFlow.export
+                  : TradeFlow.import,
             ),
           ],
         );
@@ -498,57 +554,53 @@ class DirectoryWorkspace extends StatelessWidget {
     BuildContext context,
     DirectoryProduct product, {
     required bool live,
-  }) {
+  }) => openWorkspace(context, _productPage(product, live: live));
+
+  Widget _productPage(DirectoryProduct product, {required bool live}) {
     final item = (
       kind: SavedKind.product,
       id: product.id,
       english: product.english,
       arabic: product.arabic,
     );
-    openWorkspace(
-      context,
-      WorkspacePage(
-        title: copy.local(product.english, product.arabic),
-        children: [
-          if (!live) WorkspaceNotice(copy: copy),
-          ContentPanel(
-            children: [
-              if (product.country != null)
-                LabelValue(copy.countryLabel, _country(product.country!)),
-              if (product.category != null)
-                LabelValue(
-                  copy.local('Product category', 'فئة المنتج'),
-                  product.category!,
-                ),
+    return WorkspacePage(
+      title: copy.local(product.english, product.arabic),
+      children: [
+        if (!live) WorkspaceNotice(copy: copy),
+        ContentPanel(
+          children: [
+            if (product.country != null)
+              LabelValue(copy.countryLabel, _country(product.country!)),
+            if (product.category != null)
               LabelValue(
-                live
-                    ? copy.local(
-                        'Published HS references',
-                        'المراجع الجمركية المنشورة',
-                      )
-                    : copy.local(
-                        'Synthetic HS search key',
-                        'رمز البحث الجمركي الاصطناعي',
-                      ),
-                product.hs.isEmpty ? copy.unavailable : product.hs,
+                copy.local('Product category', 'فئة المنتج'),
+                product.category!,
               ),
-            ],
-          ),
-          SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
-          Builder(
-            builder: (context) => WorkspaceLink(
-              label: copy.local(
-                'Prepare quotation request',
-                'جهّز طلب عرض سعر',
-              ),
-              onTap: () => openWorkspace(
-                context,
-                QuoteWorkspace(copy: copy, workspace: workspace),
-              ),
+            LabelValue(
+              live
+                  ? copy.local(
+                      'Published HS references',
+                      'المراجع الجمركية المنشورة',
+                    )
+                  : copy.local(
+                      'Synthetic HS search key',
+                      'رمز البحث الجمركي الاصطناعي',
+                    ),
+              product.hs.isEmpty ? copy.unavailable : product.hs,
+            ),
+          ],
+        ),
+        SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
+        Builder(
+          builder: (context) => WorkspaceLink(
+            label: copy.local('Prepare quotation request', 'جهّز طلب عرض سعر'),
+            onTap: () => openWorkspace(
+              context,
+              QuoteWorkspace(copy: copy, workspace: workspace),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -561,44 +613,88 @@ class DirectoryWorkspace extends StatelessWidget {
     );
     openWorkspace(
       context,
-      WorkspacePage(
-        title: company.localizedName(copy.isArabic),
-        children: [
-          if (company.id == null) WorkspaceNotice(copy: copy),
-          WorkspaceLink(
-            label: copy.local('Company profile', 'ملف الشركة'),
-            onTap: () => openWorkspace(
-              context,
-              CompanyDetailsScreen(company: company, copy: copy),
-            ),
-          ),
+      CompanyDetailsScreen(
+        company: company,
+        copy: copy,
+        sectorNames: sectors
+            .where((sector) => company.inSector(sector.id))
+            .map((sector) => copy.local(sector.titleEn, sector.titleAr))
+            .toList(),
+        actions: [
           SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
-          Builder(
-            builder: (context) => WorkspaceLink(
-              label: copy.local('Contact preview', 'معاينة التواصل'),
-              onTap: () => guestPreview(
-                context,
-                copy,
-                copy.local('Contact preview', 'معاينة التواصل'),
-              ),
-            ),
-          ),
-          Builder(
-            builder: (context) => WorkspaceLink(
-              label: copy.local(
-                'Prepare quotation request',
-                'جهّز طلب عرض سعر',
-              ),
-              onTap: () => openWorkspace(
-                context,
-                QuoteWorkspace(copy: copy, workspace: workspace),
-              ),
-            ),
-          ),
         ],
+        onProduct: context.read<SearchRepository?>() == null
+            ? null
+            : (detailContext, productId) => openWorkspace(
+                detailContext,
+                _LinkedProduct(
+                  copy: copy,
+                  repository: context.read<SearchRepository>(),
+                  productId: productId,
+                  page: (product) => _productPage(product, live: true),
+                ),
+              ),
       ),
     );
   }
+}
+
+const _companyActivities = {
+  'CAT-01': ('Importers', 'المستوردون'),
+  'CAT-02': ('Exporters', 'المصدّرون'),
+  'CAT-07': ('Warehousing', 'التخزين'),
+  'CAT-08': ('Domestic transport', 'النقل الداخلي'),
+  'CAT-09': ('Sea freight', 'الشحن البحري'),
+  'CAT-10': ('Air cargo', 'الشحن الجوي'),
+  'CAT-11': ('Road freight', 'الشحن البري'),
+  'CAT-12': ('Freight forwarders', 'وكلاء الشحن'),
+  'CAT-17': ('Customs clearance', 'التخليص الجمركي'),
+};
+
+class _LinkedProduct extends StatefulWidget {
+  const _LinkedProduct({
+    required this.copy,
+    required this.repository,
+    required this.productId,
+    required this.page,
+  });
+
+  final AppCopy copy;
+  final SearchRepository repository;
+  final String productId;
+  final Widget Function(DirectoryProduct) page;
+
+  @override
+  State<_LinkedProduct> createState() => _LinkedProductState();
+}
+
+class _LinkedProductState extends State<_LinkedProduct> {
+  late var _load = widget.repository.searchProduct(widget.productId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<DirectoryProduct>(
+    future: _load,
+    builder: (context, snapshot) {
+      if (snapshot.hasData) return widget.page(snapshot.requireData);
+      return WorkspacePage(
+        title: widget.copy.local('Product details', 'تفاصيل المنتج'),
+        children: [
+          if (snapshot.hasError)
+            WorkspaceLink(
+              label: widget.copy.local(
+                'Product unavailable. Retry',
+                'المنتج غير متاح. أعد المحاولة',
+              ),
+              onTap: () => setState(
+                () => _load = widget.repository.searchProduct(widget.productId),
+              ),
+            )
+          else
+            const LinearProgressIndicator(),
+        ],
+      );
+    },
+  );
 }
 
 class SaveWorkspaceButton extends StatelessWidget {

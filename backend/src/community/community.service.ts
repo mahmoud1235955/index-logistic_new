@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { Database } from '../database';
 import { DirectoryAccess, directoryWrite } from '../directory/manage-directory.controller';
+import { publicCompanyEligibility } from '../directory/public-company';
 import type { Prisma } from '../generated/prisma/client';
 import { fail, parse, uuid } from '../identity/security';
 import { notify } from '../notifications/notification-events';
@@ -32,6 +33,15 @@ const publicPost = {
   product: true, quantity: true, unit: true, workMode: true, tradeDirection: true, expiresAt: true, createdAt: true,
 } as const;
 const reportSummary = { id: true, targetType: true, state: true, reason: true, createdAt: true } as const;
+const targetedPurchaseInput = z.strictObject({
+  companyId: uuid,
+  productId: uuid,
+  quantity: postInput.shape.quantity.unwrap(),
+  unit: text(25),
+  specifications: text(500),
+  expiresAt: expiry,
+  clientMessageId: uuid,
+});
 
 function visible(): Prisma.CommunityPostWhereInput {
   return { published: true, hiddenAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
@@ -136,6 +146,13 @@ export class CommunityService {
     return memberships.map(row => row.organization);
   }
 
+  async importerOrganizations(actor: string) {
+    const memberships = await this.db.membership.findMany({ where: { userId: actor,
+      organization: { commercialProfile: commercialRole('importer', true), companies: { none: { suspendedAt: { not: null } } } } },
+    select: { organization: { select: { id: true, name: true } } }, orderBy: { organizationId: 'asc' }, take: 50 });
+    return memberships.map(row => row.organization);
+  }
+
   withdraw(actor: string, id: string) {
     return this.write(async tx => {
       await this.lock(tx, actor);
@@ -159,10 +176,59 @@ export class CommunityService {
         ? await bindCommercialPair(tx, actor, post.organizationId, supplierOrganizationId) : null;
       if (!commercial && (supplierOrganizationId || await tx.organization.findFirst({ where: { id: post.organizationId,
         commercialProfile: commercialRole('importer') }, select: { id: true } }))) fail(404, 'CONTACT_UNAVAILABLE');
-      const scope = { commercialPairId: commercial?.id ?? null, importerUserId: commercial ? remote : null };
+      return this.openContact(tx, actor, firstId, secondId, commercial?.id, commercial ? remote : undefined);
+    });
+  }
+
+  requestCompany(actor: string, companyId: string, importerOrganizationId?: string) {
+    return this.write(async tx => {
+      const eligible = { ...publicCompanyEligibility, id: companyId };
+      const company = await tx.company.findFirst({ where: eligible, select: { organizationId: true } });
+      if (!company) fail(404, 'CONTACT_UNAVAILABLE');
+      const organizationId = company.organizationId;
+      const representative = {
+        organizationId, role: { in: ['owner', 'admin'] },
+        user: { emailVerifiedAt: { not: null }, communityConsent: { version, contact: true } },
+      } satisfies Prisma.MembershipWhereInput;
+      const recipient = await tx.membership.findFirst({
+        where: representative, orderBy: [{ role: 'asc' }, { userId: 'asc' }], select: { userId: true },
+      });
+      if (!recipient || recipient.userId === actor) fail(404, 'CONTACT_UNAVAILABLE');
+      const remote = recipient.userId;
+      await this.lock(tx, actor, remote);
+      if (!await tx.company.findFirst({ where: { ...eligible, organizationId }, select: { id: true } }) ||
+          !await tx.membership.findFirst({ where: { ...representative, userId: remote }, select: { userId: true } }) ||
+          await tx.membership.findFirst({ where: { userId: actor, organizationId }, select: { userId: true } })) {
+        fail(404, 'CONTACT_UNAVAILABLE');
+      }
+      await this.allowed(tx, actor, 'contact');
+      await this.allowed(tx, remote, 'contact');
+      await this.noBlock(tx, actor, remote);
+      const [firstId, secondId] = [actor, remote].sort();
+      const importerMembership = await tx.membership.findFirst({ where: { userId: actor, organization: {
+        commercialProfile: commercialRole('importer'),
+      } }, select: { userId: true } });
+      if (importerOrganizationId || importerMembership) {
+        if (!importerOrganizationId || !await approvedImporter(tx, actor, importerOrganizationId)) {
+          fail(403, 'IMPORTER_ORGANIZATION_REQUIRED');
+        }
+        const commercial = await bindCommercialPair(tx, remote, importerOrganizationId, organizationId);
+        return this.openContact(tx, actor, firstId, secondId, commercial.id, actor, true);
+      }
+      if (await tx.membership.findFirst({ where: { userId: remote, organization: {
+        commercialProfile: commercialRole('importer'),
+      } }, select: { userId: true } })) fail(404, 'CONTACT_UNAVAILABLE');
+      return this.openContact(tx, actor, firstId, secondId, undefined, undefined, true);
+    });
+  }
+
+  private async openContact(tx: Prisma.TransactionClient, actor: string, firstId: string, secondId: string,
+    pairId?: string, importerUserId?: string, reuseAccepted = false) {
+      const scope = { commercialPairId: pairId ?? null, importerUserId: importerUserId ?? null };
       const prior = await tx.memberContact.findFirst({ where: { firstId, secondId, ...scope } });
       if (prior) {
         if (prior.state === 'pending' && prior.requesterId === actor) return { id: prior.id, state: prior.state };
+        if (reuseAccepted && prior.state === 'accepted') return { id: prior.id, state: prior.state };
         if (prior.state !== 'closed') fail(409, 'CONTACT_ALREADY_EXISTS');
       }
       const count = await tx.memberContact.count({ where: { requesterId: actor, createdAt: { gt: new Date(Date.now()-86_400_000) } } });
@@ -171,7 +237,6 @@ export class CommunityService {
         requesterId: actor, state: 'pending', createdAt: new Date(), epoch: { increment: 1 },
       } }) : await tx.memberContact.create({ data: { firstId, secondId, requesterId: actor, ...scope } });
       return { id: row.id, state: row.state };
-    });
   }
 
   async contacts(actor: string) {
@@ -234,10 +299,39 @@ export class CommunityService {
 
   send(actor: string, id: string, input: unknown) {
     const body = parse(z.strictObject({ text: text(1500), clientMessageId: uuid.optional() }), input);
+    return this.sendMessage(actor, id, body);
+  }
+
+  sendPurchaseRequest(actor: string, id: string, input: unknown) {
+    const purchase = parse(targetedPurchaseInput, input);
+    return this.sendMessage(actor, id, undefined, purchase);
+  }
+
+  private sendMessage(actor: string, id: string, message?: { text: string; clientMessageId?: string },
+    purchase?: z.infer<typeof targetedPurchaseInput>) {
     return this.write(async tx => {
       const link = await this.contact(tx, actor, id, true);
       if (link.state !== 'accepted') fail(403, 'CONTACT_NOT_ACCEPTED');
       const access = await chatAccess(tx, link, actor);
+      let body = message!;
+      if (purchase) {
+        if (!access?.importer) fail(403, 'IMPORTER_ORGANIZATION_REQUIRED');
+        if (containsContactDetails(purchase.specifications) || containsContactDetails(purchase.unit)) {
+          fail(400, 'PURCHASE_CONTACT_DETAILS');
+        }
+        const pair = await tx.commercialConversationPair.findUniqueOrThrow({ where: { id: access.pairId } });
+        const product = await tx.product.findFirst({ where: { id: purchase.productId, published: true,
+          companies: { some: { ...publicCompanyEligibility, id: purchase.companyId, organizationId: pair.supplierOrganizationId } },
+        }, select: { nameEn: true, nameAr: true } });
+        if (!product) fail(404, 'PURCHASE_PRODUCT_UNAVAILABLE');
+        if (containsContactDetails(product.nameEn) || containsContactDetails(product.nameAr)) {
+          fail(400, 'PURCHASE_CONTACT_DETAILS');
+        }
+        body = {
+          clientMessageId: purchase.clientMessageId,
+          text: `Purchase request / طلب شراء\n${product.nameEn} / ${product.nameAr}\nQuantity / الكمية: ${purchase.quantity} ${purchase.unit}\nExpires / صالح حتى: ${purchase.expiresAt.toISOString().slice(0, 10)}\n${purchase.specifications}`,
+        };
+      }
       if (access && !body.clientMessageId) fail(400, 'CLIENT_MESSAGE_ID_REQUIRED');
       if (access?.locked) fail(403, 'SUBSCRIPTION_REQUIRED');
       if (body.clientMessageId) {
@@ -249,7 +343,7 @@ export class CommunityService {
           return { id: prior.id, createdAt: prior.createdAt };
         }
       }
-      const freeReadable = Boolean(access && !containsContactDetails(body.text));
+      const freeReadable = Boolean(access && (purchase || !containsContactDetails(body.text)));
       if (access && !access.entitled && !freeReadable) fail(400, 'FREE_CHAT_CONTACT_DETAILS');
       if (await tx.memberMessage.count({ where: { senderId: actor, createdAt: { gt: new Date(Date.now()-60_000) } } }) >= 20) {
         fail(429, 'COMMUNITY_RATE_LIMITED');

@@ -66,7 +66,7 @@ function source(type: Entity, input: SearchInput, hsCode: string | null): Prisma
     WHERE link.confirmed AND hs.code = ${hsCode}
     ${country ? sql`AND hs."countryCode" = ${country}` : empty}
   )` : empty;
-  const matchingDocument = sql`(
+  const matchingDocument = type === 'company' && hsCode ? sql`false` : sql`(
     v.search_vector @@ i.tokens OR ${exactHs}
     OR (char_length(i.term) >= 3 AND (v.search_text LIKE '%' || i.term || '%' OR i.term <% v.search_text))
     ${productCode}
@@ -119,8 +119,12 @@ function source(type: Entity, input: SearchInput, hsCode: string | null): Prisma
     FROM (
       SELECT DISTINCT cp."A" AS company_id FROM b5_product_search p
       JOIN "_CompanyToProduct" cp ON cp."B" = p.id CROSS JOIN input term
-      WHERE term.term <> '' AND (p.search_vector @@ term.tokens OR
-        (char_length(term.term) >= 3 AND p.search_text LIKE '%' || term.term || '%'))
+      WHERE ${hsCode ? sql`EXISTS (
+        SELECT 1 FROM "ProductHsClassification" link
+        JOIN b5_hs_search hs ON hs.id = link."hsCodeId"
+        WHERE link."productId" = p.id AND link.confirmed AND hs.code = ${hsCode}
+      )` : sql`term.term <> '' AND (p.search_vector @@ term.tokens OR
+        (char_length(term.term) >= 3 AND p.search_text LIKE '%' || term.term || '%'))`}
     ) linked JOIN b5_company_search v ON v.id = linked.company_id CROSS JOIN input i
     WHERE NOT ${matchingDocument} ${filters}
   ` : empty;

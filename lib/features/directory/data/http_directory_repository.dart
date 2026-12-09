@@ -193,8 +193,26 @@ class HttpDirectoryRepository
   Future<DirectoryPage<DirectoryProduct>> getProducts({
     String? query,
     String? sector,
+    String? country,
     String? after,
   }) async {
+    if (country != null) {
+      final page = await find(
+        SearchFilters(
+          entity: SearchEntity.product,
+          query: query ?? '',
+          sector: sector,
+          country: country,
+        ),
+        after: after,
+      );
+      return (
+        items: await Future.wait(
+          page.items.map((hit) => searchProduct(hit.id)),
+        ),
+        next: page.next,
+      );
+    }
     final response = await _get('directory/products', {
       'q': query,
       'sector': sector,
@@ -270,7 +288,7 @@ class HttpDirectoryRepository
   Company _company(Map<String, dynamic> row) {
     final country = _object(row['country']);
     final english = row['nameEn'] as String;
-    final source = row['source'] as String;
+    final source = row['source'] as String?;
     final reviewed = DateTime.tryParse(row['reviewedAt'] as String? ?? '');
     final reference = row['publicReviewReference'] as String?;
     final status = switch (row['reviewStatus']) {
@@ -299,7 +317,8 @@ class HttpDirectoryRepository
       lastReviewedAt: reviewed,
       primaryDataSource: source,
       trustStatus: status,
-      verificationEvidence: reviewed == null || reference == null
+      verificationEvidence:
+          reviewed == null || reference == null || source == null
           ? null
           : CompanyVerificationEvidence(
               source: source,
@@ -309,9 +328,23 @@ class HttpDirectoryRepository
       sectorIds: _rows(
         row['sectors'],
       ).map((sector) => sector['id'] as String).toList(),
+      categoryIds: _rows(
+        row['categories'] ?? const [],
+      ).map((category) => category['id'] as String).toList(growable: false),
       productCategory: products.isEmpty
           ? null
           : products.map((r) => r['nameEn']).join(', '),
+      products: products
+          .map(
+            (row) => (
+              id: row['id'] as String,
+              nameEn: row['nameEn'] as String,
+              nameAr: row['nameAr'] as String,
+              source: row['source'] as String?,
+              reviewedAt: DateTime.tryParse(row['reviewedAt'] as String? ?? ''),
+            ),
+          )
+          .toList(growable: false),
       productCategoryAr: products.isEmpty
           ? null
           : products.map((r) => r['nameAr']).join('، '),

@@ -1,6 +1,19 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readEnvironment } = require('../dist/config');
+const { errorDiagnostics } = require('../dist/health/database-diagnostics');
+
+test('database diagnostics retain driver codes and exclude raw connection details', () => {
+  const failure = Object.assign(new Error('private connection details'), {
+    name: 'PrismaClientKnownRequestError',
+    code: 'P2010',
+    meta: { driverAdapterError: { cause: { originalCode: '57014', message: 'private query' } } },
+  });
+  assert.deepEqual(errorDiagnostics(failure), {
+    kind: 'PrismaClientKnownRequestError', code: 'P2010', databaseCode: '57014',
+  });
+  assert.equal(errorDiagnostics(Object.assign(failure, { code: 'private/details' })).code, undefined);
+});
 
 const fixtureAddress = 'postgresql://index_functional_app:fixture@db:5432/index_logistics_functional_test';
 const testConfig = { NODE_ENV: 'test', INDEX_CONTAINER: '1', INDEX_FUNCTIONAL_TEST: '1', DATABASE_URL: fixtureAddress };

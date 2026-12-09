@@ -82,6 +82,10 @@ void main() {
     final api = HttpDirectoryRepository(
       _url,
       MockClient((request) async {
+        if (request.url.path == '/api/v1/directory/countries' ||
+            request.url.path == '/api/v1/directory/companies') {
+          return _json({'data': [], 'nextCursor': null});
+        }
         expect(request.url.path, '/api/v1/directory/products');
         searches.add(request.url.queryParameters);
         if (request.url.queryParameters['q'] == 'missing') {
@@ -118,6 +122,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Products'));
     await tester.pumpAndSettle();
     expect(find.text('Published product A'), findsOneWidget);
     expect(find.text('Sample strawberry product'), findsNothing);

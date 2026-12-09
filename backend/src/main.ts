@@ -10,6 +10,7 @@ import { json } from 'express';
 import { randomUUID } from 'node:crypto';
 import { readEnvironment } from './config';
 import { HealthModule } from './health/health.module';
+import { errorDiagnostics } from './health/database-diagnostics';
 import { DirectoryModule } from './directory/directory.module';
 import { IdentityModule } from './identity/identity.module';
 import { TaxonomyModule } from './taxonomy/taxonomy.module';
@@ -37,7 +38,13 @@ class ApiErrorFilter implements ExceptionFilter {
     const errorCode = details && typeof details === 'object' && 'errorCode' in details
       ? details.errorCode
       : statusCode === 404 ? 'NOT_FOUND' : statusCode >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR';
-    if (statusCode >= 500) this.logger.error(`${statusCode} ${errorCode} requestId=${requestId}`);
+    if (statusCode >= 500) {
+      const request = host.switchToHttp().getRequest<Request>();
+      this.logger.error(JSON.stringify({ event: 'api_request_failed', statusCode, errorCode, requestId,
+        method: request.method, route: typeof request.route?.path === 'string' ? request.route.path : undefined,
+        elapsedMs: response.locals.started === undefined ? undefined : Math.round(performance.now() - response.locals.started),
+        ...(statusCode === 500 ? errorDiagnostics(error) : {}) }));
+    }
     if (!response.headersSent) response.status(statusCode).json({ statusCode, errorCode, requestId });
   }
 }
@@ -51,6 +58,7 @@ async function bootstrap() {
     contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
   }));
   app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.locals.started = performance.now();
     response.setHeader('X-Request-Id', randomUUID());
     response.setHeader('Cache-Control', 'no-store');
     next();

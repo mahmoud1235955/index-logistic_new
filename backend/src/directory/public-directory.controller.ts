@@ -2,20 +2,15 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { Database } from '../database';
-import { commercialRole } from '../community/commercial-chat';
 import { fail, parse, uuid } from '../identity/security';
 import type { Prisma } from '../generated/prisma/client';
 import { SearchService } from '../search/search.module';
 import { countryCode, cursorLimit, search } from './directory-input';
+import { publicCompanyEligibility } from './public-company';
 
 const bilingual = { nameAr: true, nameEn: true } as const;
 const countryFields = { code: true, ...bilingual } as const;
 const productSummary = { id: true, ...bilingual } as const;
-const importPublication = {
-  suspendedAt: null,
-  OR: [{ importBatchId: null }, { importBatch: { status: 'approved', allowPublication: true } }],
-} satisfies Prisma.CompanyWhereInput;
-const publicIdentity = { NOT: { commercialProfile: commercialRole('importer') } } satisfies Prisma.OrganizationWhereInput;
 const publicCompany = {
   id: true, ...bilingual, activityAr: true, activityEn: true, source: true,
   reviewedAt: true, reviewStatus: true, publicReviewReference: true,
@@ -26,7 +21,7 @@ const publicCompany = {
   },
   sectors: { select: { id: true }, orderBy: { id: 'asc' } },
   categories: { where: { published: true }, select: { id: true }, orderBy: { id: 'asc' } },
-  products: { where: { published: true }, select: productSummary, orderBy: { id: 'asc' } },
+  products: { where: { published: true }, select: { ...productSummary, source: true, reviewedAt: true }, orderBy: { id: 'asc' } },
 } satisfies Prisma.CompanySelect;
 const publicProduct = {
   ...productSummary, slug: true, reviewedAt: true, source: true,
@@ -42,6 +37,7 @@ function page<T extends { id: string }>(rows: T[], size: number) {
 }
 
 const rankedSearch = search.extend({ after: z.string().max(500).optional() });
+const companySearch = rankedSearch.extend({ activity: z.string().trim().min(1).max(100).optional() });
 
 @ApiTags('Directory')
 @Controller('directory')
@@ -50,12 +46,11 @@ export class PublicDirectoryController {
 
   @Get('companies')
   async companies(@Query() raw: unknown) {
-    const { after, limit = 20, q, sector, country, category } = parse(rankedSearch, raw);
-    if (q) {
-      const { data, nextCursor } = await this.index.find({ type: 'company', q, sector, country, category, after, limit: String(limit) });
+    const { after, limit = 20, q, sector, country, category, activity } = parse(companySearch, raw);
+    if (q || activity) {
+      const { data, nextCursor } = await this.index.find({ type: 'company', q, sector, country, category, activity, after, limit: String(limit) });
       const rows = await this.db.company.findMany({
-        where: { id: { in: data.map(hit => hit.id) }, published: true,
-          country: { published: true }, organization: publicIdentity, ...importPublication },
+        where: { ...publicCompanyEligibility, id: { in: data.map(hit => hit.id) } },
         select: publicCompany,
       });
       const byId = new Map(rows.map(row => [row.id, row]));
@@ -63,9 +58,8 @@ export class PublicDirectoryController {
     }
     return page(await this.db.company.findMany({
       where: {
-        id: after ? { gt: parse(uuid, after) } : undefined, published: true,
-        AND: [importPublication],
-        organization: publicIdentity,
+        ...publicCompanyEligibility,
+        id: after ? { gt: parse(uuid, after) } : undefined,
         country: { published: true, code: country },
         sectors: sector ? { some: { id: sector } } : undefined,
         categories: category ? { some: { id: category, published: true } } : undefined,
@@ -77,7 +71,7 @@ export class PublicDirectoryController {
   @Get('companies/:id')
   async company(@Param('id') id: string) {
     const row = await this.db.company.findFirst({
-      where: { id: parse(uuid, id), published: true, country: { published: true }, organization: publicIdentity, ...importPublication },
+      where: { ...publicCompanyEligibility, id: parse(uuid, id) },
       select: publicCompany,
     });
     if (!row) fail(404, 'COMPANY_NOT_FOUND');
