@@ -5,6 +5,7 @@ const { Database } = require('./dist/database');
 const { functionalDatabase, runtimeProfile } = require('./dist/config');
 const { passwordHash } = require('./dist/identity/security');
 const { TradeExplorerImportController } = require('./dist/directory/trade-explorer-import.controller');
+const { syntheticCatalogFixtures } = require('./dist/taxonomy/synthetic-catalog-fixtures');
 
 const countries = [
   ['EG', 'Egypt', 'مصر', 'Africa'], ['SA', 'Saudi Arabia', 'السعودية', 'Asia'],
@@ -112,10 +113,49 @@ async function seed(db, passwords) {
       },
     });
   }
+  for (const fixture of syntheticCatalogFixtures) {
+    const organizationId = uuid(fixture.key + '-org');
+    await db.organization.upsert({ where: { id: organizationId }, update: {}, create: {
+      id: organizationId, name: fixture.nameEn,
+      ...(fixture.protectedImporter ? { commercialProfile: { create: { role: 'importer', approvedAt: date } } } : {}),
+    } });
+    await db.company.upsert({ where: { id: uuid(fixture.key) }, update: {}, create: {
+      id: uuid(fixture.key), organizationId, countryCode: fixture.countryCode,
+      nameEn: fixture.nameEn, nameAr: fixture.nameAr, normalizedName: fixture.nameEn.toLowerCase(),
+      activityEn: 'Synthetic catalog navigation', activityAr: 'تنقل اختباري في الكتالوج',
+      source, sourceReference: source, published: true,
+      reviewStatus: 'reviewed', reviewedAt: date, reviewedBy: uuid('reviewer'), publicReviewReference: source,
+      sectors: { connect: { id: fixture.sectorId } },
+      categories: { connect: { id: fixture.categoryId } },
+    } });
+  }
+
   const importerPost = uuid('importer-post');
   await db.communityPost.upsert({ where: { id: importerPost }, update: {}, create: { id: importerPost,
     organizationId: uuid('importer-org'), authorId: uuid('importer'), countryCode: 'EG', kind: 'question',
     title: 'Synthetic contact request', description: 'Synthetic functional testing only', published: true } });
+
+  const fixtureStart = new Date();
+  const futureExpiry = new Date(fixtureStart.getTime() + 30 * 86_400_000);
+  for (const [state, published, expiresAt] of [
+    ['current', true, futureExpiry], ['expired', true, new Date('2024-02-01Z')], ['withdrawn', false, futureExpiry],
+  ]) {
+    const id = uuid('qc07-community-' + state);
+    await db.communityPost.upsert({ where: { id }, update: {}, create: {
+      id, organizationId: uuid('supplier-org'), authorId: uuid('supplier'),
+      kind: 'offer', title: 'Synthetic ' + state + ' offer', description: source,
+      product: 'Corn', countryCode: 'US', sectorId: 'SEC-01', quantity: '2', unit: 'tonnes',
+      published, expiresAt, createdAt: state === 'expired' ? date : fixtureStart,
+    } });
+  }
+  const draftId = uuid('qc07-leopard-freight-draft');
+  await db.freightRequest.upsert({ where: { id: draftId }, update: {}, create: {
+    id: draftId, ownerId: uuid('importer-org'), status: 'draft', leopardService: 'sea',
+    payload: { mode: 'sea', fields: { origin: 'Synthetic origin', destination: 'Synthetic destination',
+      cargo: 'Synthetic cartons' }, services: ['pickup'],
+      packages: [{ type: 'carton', measure: 'centimetre', mass: 'kilogram',
+        count: '2', length: '20', width: '20', height: '20', gross: '10' }] },
+  } });
 
   const plan = await db.subscriptionPlan.findFirstOrThrow({ where: { currency: 'USD', monthlyMinor: 1000 } });
   await db.subscriptionEntitlement.upsert({ where: { id: uuid('synthetic-entitlement') }, update: {},

@@ -17,6 +17,9 @@ async function call(path,status=200,{method='GET',token,body}={}){
  return result;
 }
 async function main(){
+ const offers = await call('community/posts?kind=offer&product=Corn&country=US');
+ assert(offers.data.some(row => row.title === 'Synthetic current offer'));
+ assert(!offers.data.some(row => ['Synthetic expired offer', 'Synthetic withdrawn offer'].includes(row.title)));
  const paths=['directory/companies?sector=SEC-01&country=US&category=CAT-02&activity=Synthetic&q=100590',
  'directory/companies?sector=SEC-01&country=EG&category=CAT-02&q=%D9%A1%D9%A0%D9%A0%D9%A5%D9%A9%D9%A0',
  'directory/companies?sector=SEC-01&country=DE&category=CAT-02&q=Corn','health/ready'];

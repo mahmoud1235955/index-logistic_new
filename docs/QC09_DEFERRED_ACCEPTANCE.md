@@ -39,3 +39,9 @@ Exercise both participants in legacy chats after either acquires an importer rol
 V4 §4 saved results now have an account-linked company and product path. Public visibility is checked when adding, listing, and reopening an item. Guest and sample saves remain session-local. Commercial relationship and disclosure data are absent from saved records.
 
 Apply the saves migration to fresh and existing disposable databases. Test concurrent duplicate adds, the per-account limit, removal, session revocation, cross-account reads and writes, and a saved company becoming suspended, unpublished or importer-protected. Verify the same account can read its eligible saves after signing in on a second device. Run the HTTP tests with real `no-store` headers and check logout clears access.
+
+## QC-07 functional fixture verification
+
+V4 §5, §6 and UX-13 map all 35 stable catalog IDs to labelled synthetic directory fixtures spanning six markets and eight sectors. The importer category contains a protected negative case. Existing national and company trade-evidence fixtures remain separate. The shared scenario seed also supplies current, expired and withdrawn Community offers and an unsubmitted Leopard freight draft.
+
+Verify the immutable functional marker, test environment and isolated database before seeding. Seed twice and compare IDs and counts, then run the expanded `verify-functional.cjs` smoke. Use a freshly provisioned fixture database for the active Community offer. Verify the freight draft remains owner-only and requires explicit consent and submission. Exercise catalog navigation, calculators, trade discovery, directory, Community, account saves, outreach and paywall paths with the isolated fixtures. Directory rows provide navigation and publication coverage for the 35 categories. Coverage for live tariffs, carrier rates, licenses, bank/payment flows and external notification providers depends on their existing owner and provider requirements.

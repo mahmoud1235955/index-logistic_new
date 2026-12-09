@@ -15,6 +15,20 @@ async function verify() {
   assert.deepEqual(countries.map(row => row.code).sort(), ['AE', 'CN', 'DE', 'EG', 'SA', 'US']);
   const us = await request('trade-explorer/countries?q=United%20States', 200);
   assert.deepEqual(us.data.map(row => row.code), ['US']);
+  for (let index = 1; index <= 35; index++) {
+    const category = 'CAT-' + String(index).padStart(2, '0');
+    const label = 'Synthetic catalog fixture ' + category;
+    const page = await request('directory/companies?category=' + category + '&q=' + encodeURIComponent(label), 200);
+    const matches = page.data.filter(row => row.nameEn === label);
+    assert.equal(matches.length, index === 1 ? 0 : 1, category);
+    if (matches.length) {
+      assert.equal(matches[0].reviewStatus, 'reviewed');
+      assert.match(matches[0].source, /^Synthetic /);
+      assert.equal(matches[0].contactEmail, undefined);
+    }
+  }
+  const offers = await request('community/posts?kind=offer&product=Corn&country=US', 200);
+  assert.ok(offers.data.every(row => !['Synthetic expired offer', 'Synthetic withdrawn offer'].includes(row.title)));
   const expected = ['Alfalfa', 'Corn', 'Furniture', 'Grapes', 'Soybean Meal'];
   for (const direction of ['import', 'export']) {
     const path = `trade-explorer/countries/EG/${direction}/products`;
