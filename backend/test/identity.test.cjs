@@ -206,10 +206,25 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     await request('POST', leopardPath + '/submit', 400, { revision: 1, providerIds: [provider.id], leopardConsent: 'leopard-local-v1' }, owner.token);
     await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token);
     assert.equal((await request('POST', leopardPath + '/submit', 200, { revision: 1, leopardConsent: 'leopard-local-v1' }, owner.token)).revision, 2);
+    const leopardEvents = () => db.query(
+      'SELECT revision, status, "actorId" FROM "LeopardRequestUpdate" WHERE "requestId"=$1 ORDER BY revision',
+      [leopard.id],
+    ).then(result => result.rows);
+    const outboxEvents = () => db.query(
+      'SELECT "eventKey", kind, "attemptCount", "deliveredAt" FROM "LeopardMockOutbox" WHERE "requestId"=$1 ORDER BY "eventKey"',
+      [leopard.id],
+    ).then(result => result.rows);
+    assert.deepEqual(await leopardEvents(), [{ revision: 2, status: 'submitted', actorId: owner.id }]);
+    assert.deepEqual(await outboxEvents(), []);
     assert.ok((await request('GET', leopardPath, 200, undefined, owner.token)).consentAt);
     await request('GET', scope(provider.id) + '/' + leopard.id, 404, undefined, recipient.token);
     assert.deepEqual((await request('GET', inbox, 200, undefined, moderator.token)).data, []);
-    await request('POST', leopardPath + '/submit', 200, { revision: 2, leopardConsent: 'leopard-review-v2' }, owner.token);
+    const approved = await request('POST', leopardPath + '/submit', 200,
+      { revision: 2, leopardConsent: 'leopard-review-v2' }, owner.token);
+    assert.deepEqual(await request('POST', leopardPath + '/submit', 200,
+      { revision: 2, leopardConsent: 'leopard-review-v2' }, owner.token), approved);
+    assert.equal(approved.revision, 3);
+    assert.deepEqual(await leopardEvents(), [{ revision: 2, status: 'submitted', actorId: owner.id }]);
     const received = (await request('GET', inbox, 200, undefined, moderator.token)).data;
     assert.deepEqual(received.map(row => row.id), [leopard.id]);
     assert.deepEqual(received[0].payload, payload);
@@ -221,7 +236,18 @@ test('M3 consent, tenant isolation, private messaging and independent appeals', 
     assert.equal((await request('PUT', leopardPath, 200, { revision: 4, payload }, owner.token)).status, 'reviewing');
     await request('POST', statusPath, 201, { revision: 5, status: 'closed' }, moderator.token);
     assert.equal((await request('GET', leopardPath, 200, undefined, owner.token)).status, 'closed');
-    assert.equal((await db.query('SELECT count(*)::int AS total FROM "LeopardRequestUpdate" WHERE "requestId"=$1', [leopard.id])).rows[0].total, 3);
+    assert.deepEqual(await leopardEvents(), [
+      { revision: 2, status: 'submitted', actorId: owner.id },
+      { revision: 4, status: 'informationRequested', actorId: moderator.id },
+      { revision: 5, status: 'reviewing', actorId: owner.id },
+      { revision: 6, status: 'closed', actorId: moderator.id },
+    ]);
+    assert.deepEqual(await outboxEvents(), [
+      { eventKey: 'customer', kind: 'customer', attemptCount: 0, deliveredAt: null },
+      ...[3, 4, 5, 6].map(revision => ({
+        eventKey: `rfq:${revision}`, kind: 'rfq', attemptCount: 0, deliveredAt: null,
+      })),
+    ]);
     const notifications = await db.query(`SELECT "userId", id FROM "UserNotification" WHERE kind='leopardRequestUpdate'`);
     assert.deepEqual(notifications.rows.map(row => row.userId), [owner.id, owner.id]);
     for (const row of notifications.rows) {

@@ -23,20 +23,22 @@ async function main(){
  const paths=['directory/companies?sector=SEC-01&country=US&category=CAT-02&activity=Synthetic&q=100590',
  'directory/companies?sector=SEC-01&country=EG&category=CAT-02&q=%D9%A1%D9%A0%D9%A0%D9%A5%D9%A9%D9%A0',
  'directory/companies?sector=SEC-01&country=DE&category=CAT-02&q=Corn','health/ready'];
- const latency=[];
- const failures=[];
- let ready=0, readinessProbes=0;
- const run=async path=>{const start=performance.now();if(path==='health/ready') readinessProbes++; try { await call(path); if(path==='health/ready') ready++; } catch(error) { failures.push({path, message:error.message}); } finally { latency.push(performance.now()-start); }};
- for(let index=0;index<80;index++) await run(paths[index%paths.length]);
- await Promise.all([...Array(4)].map(async (_,offset)=>{
-   for(let i=0;i<30;i++)await run(paths[(i+offset)%paths.length]);
- }));
- latency.sort((a,b)=>a-b);
- console.log(JSON.stringify({requests:latency.length, sequential:80, concurrent:120, workers:4,
-   unexpected:failures.length, errorRate:failures.length/latency.length, readiness:{ready,probes:readinessProbes},
-   p50Ms:+latency[99].toFixed(1), p95Ms:+latency[189].toFixed(1), maxMs:+latency.at(-1).toFixed(1)}));
- if(failures.length) console.error(JSON.stringify(failures));
- assert.equal(failures.length,0,'Isolated workload returned unexpected outcomes');
+ if (!process.argv.includes('--skip-workload')) {
+  const latency=[];
+  const failures=[];
+  let ready=0, readinessProbes=0;
+  const run=async path=>{const start=performance.now();if(path==='health/ready') readinessProbes++; try { await call(path); if(path==='health/ready') ready++; } catch(error) { failures.push({path, message:error.message}); } finally { latency.push(performance.now()-start); }};
+  for(let index=0;index<80;index++) await run(paths[index%paths.length]);
+  await Promise.all([...Array(4)].map(async (_,offset)=>{
+    for(let i=0;i<30;i++)await run(paths[(i+offset)%paths.length]);
+  }));
+  latency.sort((a,b)=>a-b);
+  console.log(JSON.stringify({requests:latency.length, sequential:80, concurrent:120, workers:4,
+    unexpected:failures.length, errorRate:failures.length/latency.length, readiness:{ready,probes:readinessProbes},
+    p50Ms:+latency[99].toFixed(1), p95Ms:+latency[189].toFixed(1), maxMs:+latency.at(-1).toFixed(1)}));
+  if(failures.length) console.error(JSON.stringify(failures));
+  assert.equal(failures.length,0,'Isolated workload returned unexpected outcomes');
+ }
  const result=await call(paths[0]);
  const supplier=result.data.find(row=>row.nameEn==='Synthetic functional test supplier');
  assert(supplier?.products.some(p=>p.nameEn==='Corn'&&p.source&&p.reviewedAt));

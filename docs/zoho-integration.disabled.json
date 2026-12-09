@@ -1,0 +1,29 @@
+{
+  "mode": "disabled",
+  "networkTransfersAllowed": false,
+  "account": {
+    "dataCenter": null,
+    "oauthAccountBaseUrl": null,
+    "credentialReference": null,
+    "scopeGrantsValidated": false,
+    "editionEntitlementsValidated": false
+  },
+  "crm": {
+    "apiVersion": "v8",
+    "metadataScopes": ["ZohoCRM.settings.modules.READ", "ZohoCRM.settings.fields.READ"],
+    "customers": {"direction": "outbound", "moduleApiName": null, "sourceKey": "customerRef", "fields": ["customerRef", "authorizedName", "authorizedCompany", "consentedEmail", "consentedTelephone", "country", "acquisitionSource"], "fieldApiNames": {}},
+    "rfqs": {"direction": "outbound", "moduleApiName": null, "sourceKey": "rfqRef", "fields": ["rfqRef", "customerRef", "mode", "origin", "destination", "commodity", "weightKg", "volumeM3", "dimensions", "incoterm", "readyDate", "status"], "fieldApiNames": {}},
+    "quotations": {"direction": "inbound", "moduleApiName": null, "sourceKey": "quotationRef", "fields": ["rfqRef", "quotationRef", "amount", "currency", "validUntil", "terms", "status"], "fieldApiNames": {}}
+  },
+  "creator": {
+    "apiVersion": "v2.1",
+    "metadataScopes": ["ZohoCreator.meta.form.READ"],
+    "shipments": {"direction": "inbound", "ownerName": null, "applicationLinkName": null, "reportLinkName": null, "sourceKey": "shipmentRef", "fields": ["rfqRef", "shipmentRef", "trackingRef", "mode", "etd", "eta", "status", "milestones"], "fieldApiNames": {}}
+  },
+  "desk": {
+    "metadataScopes": ["Desk.basic.READ", "Desk.fields.READ"],
+    "orgId": null,
+    "departmentId": null,
+    "support": {"direction": "bidirectional", "sourceKey": "ticketRef", "fields": ["ticketRef", "customerRef", "subject", "message", "status", "approvedResponse"], "fieldApiNames": {}}
+  }
+}
