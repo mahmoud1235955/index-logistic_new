@@ -13,7 +13,7 @@ class HttpAccountSavedRepository implements AccountSavedRepository {
   @override
   Future<List<SavedItem>> list() async {
     final result = await auth.requestWithSession(
-      _path,
+      '$_path?includeFollows=1',
       (url) => http.Request('GET', url),
     );
     return [

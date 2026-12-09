@@ -58,6 +58,7 @@ model User {
   communityAppealReviewer Boolean           @default(false)
   communityConsent        CommunityConsent?
   communityPosts          CommunityPost[]
+  communityComments       CommunityComment[]
   calculatorReviews      CalculatorRule[]
   evidenceOfficer Boolean @default(false)
   billingAdministrator Boolean @default(false)
@@ -572,6 +573,7 @@ enum CommunityKind {
 }
 
 model CommunityPost {
+  comments CommunityComment[]
   tradeDirection String? @db.VarChar(6)
   id             String        @id @default(uuid()) @db.Uuid
   authorId       String        @db.Uuid
@@ -594,6 +596,25 @@ model CommunityPost {
 
   @@index([published, kind, id])
   @@index([authorId, id])
+}
+
+model CommunityComment {
+  id String @id @default(uuid()) @db.Uuid
+  postId String @db.Uuid
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Restrict)
+  authorId String @db.Uuid
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  parentId String? @db.Uuid
+  parent CommunityComment? @relation("CommentReplies", fields: [postId, parentId], references: [postId, id], onDelete: Restrict)
+  replies CommunityComment[] @relation("CommentReplies")
+  body String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  hiddenAt DateTime?
+  withdrawnAt DateTime?
+
+  @@unique([postId, id])
+  @@index([postId, parentId, id])
+  @@index([authorId, createdAt])
 }
 
 enum ContactState {

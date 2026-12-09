@@ -48,6 +48,25 @@ function visible(): Prisma.CommunityPostWhereInput {
     author: { communityConsent: { version, posting: true } } };
 }
 
+function commenter(excluded: string[] = []): Prisma.UserWhereInput {
+  return {
+    communityConsent: { version, posting: true },
+    memberships: { none: { organization: { commercialProfile: commercialRole('importer') } } },
+    ...(excluded.length ? { id: { notIn: excluded } } : {}),
+  };
+}
+
+function threadVisibility(excluded: string[]): Prisma.CommunityPostWhereInput {
+  return { ...visible(), organization: publicCompanyEligibility.organization, author: commenter(excluded) };
+}
+
+function commentVisibility(excluded: string[]): Prisma.CommunityCommentWhereInput {
+  const open = { hiddenAt: null, withdrawnAt: null, author: commenter(excluded) };
+  return { ...open, post: threadVisibility(excluded), OR: [
+    { parentId: null }, { parent: { ...open, parentId: null } },
+  ] };
+}
+
 @Injectable()
 export class CommunityService {
   constructor(private readonly db: Database, private readonly access: DirectoryAccess) {}
@@ -138,6 +157,65 @@ export class CommunityService {
   async myPosts(actor: string) {
     return this.db.communityPost.findMany({ where: { authorId: actor }, orderBy: { createdAt: 'desc' }, take: 50,
       select: { ...publicPost, published: true, hiddenAt: true } });
+  }
+
+  async comments(postId: string, viewer: string | undefined, parentId?: string, after?: string) {
+    const excluded = viewer ? await this.blockedPeers(this.db, viewer) : [];
+    if (!await this.db.communityPost.findFirst({ where: { id: postId, ...threadVisibility(excluded) }, select: { id: true } })) {
+      fail(404, 'COMMENT_THREAD_UNAVAILABLE');
+    }
+    const rows = await this.db.communityComment.findMany({
+      where: { ...commentVisibility(excluded), postId, parentId: parentId ?? null, id: after ? { gt: after } : undefined },
+      select: { id: true, body: true, createdAt: true, authorId: true },
+      orderBy: { id: 'asc' }, take: 21,
+    });
+    return { data: rows.slice(0,20).map(({authorId, ...row}) => ({ ...row, mine: authorId === viewer })),
+      nextCursor: rows.length > 20 ? rows[19].id : null };
+  }
+
+  private async blockedPeers(tx: Pick<Prisma.TransactionClient, 'memberBlock'>, actor: string) {
+    const rows = await tx.memberBlock.findMany({ where: { OR: [{ actorId: actor }, { targetId: actor }] },
+      select: { actorId: true, targetId: true } });
+    return rows.map(row => row.actorId === actor ? row.targetId : row.actorId);
+  }
+
+  addComment(actor: string, postId: string, raw: unknown) {
+    const input = parse(z.strictObject({ body: text(1000), parentId: uuid.optional() }), raw);
+    if (containsContactDetails(input.body)) fail(400, 'PUBLIC_COMMENT_CONTACT_DETAILS');
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      await this.allowed(tx, actor, 'posting');
+      const excluded = await this.blockedPeers(tx, actor);
+      if (!await tx.user.findFirst({ where: { id: actor, ...commenter() }, select: { id: true } })) {
+        fail(403, 'COMMENT_AUTHOR_UNAVAILABLE');
+      }
+      const post = await tx.communityPost.findFirst({
+        where: { id: postId, ...threadVisibility(excluded) }, select: { authorId: true },
+      });
+      if (!post) fail(404, 'COMMENT_THREAD_UNAVAILABLE');
+      const parent = input.parentId ? await tx.communityComment.findFirst({
+        where: { ...commentVisibility(excluded), id: input.parentId, postId, parentId: null }, select: { authorId: true },
+      }) : null;
+      if (input.parentId && !parent) fail(404, 'COMMENT_PARENT_UNAVAILABLE');
+      if (await tx.communityComment.count({ where: { authorId: actor, createdAt: { gt: new Date(Date.now()-86_400_000) } } }) >= 25) {
+        fail(429, 'COMMUNITY_RATE_LIMITED');
+      }
+      const result = await tx.communityComment.create({ data: { postId, authorId: actor, ...input }, select: { id: true } });
+      const recipient = parent?.authorId ?? post.authorId;
+      if (recipient !== actor && await tx.communityConsent.findFirst({
+        where: { userId: recipient, version, contact: true }, select: { userId: true },
+      })) await notify(tx, recipient, 'accountUpdate', `comment:${result.id}`, 'inApp');
+      return result;
+    });
+  }
+
+  withdrawComment(actor: string, id: string) {
+    return this.write(async tx => {
+      await this.lock(tx, actor);
+      const result = await tx.communityComment.updateMany({ where: { id, authorId: actor, withdrawnAt: null },
+        data: { withdrawnAt: new Date() } });
+      if (!result.count) fail(404, 'COMMENT_NOT_FOUND');
+    });
   }
 
   async organizations(actor: string) {
@@ -407,7 +485,7 @@ export class CommunityService {
 
   report(actor: string, input: unknown) {
     const { targetType, targetId, reason } = parse(z.strictObject({
-      targetType: z.enum(['post', 'message']), targetId: uuid, reason: z.enum(['spam', 'impersonation', 'harassment', 'privacy', 'other']),
+      targetType: z.enum(['post', 'message', 'comment']), targetId: uuid, reason: z.enum(['spam', 'impersonation', 'harassment', 'privacy', 'other']),
     }), input);
     return this.write(async tx => {
       await this.lock(tx, actor);
@@ -423,6 +501,14 @@ export class CommunityService {
         if (!post) fail(404, 'REPORT_TARGET_UNAVAILABLE');
         ({ authorId: subjectId, organizationId, ...snapshot } = { ...post, createdAt: post.createdAt.toISOString(),
           expiresAt: post.expiresAt?.toISOString() ?? null });
+      } else if (targetType === 'comment') {
+        const excluded = await this.blockedPeers(tx, actor);
+        const comment = await tx.communityComment.findFirst({ where: { id: targetId, ...commentVisibility(excluded) },
+          select: { id: true, authorId: true, body: true, createdAt: true, post: { select: { organizationId: true } } } });
+        if (!comment) fail(404, 'REPORT_TARGET_UNAVAILABLE');
+        subjectId = comment.authorId;
+        organizationId = comment.post.organizationId;
+        snapshot = { id: comment.id, body: comment.body, createdAt: comment.createdAt.toISOString() };
       } else {
         // Historical participants can report abuse even after blocking closes the thread.
         const message = await tx.memberMessage.findFirst({ where: { id: targetId, hiddenAt: null,
@@ -541,6 +627,8 @@ export class CommunityService {
       const active = await tx.communityReport.count({ where: { targetId: row.targetId, targetType: row.targetType, appliedRestriction: true } });
       if (row.targetType === 'post') {
         await tx.communityPost.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
+      } else if (row.targetType === 'comment') {
+        await tx.communityComment.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
       } else {
         await tx.memberMessage.updateMany({ where: { id: row.targetId }, data: { hiddenAt: active ? new Date() : null } });
       }

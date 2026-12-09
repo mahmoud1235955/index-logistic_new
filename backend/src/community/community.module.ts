@@ -29,6 +29,24 @@ class CommunityController {
     return this.service.consent(await this.auth.identify(auth));
   }
 
+  @Get('posts/:id/comments')
+  async comments(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Query() query: unknown) {
+    const input = parse(z.strictObject({ parent: uuid.optional(), after: uuid.optional() }), query);
+    const viewer = auth === undefined ? undefined : await this.auth.identify(auth);
+    return this.service.comments(parse(uuid, id), viewer, input.parent, input.after);
+  }
+
+  @Post('posts/:id/comments')
+  async addComment(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.addComment(await this.auth.identify(auth), parse(uuid, id), body);
+  }
+
+  @Post('comments/:id/withdraw')
+  @HttpCode(204)
+  async withdrawComment(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    return this.service.withdrawComment(await this.auth.identify(auth), parse(uuid, id));
+  }
+
   @Put('consent')
   async setConsent(@Headers('authorization') auth: string | undefined, @Body() body: unknown) {
     return this.service.setConsent(await this.auth.identify(auth), body);

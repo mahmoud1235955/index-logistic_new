@@ -62,7 +62,10 @@ class CommunityScreen extends StatelessWidget {
           'reports',
           'consent',
         }.contains(screen) &&
-        !RegExp(r'^contacts/[A-Za-z0-9_-]+/messages$').hasMatch(screen)) {
+        !RegExp(r'^contacts/[A-Za-z0-9_-]+/messages$').hasMatch(screen) &&
+        !RegExp(
+          r'^posts/[A-Za-z0-9-]+/comments(?:\?parent=[A-Za-z0-9-]+)?$',
+        ).hasMatch(screen)) {
       return WorkspacePage(
         title: copy.communityTab,
         embedded: embedded,
@@ -119,6 +122,7 @@ class _CommunityViewState extends State<_CommunityView> {
   bool? _posting, _contact;
   AppCopy get copy => widget.copy;
   String get screen => widget.screen;
+  bool get _comments => screen.contains('/comments');
 
   String _messageId(String text) {
     if (_pendingMessageText == text && _pendingMessageId != null) {
@@ -146,6 +150,7 @@ class _CommunityViewState extends State<_CommunityView> {
   }
 
   String get _title => switch (screen) {
+    _ when _comments => copy.local('Public discussion', 'نقاش عام'),
     'posts' =>
       widget.initialKind == 'job'
           ? copy.local('Jobs', 'الوظائف')
@@ -272,6 +277,16 @@ class _CommunityViewState extends State<_CommunityView> {
               'AUTH_REQUIRED' || 'INVALID_SESSION' => copy.local(
                 'Sign in to continue.',
                 'سجل الدخول للمتابعة.',
+              ),
+              'PUBLIC_COMMENT_CONTACT_DETAILS' => copy.local(
+                'Remove contact details from this public comment.',
+                'احذف بيانات الاتصال من هذا التعليق العام.',
+              ),
+              'COMMENT_AUTHOR_UNAVAILABLE' ||
+              'COMMENT_THREAD_UNAVAILABLE' ||
+              'COMMENT_PARENT_UNAVAILABLE' => copy.local(
+                'This public discussion is unavailable.',
+                'هذا النقاش العام غير متاح.',
               ),
               'COMMUNITY_CONSENT_REQUIRED' => copy.local(
                 'The required consent is missing.',
@@ -420,8 +435,47 @@ class _CommunityViewState extends State<_CommunityView> {
               _contactCard(cubit, state, row)
             else if (screen.endsWith('/messages'))
               _messageCard(cubit, state, row)
+            else if (_comments)
+              _commentCard(cubit, row)
             else
               _reportCard(cubit, state, row),
+          if (_comments) ...[
+            if (state.next != null)
+              WorkspaceLink(
+                label: copy.local('Load more', 'تحميل المزيد'),
+                onTap: cubit.more,
+              ),
+            if (context.read<AuthRepository?>()?.profile != null) ...[
+              TextField(
+                controller: _message,
+                maxLength: 1000,
+                decoration: InputDecoration(
+                  labelText: copy.local('Public comment', 'تعليق عام'),
+                ),
+              ),
+              FilledButton(
+                onPressed: state.busy
+                    ? null
+                    : () async {
+                        final body = _message.text.trim();
+                        if (body.isEmpty) return;
+                        final route = Uri.parse(screen);
+                        await cubit.mutate(route.path, {
+                          'body': body,
+                          'parentId': ?route.queryParameters['parent'],
+                        });
+                        if (mounted && cubit.state.saved) _message.clear();
+                      },
+                child: Text(copy.local('Publish comment', 'انشر التعليق')),
+              ),
+            ] else
+              Text(
+                copy.local(
+                  'Sign in to join the discussion.',
+                  'سجّل الدخول للمشاركة في النقاش.',
+                ),
+              ),
+          ],
           if (locked) ...[
             WorkspaceNotice(
               copy: copy,
@@ -695,6 +749,11 @@ class _CommunityViewState extends State<_CommunityView> {
           Wrap(
             spacing: 8,
             children: [
+              if (!protected)
+                TextButton(
+                  onPressed: () => _open('posts/$id/comments'),
+                  child: Text(copy.local('Discussion', 'النقاش')),
+                ),
               TextButton(
                 onPressed: () => setState(() {
                   if (!_savedPosts.remove(id)) _savedPosts.add(id);
@@ -740,6 +799,41 @@ class _CommunityViewState extends State<_CommunityView> {
             ),
             child: Text(copy.local('Withdraw', 'سحب')),
           ),
+      ],
+    );
+  }
+
+  Widget _commentCard(CommunityCubit cubit, CommunityRecord row) {
+    final id = row['id'] as String;
+    final signedIn = context.read<AuthRepository?>()?.profile != null;
+    return ContentPanel(
+      title: row['mine'] == true
+          ? copy.local('You', 'أنت')
+          : copy.local('Member', 'عضو'),
+      children: [
+        Text(row['body'] as String),
+        Wrap(
+          children: [
+            if (!screen.contains('?'))
+              TextButton(
+                onPressed: () => _open('$screen?parent=$id'),
+                child: Text(copy.local('Replies', 'الردود')),
+              ),
+            if (signedIn && row['mine'] == true)
+              TextButton(
+                onPressed: () => _confirm(
+                  copy.local('Withdraw comment?', 'سحب التعليق؟'),
+                  () => cubit.mutate('comments/$id/withdraw', {}),
+                ),
+                child: Text(copy.local('Withdraw', 'سحب')),
+              ),
+            if (signedIn && row['mine'] != true)
+              TextButton(
+                onPressed: () => _report(cubit, 'comment', id),
+                child: Text(copy.local('Report comment', 'أبلغ عن التعليق')),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -822,9 +916,11 @@ class _CommunityViewState extends State<_CommunityView> {
     CommunityState state,
     CommunityRecord row,
   ) => ContentPanel(
-    title: row['targetType'] == 'message'
-        ? copy.local('Message report', 'بلاغ عن رسالة')
-        : copy.local('Post report', 'بلاغ عن منشور'),
+    title: switch (row['targetType']) {
+      'message' => copy.local('Message report', 'بلاغ عن رسالة'),
+      'comment' => copy.local('Comment report', 'بلاغ عن تعليق'),
+      _ => copy.local('Post report', 'بلاغ عن منشور'),
+    },
     children: [
       Text(_stateLabel(row['state'] as String)),
       Text(_reason(row['reason'] as String)),

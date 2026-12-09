@@ -9,6 +9,8 @@ import '../../../core/widgets/adaptive_content.dart';
 import '../domain/company.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
 import '../../community/domain/community_repository.dart';
+import '../../journeys/domain/local_workspace.dart';
+import '../../journeys/presentation/account_saved_records.dart';
 import 'company_directory_facts.dart';
 import 'directory_contact_screen.dart';
 
@@ -203,6 +205,17 @@ class CompanyDetailsScreen extends StatelessWidget {
                   ),
                 ),
                 ...actions,
+                if (company.id case final String id)
+                  ?AccountSavedRecords.available(
+                    context,
+                    copy,
+                    item: (
+                      kind: SavedKind.follow,
+                      id: id,
+                      english: company.name,
+                      arabic: company.nameAr ?? company.name,
+                    ),
+                  ),
                 if (community != null)
                   WorkspaceLink(
                     label: copy.local(

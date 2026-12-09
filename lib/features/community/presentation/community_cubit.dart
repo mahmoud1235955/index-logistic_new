@@ -148,7 +148,9 @@ class CommunityCubit extends Cubit<CommunityState> {
                 if (append && old.next != null) 'after': old.next!,
               })
             : await repository.read(
-                _messageBefore == null
+                screen.contains('/comments') && append && old.next != null
+                    ? '$screen${screen.contains('?') ? '&' : '?'}after=${Uri.encodeQueryComponent(old.next!)}'
+                    : _messageBefore == null
                     ? screen
                     : '$screen?before=$_messageBefore',
               );
@@ -160,7 +162,9 @@ class CommunityCubit extends Cubit<CommunityState> {
           final received = values.cast<CommunityRecord>();
           final unique = <Object?, CommunityRecord>{
             for (final row in [
-              ...(append ? old.rows : <CommunityRecord>[]),
+              ...(append && !screen.contains('/comments')
+                  ? old.rows
+                  : <CommunityRecord>[]),
               ...received,
             ])
               row['id']: row,

@@ -11,10 +11,13 @@ class HttpCommunityRepository implements CommunityRepository {
   final HttpAuthRepository auth;
 
   @override
-  Future<CommunityRecord> posts(Map<String, String> filters) async {
-    final url = auth.baseUrl
+  Future<CommunityRecord> posts(Map<String, String> filters) => _publicRead(
+    auth.baseUrl
         .resolve('community/posts')
-        .replace(queryParameters: filters.isEmpty ? null : filters);
+        .replace(queryParameters: filters.isEmpty ? null : filters),
+  );
+
+  Future<CommunityRecord> _publicRead(Uri url) async {
     final response = await auth.client
         .get(url)
         .timeout(const Duration(seconds: 8));
@@ -36,10 +39,14 @@ class HttpCommunityRepository implements CommunityRepository {
   }
 
   @override
-  Future<CommunityRecord> read(String path) => auth.requestWithSession(
-    'community/$path',
-    (url) => http.Request('GET', url),
-  );
+  Future<CommunityRecord> read(String path) =>
+      auth.profile == null &&
+          RegExp(r'^posts/[A-Za-z0-9-]+/comments(?:\?|$)').hasMatch(path)
+      ? _publicRead(auth.baseUrl.resolve('community/$path'))
+      : auth.requestWithSession(
+          'community/$path',
+          (url) => http.Request('GET', url),
+        );
 
   @override
   Future<CommunityRecord> write(

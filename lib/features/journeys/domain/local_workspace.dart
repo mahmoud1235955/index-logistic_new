@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'commercial_models.dart';
 
-enum SavedKind { company, product }
+enum SavedKind { company, product, follow }
 
 typedef SavedItem = ({
   SavedKind kind,

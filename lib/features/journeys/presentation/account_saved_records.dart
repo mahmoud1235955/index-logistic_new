@@ -79,7 +79,7 @@ class _AccountSavedRecordsState extends State<AccountSavedRecords> {
     Widget? destination;
     try {
       final copy = widget.copy;
-      if (item.kind == SavedKind.company) {
+      if (item.kind != SavedKind.product) {
         final company = await search.searchCompany(item.id);
         destination = CompanyDetailsScreen(company: company, copy: copy);
       } else {
@@ -126,7 +126,11 @@ class _AccountSavedRecordsState extends State<AccountSavedRecords> {
         (row) => row.kind == item.kind && row.id == item.id,
       );
       return WorkspaceLink(
-        label: saved
+        label: item.kind == SavedKind.follow
+            ? (saved
+                  ? copy.local('Unfollow company', 'ألغِ متابعة الشركة')
+                  : copy.local('Follow company', 'تابع الشركة'))
+            : saved
             ? copy.local('Remove from account saves', 'أزل من محفوظات الحساب')
             : copy.local('Save to account', 'احفظ في الحساب'),
         onTap: () => _load(item: item, saved: !saved),
@@ -145,13 +149,22 @@ class _AccountSavedRecordsState extends State<AccountSavedRecords> {
         for (final row in items)
           ListTile(
             title: Text(copy.local(row.english, row.arabic)),
+            subtitle: row.kind == SavedKind.follow
+                ? Text(copy.local('Following', 'تتابعها'))
+                : null,
             onTap: search == null ? null : () => _open(search, row),
             trailing: IconButton(
-              tooltip: copy.local(
-                'Remove from account saves',
-                'أزل من محفوظات الحساب',
+              tooltip: row.kind == SavedKind.follow
+                  ? copy.local('Unfollow company', 'ألغِ متابعة الشركة')
+                  : copy.local(
+                      'Remove from account saves',
+                      'أزل من محفوظات الحساب',
+                    ),
+              icon: Icon(
+                row.kind == SavedKind.follow
+                    ? Icons.person_remove_outlined
+                    : Icons.bookmark_remove_outlined,
               ),
-              icon: const Icon(Icons.bookmark_remove_outlined),
               onPressed: () => _load(item: row),
             ),
           ),

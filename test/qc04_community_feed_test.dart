@@ -29,7 +29,16 @@ class _Feed implements CommunityRepository {
   };
 
   @override
-  Future<CommunityRecord> read(String path) async => throw StateError(path);
+  Future<CommunityRecord> read(String path) async {
+    if (path == 'posts/a/comments') {
+      return {
+        'data': [
+          {'id': 'comment', 'body': 'Public discussion fixture'},
+        ],
+      };
+    }
+    throw StateError(path);
+  }
 
   @override
   Future<CommunityRecord> write(
@@ -65,6 +74,13 @@ void main() {
     ]) {
       expect(find.text(text), findsNothing);
     }
+    expect(find.text('Discussion'), findsOneWidget);
+    await tester.tap(find.text('Discussion'));
+    await tester.pumpAndSettle();
+    expect(find.text('Public discussion fixture'), findsOneWidget);
+    expect(find.text('Publish comment'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save post').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Saved this session'));

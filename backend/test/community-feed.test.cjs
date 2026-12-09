@@ -4,6 +4,23 @@ const { CommunityService } = require('../dist/community/community.service');
 const { notify } = require('../dist/notifications/notification-events');
 const { chatAccess } = require('../dist/community/commercial-chat');
 
+test('public comments redact identity and exclude either blocked direction', async () => {
+  const user = 'viewer';
+  const db = {
+    communityPost: { findFirst: async () => ({ id: 'post' }) },
+    memberBlock: { findMany: async () => [{actorId:user,targetId:'blocked'},{actorId:'other',targetId:user}] },
+    communityComment: { findMany: async args => {
+      assert.deepEqual(args.where.author.id.notIn,['blocked','other']);
+      assert.deepEqual(args.where.OR[1].parent.author.id.notIn,['blocked','other']);
+      return [{id:'comment',authorId:'public-person',body:'Test'}];
+    } },
+  };
+  const service = new CommunityService(db,{});
+  assert.deepEqual(await service.comments('post',user),{data:[{id:'comment',body:'Test',mine:false}],nextCursor:null});
+  assert.throws(() => service.addComment(user,'post',{body:'Contact: hello@example.test'}),
+    error => error.getResponse().errorCode === 'PUBLIC_COMMENT_CONTACT_DETAILS');
+});
+
 test('legacy chat requires a commercial scope when either participant is an importer', async () => {
   const checked = [];
   const tx = { membership: { findFirst: async ({ where }) => {

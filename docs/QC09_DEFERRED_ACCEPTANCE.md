@@ -49,3 +49,7 @@ Verify the immutable functional marker, test environment and isolated database b
 ## QC-08 live accessibility verification
 
 Run the platform and participant checks in [QC-08 accessibility and usability acceptance](QC08_ACCESSIBILITY_ACCEPTANCE.md). Use the isolated API for the contact, subscription, and disclosure states. Keep automated widget evidence distinct from platform reader and study results.
+
+## Community and follow extensions
+
+Apply the two additive migrations to fresh and existing disposable databases. Confirm account isolation, duplicate follow/unfollow, suppression after an importer-role or publication change, and no notification enrollment through follows. Test public comment and reply paging, same-post parent checks, accepted depth, expiry and withdrawal, role and consent changes, and both directions of blocking. Run guest denial for writes, report evidence and moderator/appeal behavior, and inspect generic in-app comment notices and zero provider deliveries. Add attachment and experience review live cases after their publication policies are approved. See [the consolidated isolated runbook](CONTABO_QC09_RUNBOOK.md).

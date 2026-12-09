@@ -1,11 +1,11 @@
-import { Controller, Get, Delete, Put, Headers, Param } from '@nestjs/common';
+import { Controller, Get, Delete, Put, Headers, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Database } from '../database';
 import { AuthService } from '../identity/auth.service';
 import { fail, parse, uuid } from '../identity/security';
 import { publicCompanyEligibility } from './public-company';
 
-const kinds = z.enum(['company', 'product']);
+const kinds = z.enum(['company', 'product', 'follow']);
 const display = { id: true, nameEn: true, nameAr: true } as const;
 
 @Controller('me/directory-saves')
@@ -13,16 +13,21 @@ export class SavedDirectoryController {
   constructor(private readonly db: Database, private readonly auth: AuthService) {}
 
   @Get()
-  async list(@Headers('authorization') auth: string | undefined) {
+  async list(@Headers('authorization') auth: string | undefined, @Query('includeFollows') includeFollows?: unknown) {
     const userId = await this.auth.identify(auth);
-    const rows = await this.db.savedDirectoryItem.findMany({ where: { userId }, orderBy: [{ createdAt: 'desc' }, { recordId: 'asc' }] });
-    const ids = (kind: string) => rows.filter(row => row.kind === kind).map(row => row.recordId);
+    const follows = parse(z.literal('1').optional(), includeFollows) === '1';
+    const rows = await this.db.savedDirectoryItem.findMany({
+      where: { userId, ...(follows ? {} : { kind: { not: 'follow' } }) },
+      orderBy: [{ createdAt: 'desc' }, { recordId: 'asc' }],
+    });
+    const ids = (...kinds: string[]) => rows.filter(row => kinds.includes(row.kind)).map(row => row.recordId);
     const [companies, products] = await Promise.all([
-      this.db.company.findMany({ where: { ...publicCompanyEligibility, id: { in: ids('company') } }, select: display }),
+      this.db.company.findMany({ where: { ...publicCompanyEligibility, id: { in: ids('company', 'follow') } }, select: display }),
       this.db.product.findMany({ where: { published: true, id: { in: ids('product') } }, select: display }),
     ]);
     const eligible = new Map([
       ...companies.map(row => ['company:' + row.id, row] as const),
+      ...companies.map(row => ['follow:' + row.id, row] as const),
       ...products.map(row => ['product:' + row.id, row] as const),
     ]);
     return { data: rows.flatMap(({kind, recordId}) => {
@@ -37,7 +42,7 @@ export class SavedDirectoryController {
     const kind = parse(kinds, raw), recordId = parse(uuid, id);
     return this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
-      const record = kind === 'company'
+      const record = kind !== 'product'
         ? await tx.company.findFirst({ where: { ...publicCompanyEligibility, id: recordId }, select: { id: true } })
         : await tx.product.findFirst({ where: { id: recordId, published: true }, select: { id: true } });
       if (!record) fail(404, 'SAVED_RECORD_UNAVAILABLE');
