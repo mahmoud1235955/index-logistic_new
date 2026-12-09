@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:index_logistic/core/localization/app_copy.dart';
 import 'package:index_logistic/features/directory/domain/trade_explorer_repository.dart';
 import 'package:index_logistic/features/journeys/presentation/global_trade_explorer.dart';
+import 'package:index_logistic/features/journeys/domain/local_workspace.dart';
+import 'package:index_logistic/features/journeys/presentation/leopard_workspace.dart';
 
 const egypt = {
   'code': 'EG',
@@ -74,6 +76,52 @@ class _Explorer implements TradeExplorerRepository {
 }
 
 void main() {
+  testWidgets(
+    'Leopard buyer market opens the protected company directory for the selected feed',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 1000);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final workspace = LocalWorkspace();
+      addTearDown(workspace.close);
+      final repo = _Explorer();
+      await tester.pumpWidget(
+        RepositoryProvider<TradeExplorerRepository>.value(
+          value: repo,
+          child: MaterialApp(
+            home: LeopardWorkspace(
+              copy: const AppCopy(AppLanguage.english),
+              workspace: workspace,
+            ),
+          ),
+        ),
+      );
+      await tester.ensureVisible(find.text('Forage Platform'));
+      await tester.tap(find.text('Forage Platform'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Corn (maize)'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Buyers'));
+      await tester.tap(find.text('Buyers'));
+      await tester.pumpAndSettle();
+      final browse = find.text('Browse buyer markets');
+      await tester.ensureVisible(browse);
+      await tester.tap(browse);
+      await tester.pumpAndSettle();
+      expect(repo.countryFilters.last, {'forage': 'maize', 'flow': 'import'});
+      await tester.tap(find.text('Egypt'));
+      await tester.pumpAndSettle();
+      final (country, direction, tab, filters) = repo.queries.last;
+      expect(
+        (country, direction, tab),
+        ('EG', TradeFlow.import, TradeTab.companies),
+      );
+      expect(filters, {'forage': 'maize', 'role': 'importer'});
+      expect(find.text('Protected company'), findsOneWidget);
+    },
+  );
+
   for (final (flow, width, language) in [
     (TradeFlow.import, 390.0, AppLanguage.english),
     (TradeFlow.export, 1100.0, AppLanguage.arabic),

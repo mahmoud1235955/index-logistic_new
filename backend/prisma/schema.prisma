@@ -505,6 +505,9 @@ model CalculatorRule {
 }
 
 model FreightRequest {
+  customerEvents LeopardCustomerEvent[]
+  customerDocuments LeopardCustomerDocument[]
+  mockOutbox LeopardMockOutbox[]
   quoteInteractionReviews QuoteInteractionReview[]
   id String @id @default(uuid()) @db.Uuid
   ownerId String @db.Uuid
@@ -1120,4 +1123,53 @@ model TradeExplorerBatch {
   statistics NationalTradeRecord[]
   evidence TradeEvidence[]
   @@index([state, createdAt])
+}
+
+model LeopardCustomerEvent {
+  id String @id @default(uuid()) @db.Uuid
+  requestId String @db.Uuid
+  request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  eventKey String @db.Uuid
+  kind String @db.VarChar(20)
+  payload Json
+  createdAt DateTime @default(now())
+  @@unique([requestId, eventKey])
+  @@index([requestId, kind, createdAt])
+}
+
+model LeopardCustomerDocument {
+  id String @id @default(uuid()) @db.Uuid
+  requestId String @db.Uuid
+  request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  uploaderId String @db.Uuid
+  kind String @db.VarChar(20)
+  content Bytes?
+  createdAt DateTime @default(now())
+  withdrawnAt DateTime?
+  accessAudit LeopardDocumentAudit[]
+  @@index([requestId, createdAt])
+}
+
+model LeopardDocumentAudit {
+  id String @id @default(uuid()) @db.Uuid
+  documentId String @db.Uuid
+  document LeopardCustomerDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  action String @db.VarChar(12)
+  createdAt DateTime @default(now())
+  @@index([documentId, createdAt])
+}
+
+model LeopardMockOutbox {
+  requestId String @db.Uuid
+  request FreightRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  eventKey String @db.VarChar(80)
+  kind String @db.VarChar(20)
+  attemptCount Int @default(0)
+  attemptedBy String? @db.Uuid
+  deliveredAt DateTime?
+  createdAt DateTime @default(now())
+  @@id([requestId, eventKey])
+  @@index([deliveredAt, createdAt])
 }

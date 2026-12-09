@@ -162,14 +162,9 @@ class LeopardWorkspace extends StatelessWidget {
   );
 }
 
-typedef _FeedSelection = ({_Feed? product, String? country});
-
-class _FeedCubit extends Cubit<_FeedSelection> {
-  _FeedCubit() : super((product: null, country: null));
-  void product(_Feed product) =>
-      emit((product: product, country: state.country));
-  void country(String? country) =>
-      emit((product: state.product, country: country));
+class _FeedCubit extends Cubit<_Feed?> {
+  _FeedCubit() : super(null);
+  void product(_Feed selected) => emit(selected);
 }
 
 class _FeedWorkspace extends StatelessWidget {
@@ -186,31 +181,11 @@ class _FeedWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => _FeedCubit(),
-    child: BlocBuilder<_FeedCubit, _FeedSelection>(
+    child: BlocBuilder<_FeedCubit, _Feed?>(
       builder: (context, state) => WorkspacePage(
         icon: Icons.grass_outlined,
         title: copy.local('Feed trade preparation', 'تجهيز تجارة الأعلاف'),
         children: [
-          WorkspaceNotice(
-            copy: copy,
-            message: copy.local(
-              'Market and participant records are unavailable.',
-              'سجلات الأسواق والمشاركين غير متاحة.',
-            ),
-          ),
-          WorkspaceSelect(
-            title: copy.countryLabel,
-            options: ['EG', 'JO', 'SD'],
-            selected: state.country,
-            canClear: true,
-            copy: copy,
-            label: (code) => switch (code) {
-              'EG' => copy.local('Egypt', 'مصر'),
-              'JO' => copy.local('Jordan', 'الأردن'),
-              _ => copy.local('Sudan', 'السودان'),
-            },
-            onChanged: context.read<_FeedCubit>().country,
-          ),
           AdaptiveGrid(
             children: [
               for (final product in _Feed.values)
@@ -220,7 +195,7 @@ class _FeedWorkspace extends StatelessWidget {
                 ),
             ],
           ),
-          if (state.product case final selected?) ...[
+          if (state case final selected?) ...[
             if (context.read<TradeExplorerRepository?>() != null)
               Wrap(
                 spacing: 8,
@@ -264,7 +239,7 @@ class _FeedWorkspace extends StatelessWidget {
                   LabelValue(title, copy.unavailable),
               ],
             ),
-            _FeedParticipants(copy: copy),
+            _FeedParticipants(copy: copy, product: selected),
             WorkspaceLink(
               label: copy.local(
                 'Use product name in freight draft',
@@ -330,8 +305,9 @@ class _FeedWorkspace extends StatelessWidget {
 }
 
 class _FeedParticipants extends StatelessWidget {
-  const _FeedParticipants({required this.copy});
+  const _FeedParticipants({required this.copy, required this.product});
   final AppCopy copy;
+  final _Feed product;
 
   @override
   Widget build(BuildContext context) {
@@ -339,13 +315,43 @@ class _FeedParticipants extends StatelessWidget {
       copy.local('Suppliers', 'الموردون'),
       copy.local('Buyers', 'المشترون'),
     ];
-    Widget panel(String title) =>
-        ContentPanel(title: title, children: [Text(copy.unavailable)]);
+    Widget panel(int index) {
+      final canBrowse = context.read<TradeExplorerRepository?>() != null;
+      final buyer = index == 1;
+      return ContentPanel(
+        title: titles[index],
+        children: [
+          if (canBrowse)
+            WorkspaceLink(
+              label: buyer
+                  ? copy.local('Browse buyer markets', 'تصفح أسواق المشترين')
+                  : copy.local(
+                      'Browse supplier markets',
+                      'تصفح أسواق الموردين',
+                    ),
+              onTap: () => openWorkspace(
+                context,
+                GlobalTradeExplorer(
+                  copy: copy,
+                  flow: buyer ? TradeFlow.import : TradeFlow.export,
+                  forage: product.name,
+                  initialCompanyRole: buyer ? 'importer' : 'supplier',
+                ),
+              ),
+            )
+          else
+            Text(copy.unavailable),
+        ],
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >=
             MediaQuery.textScalerOf(context).scale(580)) {
-          return AdaptiveGrid(children: titles.map(panel).toList());
+          return AdaptiveGrid(
+            children: [for (final item in titles.indexed) panel(item.$1)],
+          );
         }
         return DefaultTabController(
           length: titles.length,
@@ -361,7 +367,7 @@ class _FeedParticipants extends StatelessWidget {
                   ),
                   AnimatedBuilder(
                     animation: tabs,
-                    builder: (context, _) => panel(titles[tabs.index]),
+                    builder: (context, _) => panel(tabs.index),
                   ),
                 ],
               );

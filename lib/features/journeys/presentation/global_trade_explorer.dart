@@ -104,10 +104,12 @@ class GlobalTradeExplorer extends StatelessWidget {
     required this.copy,
     required this.flow,
     this.forage,
+    this.initialCompanyRole,
   });
   final AppCopy copy;
   final TradeFlow flow;
   final String? forage;
+  final String? initialCompanyRole;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +199,7 @@ class GlobalTradeExplorer extends StatelessWidget {
                       flow: flow,
                       country: row,
                       forage: forage,
+                      initialCompanyRole: initialCompanyRole,
                     ),
                   ),
                 ),
@@ -244,11 +247,13 @@ class _TradeDashboard extends StatelessWidget {
     required this.flow,
     required this.country,
     this.forage,
+    this.initialCompanyRole,
   });
   final AppCopy copy;
   final TradeFlow flow;
   final TradeRecord country;
   final String? forage;
+  final String? initialCompanyRole;
 
   String _tab(TradeTab tab) => switch (tab) {
     TradeTab.products => copy.local('Products', 'المنتجات'),
@@ -515,6 +520,10 @@ class _TradeDashboard extends StatelessWidget {
       flow,
       country: country['code'] as String,
       fixed: {'forage': ?forage},
+      initialTab: initialCompanyRole == null
+          ? TradeTab.products
+          : TradeTab.companies,
+      initialFilters: {'role': ?initialCompanyRole},
     )..load(),
     child: BlocBuilder<TradeExplorerCubit, TradeExplorerState>(
       builder: (context, state) {

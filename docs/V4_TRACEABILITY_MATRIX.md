@@ -90,7 +90,7 @@ The [Home fixtures](../lib/features/home/data/home_mock_data.dart), [catalog tes
 | CALC-01–04 | Partial / External | Trade and vehicle monetary calculations use exact decimals. Verified live freight/tariff/FX records and issuer evidence are still required. |
 | CALC-05–06 | Partial | Exact package CBM and freight rules, plus container volume, door/orientation and payload checks. Actual combined fit, securing, load distribution and optimization remain open. |
 | CALC-07–08 | Partial / External | DG readiness and cold-chain preparation exist. Verified rule sources, commodity profiles, telemetry and operational validation remain open. |
-| LEO-01–04 | Partial | Service previews, three feed products, country scope, narrow supplier/buyer tabs and consent-gated RFQ handoff. Verified availability, participants and operating services remain open. |
+| LEO-01–04 | Partial | Three feed products, directional verified markets, participant filters and consent-gated RFQs. Authorized shipment and quotation projections, request history, scoped support and scanned PDFs implemented for local operation. Live acceptance and account-specific Zoho capabilities pending. See [L01 owner decision](L01_ZOHO_INTEGRATION_DECISION.md). |
 | LEO-05–07 | Backend / Deferred | Private CRM, mail workflows, follow-ups and Optima Hub remain future integrations. |
 | LEO-08 | Preview | Documents described in workflows, official issuance and authorized operations unavailable. |
 | MOD-01–02 | Preview | Admin menu with local reports and moderation list. Real Safety Center roles and state transitions open. |

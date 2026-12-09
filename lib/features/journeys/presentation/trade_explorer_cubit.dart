@@ -18,9 +18,11 @@ class TradeExplorerCubit extends Cubit<TradeExplorerState> {
     this.flow, {
     this.country,
     this.fixed = const {},
+    TradeTab initialTab = TradeTab.products,
+    Map<String, String> initialFilters = const {},
   }) : super((
-         tab: TradeTab.products,
-         filters: {},
+         tab: initialTab,
+         filters: Map.unmodifiable(initialFilters),
          rows: [],
          next: null,
          loading: false,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 typedef FreightRecord = Map<String, Object?>;
 
 abstract interface class FreightRepository {
@@ -7,4 +9,8 @@ abstract interface class FreightRepository {
     FreightRecord body, {
     bool replace = false,
   });
+}
+
+abstract interface class FreightDocuments {
+  Future<Uint8List> downloadDocument(String path);
 }

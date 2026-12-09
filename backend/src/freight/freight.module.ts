@@ -8,6 +8,8 @@ import { AuthService } from '../identity/auth.service';
 import { IdentityModule } from '../identity/identity.module';
 import { fail, parse, uuid } from '../identity/security';
 import { notify } from '../notifications/notification-events';
+import { LeopardCustomerController, LeopardCustomerGuard, LeopardCustomerService, LeopardCustomerStaffController,
+  LeopardDocumentGuard, queueLeopardRequest } from './leopard-customer';
 
 const positive = z.string().regex(/^[0-9]{1,12}(?:\.[0-9]{1,4})?$/).refine(v => /[1-9]/.test(v));
 const text = (max: number) => z.string().trim().max(max);
@@ -91,9 +93,11 @@ class FreightService {
       await this.access.member(tx, actor, org);
       const row = await tx.freightRequest.findFirst({ where: { id, ...this.visible(org) },
         select: { id: true, ownerId: true, status: true, leopardService: true, consentAt: true, leopardReviewConsentAt: true,
-          payload: true, revision: true, submittedAt: true, quotes: { select: quoteFields, orderBy: { version: 'desc' } } } });
+          payload: true, revision: true, submittedAt: true, consentBy: true, quotes: { select: quoteFields, orderBy: { version: 'desc' } } } });
       if (!row) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
-      return { ...row, quotes: row.ownerId === org ? row.quotes : row.quotes.filter(quote => quote.providerId === org) };
+      const { consentBy, ...view } = row;
+      return { ...view, leopardCustomerAccess: !!row.leopardReviewConsentAt && row.ownerId === org && consentBy === actor,
+        quotes: row.ownerId === org ? row.quotes : row.quotes.filter(quote => quote.providerId === org) };
     });
   }
 
@@ -117,6 +121,7 @@ class FreightService {
           data: { payload, status: 'reviewing', revision: { increment: 1 } },
           select: { id: true, revision: true, status: true } });
         await tx.leopardRequestUpdate.create({ data: { requestId: id, revision: changed.revision, actorId: actor, status: changed.status } });
+        if (row.leopardReviewConsentAt) await queueLeopardRequest(tx, id, changed.revision);
         return changed;
       }
       this.editable(row, org, revision);
@@ -144,8 +149,10 @@ class FreightService {
       if (row.leopardService && row.status === 'submitted' && row.consentBy === actor &&
           !row.leopardReviewConsentAt && input.leopardConsent === 'leopard-review-v2' &&
           !input.providerIds && row.revision === input.revision) {
-        return tx.freightRequest.update({ where: { id }, data: { leopardReviewConsentAt: new Date(), revision: { increment: 1 } },
+        const changed = await tx.freightRequest.update({ where: { id }, data: { leopardReviewConsentAt: new Date(), revision: { increment: 1 } },
           select: { id: true, revision: true, status: true } });
+        await queueLeopardRequest(tx, id, changed.revision);
+        return changed;
       }
       if (row.status === 'submitted' && row.revision === input.revision + 1) {
         const recipients = input.providerIds ?? [];
@@ -166,10 +173,15 @@ class FreightService {
         if (await tx.organization.count({ where: { id: { in: input.providerIds } } }) !== input.providerIds.length) fail(404, 'FREIGHT_PROVIDER_UNAVAILABLE');
       }
       const now = new Date();
-      return tx.freightRequest.update({ where: { id }, data: { status: 'submitted', providerIds: input.providerIds,
+      const changed = await tx.freightRequest.update({ where: { id }, data: { status: 'submitted', providerIds: input.providerIds,
         submittedAt: now, consentAt: row.leopardService ? now : undefined, consentBy: row.leopardService ? actor : undefined,
         leopardReviewConsentAt: input.leopardConsent === 'leopard-review-v2' ? now : undefined,
         revision: { increment: 1 } }, select: { id: true, revision: true, status: true } });
+      if (row.leopardService) {
+        await tx.leopardRequestUpdate.create({ data: { requestId: id, revision: changed.revision, actorId: actor, status: changed.status } });
+        if (input.leopardConsent === 'leopard-review-v2') await queueLeopardRequest(tx, id, changed.revision);
+      }
+      return changed;
     });
   }
 
@@ -177,7 +189,14 @@ class FreightService {
     return this.write(async tx => {
       const row = await this.locked(tx, actor, org, id);
       if (row.ownerId !== org) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
-      if (row.status !== 'closed') await tx.freightRequest.update({ where: { id }, data: { status: 'closed', revision: { increment: 1 } } });
+      if (row.status !== 'closed') {
+        const changed = await tx.freightRequest.update({ where: { id },
+          data: { status: 'closed', revision: { increment: 1 } }, select: { revision: true, status: true } });
+        if (row.leopardService) await tx.leopardRequestUpdate.create({
+          data: { requestId: id, revision: changed.revision, actorId: actor, status: changed.status },
+        });
+        if (row.leopardReviewConsentAt) await queueLeopardRequest(tx, id, changed.revision);
+      }
       return { id, status: 'closed' };
     });
   }
@@ -286,6 +305,7 @@ class LeopardInboxController {
       const changed = await tx.freightRequest.update({ where: { id }, data: { status, revision: { increment: 1 } },
         select: { id: true, status: true, revision: true } });
       await tx.leopardRequestUpdate.create({ data: { requestId: id, revision: changed.revision, status, actorId } });
+      await queueLeopardRequest(tx, id, changed.revision);
       const recipients = await tx.membership.findMany({ where: { organizationId: row.ownerId, userId: row.consentBy! },
         select: { userId: true } });
       for (const { userId } of recipients) {
@@ -298,5 +318,6 @@ class LeopardInboxController {
 }
 
 @Module({ imports: [DatabaseModule, DirectoryModule, IdentityModule],
-  controllers: [FreightController, FreightOrganizationsController, LeopardInboxController], providers: [FreightService, LocalFreightGuard] })
+  controllers: [FreightController, FreightOrganizationsController, LeopardInboxController, LeopardCustomerController, LeopardCustomerStaffController],
+  providers: [FreightService, LocalFreightGuard, LeopardCustomerGuard, LeopardCustomerService, LeopardDocumentGuard] })
 export class FreightModule {}

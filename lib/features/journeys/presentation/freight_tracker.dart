@@ -7,6 +7,7 @@ import '../domain/commercial_models.dart';
 import '../domain/freight_repository.dart';
 import '../domain/package_group.dart';
 import 'freight_cubit.dart';
+import 'leopard_customer_workspace.dart';
 import 'workspace_widgets.dart';
 
 typedef EditFreightDraft =
@@ -299,6 +300,22 @@ class _RequestDetail extends StatelessWidget {
               Text('${totals.kg.format(3)} kg · ${totals.cbm.format(3)} m³'),
             if (data['submittedAt'] case final String date)
               Text(date.split('T').first),
+            if (data['leopardCustomerAccess'] == true)
+              WorkspaceLink(
+                label: copy.local(
+                  'Shipment, documents and support',
+                  'الشحنة والمستندات والدعم',
+                ),
+                onTap: () => openWorkspace(
+                  context,
+                  LeopardCustomerWorkspace(
+                    copy: copy,
+                    path: '$path/leopard',
+                    repository: cubit.repo,
+                    canWrite: canWrite,
+                  ),
+                ),
+              ),
             if (!state.busy &&
                 canWrite &&
                 owned &&
