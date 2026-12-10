@@ -26,7 +26,7 @@ class AccessBrand extends StatelessWidget {
             ),
             child: Icon(
               Icons.local_shipping_outlined,
-              color: inverse ? AppTokens.white : AppTokens.white,
+              color: AppTokens.white,
               size: compact ? 21 : 26,
             ),
           ),
@@ -47,7 +47,7 @@ class AccessBrand extends StatelessWidget {
               Text(
                 'LOGISTICS',
                 style: TextStyle(
-                  color: foreground.withValues(alpha: .72),
+                  color: inverse ? AppTokens.gold : AppTokens.green,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 1.1,
                   fontSize: compact ? 9 : 10,

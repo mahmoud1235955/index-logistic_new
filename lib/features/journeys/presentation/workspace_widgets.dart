@@ -120,7 +120,9 @@ class WorkspaceCard extends StatelessWidget {
       ),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
       subtitle: subtitle == null ? null : Text(subtitle!),
-      trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+      trailing: onTap == null
+          ? null
+          : const Icon(Icons.arrow_forward_ios, size: 16),
     ),
   );
 }
@@ -142,7 +144,7 @@ class WorkspaceLink extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
-    this.icon = Icons.chevron_right,
+    this.icon = Icons.arrow_forward_ios,
   });
   final String label;
   final VoidCallback onTap;

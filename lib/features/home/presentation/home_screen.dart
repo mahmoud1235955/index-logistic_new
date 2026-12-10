@@ -5,10 +5,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/state/app_view_state.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_state_panel.dart';
 import '../../../core/widgets/index_search_field.dart';
-import '../../../core/widgets/port_surface.dart';
 import '../../../core/widgets/section_heading.dart';
 import '../../catalog/presentation/catalog_screen.dart';
 import '../../journeys/domain/local_workspace.dart';
@@ -36,7 +36,6 @@ import '../../monetization/domain/commercial_repository.dart';
 import '../../monetization/presentation/notification_screen.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import 'sector_details_screen.dart';
-import 'sector_photo.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -223,13 +222,12 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 18),
-                _welcomeBanner(context, copy, mobile: mobile),
+                _welcomeBanner(context, copy, state, mobile: mobile),
                 const SizedBox(height: 22),
                 _entryPoints(
                   context,
                   copy,
                   mobile: mobile,
-                  tablet: tablet,
                   onDiscover: () => cubit.selectTab(1),
                 ),
                 TradeExplorerLinks(copy: copy, section: true),
@@ -517,7 +515,7 @@ class _HomeScreenState extends State<HomeScreen> {
     surfaceTintColor: Colors.transparent,
     automaticallyImplyLeading: false,
     titleSpacing: 18,
-    title: _brand(copy, compact: true, onDarkSurface: true),
+    title: _brand(copy, compact: true),
     actions: [
       ..._headerActions(context, copy, selectedTab),
       IconButton(
@@ -563,10 +561,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  _brand(copy, onDarkSurface: true),
+                  _brand(copy),
                   for (var index = 0; index < labels.length; index++)
                     _navLink(
                       labels[index],
+                      AppIcons.navigation[index],
                       selectedTab == index,
                       () => cubit.selectTab(index),
                     ),
@@ -587,132 +586,127 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _brand(
-    AppCopy copy, {
-    bool compact = false,
-    bool onDarkSurface = false,
-  }) => Row(
+  Widget _brand(AppCopy copy, {bool compact = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: compact ? 36 : 40,
-        height: compact ? 36 : 40,
-        decoration: BoxDecoration(
-          color: AppTokens.navy,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Icon(Icons.route_rounded, color: Colors.white, size: 22),
-      ),
-      const SizedBox(width: 10),
-      Flexible(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+      Text.rich(
+        const TextSpan(
           children: [
-            Text(
-              copy.brand,
-              maxLines: compact ? 2 : null,
-              overflow: compact ? TextOverflow.ellipsis : null,
-              style: TextStyle(
-                fontSize: 15,
-                letterSpacing: 1.7,
-                height: 1.1,
-                fontWeight: FontWeight.w800,
-                color: onDarkSurface ? AppTokens.white : AppTokens.navy,
-              ),
-            ),
-            Text(
-              copy.brandSub,
-              maxLines: compact ? 1 : null,
-              overflow: compact ? TextOverflow.ellipsis : null,
-              style: TextStyle(
-                fontSize: 9,
-                letterSpacing: 1.8,
-                height: 1.45,
-                fontWeight: FontWeight.w700,
-                color: onDarkSurface
-                    ? const Color(0xFFD7E1E8)
-                    : AppTokens.muted,
-              ),
+            TextSpan(text: 'INDEX '),
+            TextSpan(
+              text: 'LOGISTICS',
+              style: TextStyle(color: AppTokens.gold),
             ),
           ],
         ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: AppTokens.white,
+          fontWeight: FontWeight.w800,
+          fontSize: compact ? 16 : 21,
+        ),
+      ),
+      Text(
+        copy.tradeMapSubtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: AppTokens.onNavy, fontSize: 11),
       ),
     ],
   );
 
-  Widget _navLink(String label, bool selected, VoidCallback onPressed) =>
-      TextButton(
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
-          foregroundColor: selected ? AppTokens.gold : AppTokens.onNavy,
-          backgroundColor: selected ? AppTokens.navy : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          ),
-        ),
-      );
+  Widget _navLink(
+    String label,
+    IconData icon,
+    bool selected,
+    VoidCallback onPressed,
+  ) => TextButton.icon(
+    icon: Icon(icon, size: 18),
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: selected ? AppTokens.navy : AppTokens.onNavy,
+      backgroundColor: selected ? AppTokens.gold : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+    ),
+    label: Text(
+      label,
+      style: TextStyle(
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      ),
+    ),
+  );
 
   Widget _welcomeBanner(
     BuildContext context,
-    AppCopy copy, {
+    AppCopy copy,
+    HomeState state, {
     required bool mobile,
-  }) {
-    return PortSurface(
-      radius: BorderRadius.circular(AppTokens.radiusLg),
-      alignment: Alignment(copy.isArabic ? -.45 : .5, .35),
-      scrim: LinearGradient(
-        begin: AlignmentDirectional.centerStart,
-        end: AlignmentDirectional.centerEnd,
-        colors: mobile
-            ? const [Color(0xED0A2035), Color(0x780A2035)]
-            : const [Color(0xF50A2035), Color(0xC60A2035), Color(0x140A2035)],
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: mobile ? 20 : 40,
-          vertical: mobile ? 26 : 44,
-        ),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 580),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  copy.homeWelcomeTitle,
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    color: AppTokens.white,
-                    fontSize: mobile ? 29 : 48,
-                    height: 1.13,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  copy.homeWelcomeBody,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: AppTokens.onNavy,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
+  }) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AppTokens.greenSoft,
+      borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+    ),
+    child: Padding(
+      padding: EdgeInsets.all(mobile ? 20 : 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              copy.homeWelcomeTitle,
+              style: Theme.of(
+                context,
+              ).textTheme.displaySmall?.copyWith(fontSize: mobile ? 24 : 36),
             ),
           ),
-        ),
+          const SizedBox(height: AppTokens.space2),
+          Text(
+            copy.homeWelcomeBody,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+          const SizedBox(height: AppTokens.space4),
+          Wrap(
+            spacing: AppTokens.space2,
+            runSpacing: AppTokens.space2,
+            children: [
+              FilledButton.icon(
+                onPressed: () => openWorkspace(
+                  context,
+                  CatalogScreen(
+                    copy: copy,
+                    workspace: (
+                      session: _workspace,
+                      sectors: state.sectors,
+                      companies: state.featuredCompanies,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.view_list_outlined),
+                label: Text(copy.browseServices),
+              ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppTokens.white,
+                ),
+                onPressed: () =>
+                    _openEntryPoint(context, copy, HomeEntryPoint.exporter),
+                child: Text(copy.tryExporterJourney),
+              ),
+            ],
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 
   Widget _entryPoints(
     BuildContext context,
     AppCopy copy, {
     required bool mobile,
-    required bool tablet,
     required VoidCallback onDiscover,
   }) {
     const points = HomeEntryPoint.values;
@@ -734,11 +728,7 @@ class _HomeScreenState extends State<HomeScreen> {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: points.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: mobile
-                ? (MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 2 : 3)
-                : (tablet || MediaQuery.textScalerOf(context).scale(1) > 1.3
-                      ? 3
-                      : 6),
+            crossAxisCount: mobile ? 2 : 3,
             mainAxisExtent: _scaledCardHeight(context, mobile ? 96 : 104),
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
@@ -763,7 +753,9 @@ class _HomeScreenState extends State<HomeScreen> {
     HomeEntryPoint point, {
     required VoidCallback onTap,
   }) => Material(
-    color: AppTokens.white,
+    color: point == HomeEntryPoint.exporter || point == HomeEntryPoint.importer
+        ? AppTokens.goldSoft
+        : AppTokens.white,
     borderRadius: BorderRadius.circular(AppTokens.radiusMd),
     child: InkWell(
       key: ValueKey('entry-${point.name}'),
@@ -782,8 +774,10 @@ class _HomeScreenState extends State<HomeScreen> {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: point == HomeEntryPoint.leopard
-                    ? const Color(0xFFFFF3DC)
+                color:
+                    point == HomeEntryPoint.exporter ||
+                        point == HomeEntryPoint.importer
+                    ? AppTokens.gold
                     : AppTokens.blueSoft,
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -875,7 +869,7 @@ class _HomeScreenState extends State<HomeScreen> {
         itemCount: sectors.length,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: mobile ? 2 : 4,
-          mainAxisExtent: _scaledCardHeight(context, mobile ? 142 : 158),
+          mainAxisExtent: _scaledCardHeight(context, mobile ? 90 : 104),
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
         ),
@@ -909,39 +903,33 @@ class _HomeScreenState extends State<HomeScreen> {
           border: Border.all(color: AppTokens.line),
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppTokens.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.space3),
+          child: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppTokens.greenSoft,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                 ),
-                child: SectorPhoto(sectorId: sector.id),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(9),
-              child: Row(
-                children: [
-                  Icon(sector.icon, size: 20, color: AppTokens.navy),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      arabic ? sector.titleAr : sector.titleEn,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 13,
-                        height: 1.25,
-                      ),
-                    ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppTokens.space2),
+                  child: Icon(
+                    AppIcons.sectors[sector.id] ?? Icons.category_outlined,
+                    color: AppTokens.green,
+                    size: 20,
                   ),
-                  const Icon(Icons.chevron_right, size: 17),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppTokens.space2),
+              Expanded(
+                child: Text(
+                  arabic ? sector.titleAr : sector.titleEn,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -1122,7 +1110,7 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           runSpacing: 10,
           children: [
-            _brand(copy, onDarkSurface: true),
+            _brand(copy),
             Text(
               copy.footer,
               style: const TextStyle(color: Color(0xFFDAE5EC), fontSize: 13),
@@ -1142,28 +1130,23 @@ class _HomeScreenState extends State<HomeScreen> {
     onDestinationSelected: context.read<HomeCubit>().selectTab,
     destinations: [
       NavigationDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: const Icon(Icons.home_rounded),
+        icon: Icon(AppIcons.navigation[0]),
         label: copy.homeTab,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.explore_outlined),
-        selectedIcon: const Icon(Icons.explore_rounded),
+        icon: Icon(AppIcons.navigation[1]),
         label: copy.discoverTab,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.groups_outlined),
-        selectedIcon: const Icon(Icons.groups_rounded),
+        icon: Icon(AppIcons.navigation[2]),
         label: copy.communityTab,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.forum_outlined),
-        selectedIcon: const Icon(Icons.forum_rounded),
+        icon: Icon(AppIcons.navigation[3]),
         label: copy.messagesTab,
       ),
       NavigationDestination(
-        icon: const Icon(Icons.person_outline_rounded),
-        selectedIcon: const Icon(Icons.person_rounded),
+        icon: Icon(AppIcons.navigation[4]),
         label: copy.myAccountTab,
       ),
     ],

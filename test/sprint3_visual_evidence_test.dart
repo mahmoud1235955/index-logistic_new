@@ -19,7 +19,7 @@ void main() {
 
     await expectLater(
       find.byType(HomeScreen),
-      matchesGoldenFile('goldens/sprint3_home_390_en.png'),
+      matchesGoldenFile('goldens/owner_redesign_home_390_en.png'),
     );
   });
 
@@ -35,7 +35,7 @@ void main() {
 
     await expectLater(
       find.byType(HomeScreen),
-      matchesGoldenFile('goldens/sprint3_home_390_ar.png'),
+      matchesGoldenFile('goldens/owner_redesign_home_390_ar.png'),
     );
   });
 
@@ -73,7 +73,7 @@ void main() {
 
     await expectLater(
       find.byType(Scaffold),
-      matchesGoldenFile('goldens/sprint3_state_panels_1280.png'),
+      matchesGoldenFile('goldens/owner_redesign_state_panels_1280.png'),
     );
   });
 }

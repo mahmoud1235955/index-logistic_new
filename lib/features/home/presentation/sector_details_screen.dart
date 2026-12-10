@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/state/app_view_state.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_state_panel.dart';
 import '../../../features/directory/domain/company.dart';
 import '../../../features/directory/presentation/company_card.dart';
 import '../../../features/directory/presentation/company_details_screen.dart';
 import '../domain/sector.dart';
-import 'sector_photo.dart';
 
 class SectorDetailsScreen extends StatelessWidget {
   const SectorDetailsScreen({
@@ -57,14 +57,6 @@ class SectorDetailsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppTokens.radiusLg),
-                  child: SizedBox(
-                    height: MediaQuery.sizeOf(context).width < 700 ? 112 : 190,
-                    child: SectorPhoto(sectorId: sector.id),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -81,10 +73,14 @@ class SectorDetailsScreen extends StatelessWidget {
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: sector.tint,
+                              color: AppTokens.greenSoft,
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: Icon(sector.icon, color: AppTokens.navy),
+                            child: Icon(
+                              AppIcons.sectors[sector.id] ??
+                                  Icons.category_outlined,
+                              color: AppTokens.navy,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(

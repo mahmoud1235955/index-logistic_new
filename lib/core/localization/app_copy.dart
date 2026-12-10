@@ -90,11 +90,74 @@ class AppCopy {
   String get goBackToSectors =>
       isArabic ? 'العودة إلى القطاعات' : 'Back to sectors';
 
-  String get homeWelcomeTitle =>
-      isArabic ? 'بوابتك إلى التجارة الدولية' : 'Your gateway to global trade';
-  String get homeWelcomeBody => isArabic
-      ? 'اختر المسار المناسب لعملك أو استكشف شبكة الأعمال.'
-      : 'Choose the path that fits your business, or explore the network.';
+  String get homeWelcomeTitle => switch (language) {
+    AppLanguage.arabic => 'كل التجارة واللوجستيات.. مترابطة',
+    AppLanguage.french => 'Le commerce et la logistique, connectés',
+    AppLanguage.italian => 'Commercio e logistica, connessi',
+    AppLanguage.hindi => 'व्यापार और लॉजिस्टिक्स, एक साथ',
+    AppLanguage.chinese => '连接贸易与物流',
+    AppLanguage.english => 'Trade and logistics, connected',
+  };
+  String get homeWelcomeBody => switch (language) {
+    AppLanguage.arabic =>
+      'ادخل من القسم المناسب، واكتشف القطاع والمنتج والسوق والشركات.',
+    AppLanguage.french =>
+      'Choisissez un service et découvrez les secteurs, les produits, les marchés et les entreprises.',
+    AppLanguage.italian =>
+      'Scegli un servizio ed esplora settori, prodotti, mercati e aziende.',
+    AppLanguage.hindi =>
+      'सेवा चुनें और क्षेत्र, उत्पाद, बाज़ार और कंपनियाँ खोजें।',
+    AppLanguage.chinese => '选择服务，探索行业、产品、市场和企业。',
+    AppLanguage.english =>
+      'Choose a service and explore sectors, products, markets, and companies.',
+  };
+  String get tradeMapSubtitle => switch (language) {
+    AppLanguage.arabic => 'خريطة التجارة واللوجستيات',
+    AppLanguage.french => 'Carte mondiale du commerce et de la logistique',
+    AppLanguage.italian => 'Mappa globale del commercio e della logistica',
+    AppLanguage.hindi => 'वैश्विक व्यापार और लॉजिस्टिक्स का मानचित्र',
+    AppLanguage.chinese => '全球贸易与物流地图',
+    AppLanguage.english => 'Global Trade and Logistics Map',
+  };
+  String get browseServices => switch (language) {
+    AppLanguage.arabic => 'استعرض الأقسام بالترتيب',
+    AppLanguage.french => 'Voir les services',
+    AppLanguage.italian => 'Esplora i servizi',
+    AppLanguage.hindi => 'सेवाएँ देखें',
+    AppLanguage.chinese => '浏览服务',
+    AppLanguage.english => 'Browse services',
+  };
+  String get tryExporterJourney => switch (language) {
+    AppLanguage.arabic => 'جرّب رحلة المصدّر',
+    AppLanguage.french => 'Parcours exportateur',
+    AppLanguage.italian => 'Percorso esportatore',
+    AppLanguage.hindi => 'निर्यातक की यात्रा',
+    AppLanguage.chinese => '探索出口流程',
+    AppLanguage.english => 'Explore the exporter journey',
+  };
+  String journeyTitle({required bool exporter}) => switch (language) {
+    AppLanguage.arabic =>
+      exporter
+          ? 'رحلة المصدّر: منتجي يوصل لمين؟'
+          : 'رحلة المستورد: ألاقي مورد منين؟',
+    AppLanguage.french =>
+      exporter
+          ? 'Exportateur : où vendre mon produit ?'
+          : 'Importateur : où trouver un fournisseur ?',
+    AppLanguage.italian =>
+      exporter
+          ? 'Esportatore: dove vendere il mio prodotto?'
+          : 'Importatore: dove trovare un fornitore?',
+    AppLanguage.hindi =>
+      exporter
+          ? 'निर्यातक: मेरा उत्पाद कहाँ बिक सकता है?'
+          : 'आयातक: आपूर्तिकर्ता कहाँ मिलेगा?',
+    AppLanguage.chinese => exporter ? '出口流程：我的产品能销往哪里？' : '进口流程：去哪里找供应商？',
+    AppLanguage.english =>
+      exporter
+          ? 'Exporter journey: Where can I sell my product?'
+          : 'Importer journey: Where can I find a supplier?',
+  };
   String get quickAccess => isArabic ? 'ابدأ من هنا' : 'Start here';
   String get visitorMode => isArabic ? 'وضع الزائر' : 'Visitor mode';
   String get previewOnly =>

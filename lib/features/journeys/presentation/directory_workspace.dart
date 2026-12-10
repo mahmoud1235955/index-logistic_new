@@ -342,8 +342,8 @@ class DirectoryWorkspace extends StatelessWidget {
             )
             .toList();
         final title = switch (exporter) {
-          true => copy.local('Exporters', 'المصدّرون'),
-          false => copy.local('Importers', 'المستوردون'),
+          true => copy.journeyTitle(exporter: true),
+          false => copy.journeyTitle(exporter: false),
           null => copy.local('Commercial directory', 'الدليل التجاري'),
         };
         final sectorTitle = sectors
@@ -360,21 +360,22 @@ class DirectoryWorkspace extends StatelessWidget {
           ),
           children: [
             if (!live) WorkspaceNotice(copy: copy),
-            TextField(
-              key: const ValueKey('workspace-directory-search'),
-              onChanged: cubit.query,
-              decoration: InputDecoration(
-                labelText: live
-                    ? copy.local(
-                        'Product, company or HS code',
-                        'منتج أو شركة أو رمز جمركي',
-                      )
-                    : copy.local(
-                        'Product, company or sample HS code',
-                        'منتج أو شركة أو رمز جمركي توضيحي',
-                      ),
+            if (exporter == null)
+              TextField(
+                key: const ValueKey('workspace-directory-search'),
+                onChanged: cubit.query,
+                decoration: InputDecoration(
+                  labelText: live
+                      ? copy.local(
+                          'Product, company or HS code',
+                          'منتج أو شركة أو رمز جمركي',
+                        )
+                      : copy.local(
+                          'Product, company or sample HS code',
+                          'منتج أو شركة أو رمز جمركي توضيحي',
+                        ),
+                ),
               ),
-            ),
             if (exporter == null)
               Wrap(
                 spacing: 8,
@@ -394,8 +395,43 @@ class DirectoryWorkspace extends StatelessWidget {
                     ),
                 ],
               ),
+            if (exporter != null)
+              ContentPanel(
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final (index, label) in [
+                        (1, copy.local('Sector', 'القطاع')),
+                        (2, copy.local('Product', 'المنتج')),
+                        (3, copy.local('Country', 'الدولة')),
+                        (4, copy.local('Results', 'النتائج')),
+                      ])
+                        Chip(label: Text('$index · $label')),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const ValueKey('workspace-directory-search'),
+                    onChanged: cubit.query,
+                    decoration: InputDecoration(
+                      labelText: live
+                          ? copy.local(
+                              'Product, company or HS code',
+                              'منتج أو شركة أو رمز جمركي',
+                            )
+                          : copy.local(
+                              'Product, company or sample HS code',
+                              'منتج أو شركة أو رمز جمركي توضيحي',
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ExpansionTile(
               key: const PageStorageKey('directory-filters'),
+              initiallyExpanded: exporter != null,
               title: Text(
                 copy.local('Advanced filters', 'عوامل التصفية المتقدمة'),
               ),
@@ -419,7 +455,11 @@ class DirectoryWorkspace extends StatelessWidget {
                           cubit.filters(filter.country, value, filter.category),
                     ),
                     WorkspaceSelect(
-                      title: copy.countryLabel,
+                      title: switch (exporter) {
+                        true => copy.local('Target market', 'السوق المستهدف'),
+                        false => copy.local('Supply country', 'بلد التوريد'),
+                        null => copy.countryLabel,
+                      },
                       options: countries,
                       selected: filter.country,
                       copy: copy,

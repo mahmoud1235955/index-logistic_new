@@ -56,10 +56,12 @@ class LeopardWorkspace extends StatelessWidget {
         children: [
           if (context.read<FreightRepository?>() != null)
             WorkspaceLink(
+              icon: Icons.location_searching,
               label: copy.local('Track freight requests', 'متابعة طلبات الشحن'),
               onTap: () => QuoteWorkspace.track(context, copy, workspace),
             ),
           WorkspaceLink(
+            icon: Icons.request_quote_outlined,
             label: copy.local('Freight quotation draft', 'مسودة طلب سعر الشحن'),
             onTap: () => openWorkspace(
               context,
@@ -71,6 +73,7 @@ class LeopardWorkspace extends StatelessWidget {
             ),
           ),
           WorkspaceLink(
+            icon: Icons.grass,
             label: copy.local('Forage Platform', 'منصة الأعلاف'),
             onTap: () => openWorkspace(
               context,
@@ -78,6 +81,7 @@ class LeopardWorkspace extends StatelessWidget {
             ),
           ),
           WorkspaceLink(
+            icon: Icons.handshake_outlined,
             label: commercialTypeLabel(copy, CommercialType.opportunity),
             onTap: () => openWorkspace(
               context,

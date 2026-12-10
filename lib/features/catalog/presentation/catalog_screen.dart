@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
@@ -201,13 +203,6 @@ class _CategoryResults extends StatelessWidget {
   );
 }
 
-IconData _categoryIcon(CategoryType type) => switch (type) {
-  CategoryType.directory => Icons.business_outlined,
-  CategoryType.journey => Icons.route_outlined,
-  CategoryType.reference => Icons.menu_book_outlined,
-  CategoryType.tool => Icons.calculate_outlined,
-};
-
 class _CategoryCard extends StatelessWidget {
   const _CategoryCard({
     super.key,
@@ -224,7 +219,7 @@ class _CategoryCard extends StatelessWidget {
   Widget build(BuildContext context) => WorkspaceCard(
     title: copy.name(category),
     subtitle: '${category.id} · ${copy.type(category.type)}',
-    icon: _categoryIcon(category.type),
+    icon: AppIcons.services[category.id] ?? Icons.category_outlined,
     onTap: onTap,
   );
 }
@@ -268,7 +263,7 @@ class CategoryDetailsScreen extends StatelessWidget {
         children: [
           WorkspaceHeader(
             title: copy.name(category),
-            icon: _categoryIcon(category.type),
+            icon: AppIcons.services[category.id] ?? Icons.category_outlined,
             description: '${category.id} · ${copy.type(category.type)}',
           ),
           const SizedBox(height: AppTokens.space4),

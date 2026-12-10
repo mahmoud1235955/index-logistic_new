@@ -12,10 +12,15 @@ abstract final class IndexTheme {
     });
     final scheme = ColorScheme.fromSeed(
       seedColor: AppTokens.navy,
-      primary: AppTokens.navy,
+      primary: AppTokens.green,
       secondary: AppTokens.green,
       surface: AppTokens.white,
       error: AppTokens.danger,
+    );
+    final controlShape = WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+      ),
     );
     final text = Typography.material2021().black;
     return ThemeData(
@@ -25,9 +30,10 @@ abstract final class IndexTheme {
       focusColor: AppTokens.focus.withValues(alpha: .22),
       hoverColor: AppTokens.greenSoft,
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppTokens.white,
-        surfaceTintColor: AppTokens.white,
-        indicatorColor: AppTokens.navy,
+        backgroundColor: AppTokens.navy,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        indicatorColor: AppTokens.gold,
         indicatorShape: const StadiumBorder(),
         overlayColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.focused)) {
@@ -39,11 +45,14 @@ abstract final class IndexTheme {
           }
           return Colors.transparent;
         }),
+        labelTextStyle: const WidgetStatePropertyAll(
+          TextStyle(color: AppTokens.white, fontWeight: FontWeight.w600),
+        ),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             color: states.contains(WidgetState.selected)
-                ? AppTokens.white
-                : AppTokens.navy,
+                ? AppTokens.navy
+                : AppTokens.white,
             size: 23,
           ),
         ),
@@ -51,11 +60,12 @@ abstract final class IndexTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           side: focusOutline,
+          shape: controlShape,
           minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: ButtonStyle(side: focusOutline),
+        style: ButtonStyle(side: focusOutline, shape: controlShape),
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(side: focusOutline),
@@ -105,9 +115,15 @@ abstract final class IndexTheme {
           fontWeight: FontWeight.w600,
         ),
       ),
+      chipTheme: const ChipThemeData(
+        backgroundColor: AppTokens.blueSoft,
+        selectedColor: AppTokens.gold,
+        side: BorderSide(color: AppTokens.line),
+      ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppTokens.white,
-        foregroundColor: AppTokens.ink,
+        backgroundColor: AppTokens.navy,
+        foregroundColor: AppTokens.white,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
       inputDecorationTheme: InputDecorationTheme(

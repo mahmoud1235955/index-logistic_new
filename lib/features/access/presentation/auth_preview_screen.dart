@@ -94,7 +94,7 @@ class _AuthBodyState extends State<_AuthBody> {
                 },
           icon: const Icon(Icons.arrow_back),
         ),
-        title: const AccessBrand(compact: true),
+        title: const AccessBrand(compact: true, inverse: true),
         centerTitle: false,
       ),
       body: SafeArea(

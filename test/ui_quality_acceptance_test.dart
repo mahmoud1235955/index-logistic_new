@@ -11,11 +11,11 @@ import 'package:index_logistic/core/widgets/app_state_panel.dart';
 
 void main() {
   test('brand palette and keyboard focus styling match the specification', () {
-    expect(AppTokens.navy, const Color(0xFF12304A));
+    expect(AppTokens.navy, const Color(0xFF123B38));
     expect(AppTokens.white, const Color(0xFFFFFFFF));
-    expect(AppTokens.green, const Color(0xFF17806A));
-    expect(AppTokens.canvas, const Color(0xFFF5F8FA));
-    expect(AppTokens.ink, const Color(0xFF172B3A));
+    expect(AppTokens.green, const Color(0xFF155C4D));
+    expect(AppTokens.canvas, const Color(0xFFF3F5F4));
+    expect(AppTokens.ink, const Color(0xFF174438));
     expect(IndexTheme.light.focusColor, AppTokens.focus.withValues(alpha: .22));
     final focusState = {WidgetState.focused};
     final buttonStyles = [
@@ -46,7 +46,8 @@ void main() {
       (AppTokens.green, AppTokens.greenSoft, 4.5),
       (AppTokens.navy, AppTokens.white, 4.5),
       (AppTokens.navy, AppTokens.canvas, 4.5),
-      (Color(0xFFD7E1E8), Color(0xFF0A2035), 4.5),
+      (AppTokens.onNavy, AppTokens.navy, 4.5),
+      (AppTokens.gold, AppTokens.navy, 4.5),
       (AppTokens.focus, AppTokens.white, 3),
     ];
 
@@ -107,12 +108,25 @@ void main() {
       duration: Duration.zero,
     );
     await tester.pump();
-    final brandLabels = tester.widgetList<Text>(
-      find.text(const AppCopy(AppLanguage.english).brand),
+    final footer = find
+        .ancestor(of: footerText, matching: find.byType(Wrap))
+        .first;
+    final brand = tester.widget<Text>(
+      find.descendant(
+        of: footer,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.textSpan?.toPlainText() == 'INDEX LOGISTICS',
+        ),
+      ),
     );
+    expect(brand.style?.color, AppTokens.white);
+    final segments = (brand.textSpan! as TextSpan).children!;
+    expect(segments.last.style?.color, AppTokens.gold);
     expect(
-      brandLabels.any((label) => label.style?.color == Colors.white),
-      isTrue,
+      _contrast(AppTokens.gold, AppTokens.navy),
+      greaterThanOrEqualTo(4.5),
     );
   });
 }
