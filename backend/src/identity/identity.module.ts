@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Injectable, Module, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Injectable, Module, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
 import { Database, DatabaseModule } from '../database';
 import { AuthService, publicProfile } from './auth.service';
@@ -32,6 +32,35 @@ const otp = z.string().regex(/^\d{6}$/);
 const credentials = z.strictObject({ email, password: loginPassword, staffCode: otp.optional() });
 const challenge = z.strictObject({ code: token, password });
 const refreshBody = z.strictObject({ refreshToken: token });
+const emptyBody = z.strictObject({});
+const browserCookie = '__Secure-index_browser_session';
+const browserCookieOptions: CookieOptions = {
+  httpOnly: true, secure: true, sameSite: 'strict', path: '/api/v1/auth',
+};
+
+function browserSession(req: Request) {
+  const mode = req.get('x-index-browser-session');
+  if (mode === undefined) return false;
+  if (mode !== '1' || req.get('sec-fetch-site') !== 'same-origin') {
+    fail(403, 'BROWSER_SESSION_ORIGIN_REQUIRED');
+  }
+  return true;
+}
+
+function readBrowserCookie(req: Request) {
+  const cookies = (req.get('cookie') ?? '').split(';')
+    .map(part => part.trim())
+    .filter(part => part.startsWith(browserCookie + '='));
+  if (cookies.length !== 1) return undefined;
+  const parsed = token.safeParse(cookies[0].slice(browserCookie.length + 1));
+  return parsed.success ? parsed.data : undefined;
+}
+
+function deliverSession(browser: boolean, res: Response, tokens: Awaited<ReturnType<AuthService['login']>>) {
+  if (!browser) return tokens;
+  res.cookie(browserCookie, tokens.refreshToken, browserCookieOptions);
+  return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
+}
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -56,10 +85,12 @@ class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  login(@Req() req: Request, @Body() body: unknown) {
+  async login(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.rate.check(req.ip ?? 'local', 'credentials', 15);
+    const browser = browserSession(req);
     const input = parse(credentials, body);
-    return this.auth.login(input.email, input.password, input.staffCode);
+    const tokens = await this.auth.login(input.email, input.password, input.staffCode);
+    return deliverSession(browser, res, tokens);
   }
 
   @Post('staff-mfa/enroll')
@@ -79,16 +110,34 @@ class AuthController {
 
   @Post('refresh')
   @HttpCode(200)
-  refresh(@Req() req: Request, @Body() body: unknown) {
+  async refresh(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.rate.check(req.ip ?? 'local', 'session', 45);
-    return this.auth.refresh(parse(refreshBody, body).refreshToken);
+    if (!browserSession(req)) return this.auth.refresh(parse(refreshBody, body).refreshToken);
+    parse(emptyBody, body);
+    const code = readBrowserCookie(req);
+    if (!code) fail(401, 'INVALID_SESSION');
+    try {
+      return deliverSession(true, res, await this.auth.refresh(code));
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 401) {
+        res.clearCookie(browserCookie, browserCookieOptions);
+      }
+      throw error;
+    }
   }
 
   @Post('logout')
   @HttpCode(204)
-  async logout(@Req() req: Request, @Body() body: unknown) {
+  async logout(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.rate.check(req.ip ?? 'local', 'session', 45);
-    await this.auth.logout(parse(refreshBody, body).refreshToken);
+    if (!browserSession(req)) {
+      await this.auth.logout(parse(refreshBody, body).refreshToken);
+      return;
+    }
+    parse(emptyBody, body);
+    const code = readBrowserCookie(req);
+    if (code) await this.auth.logout(code);
+    res.clearCookie(browserCookie, browserCookieOptions);
   }
 
   @Post('forgot-password')
@@ -101,10 +150,12 @@ class AuthController {
 
   @Post('reset-password')
   @HttpCode(204)
-  async reset(@Req() req: Request, @Body() body: unknown) {
+  async reset(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.rate.check(req.ip ?? 'local', 'credentials', 15);
+    const browser = browserSession(req);
     const input = parse(challenge, body);
     await this.auth.reset(input.code, input.password);
+    if (browser) res.clearCookie(browserCookie, browserCookieOptions);
   }
 }
 

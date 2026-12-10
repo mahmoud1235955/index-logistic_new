@@ -6,12 +6,14 @@ import 'package:http/http.dart' as http;
 
 import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
+import 'browser_session.dart';
 
 class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
-  HttpAuthRepository(this.baseUrl, this.client);
+  HttpAuthRepository(this.baseUrl, this.client, {this.browserSession = false});
 
   final Uri baseUrl;
   final http.Client client;
+  final bool browserSession;
   String? _access;
   String? _refresh;
   Future<void>? _rotation;
@@ -24,7 +26,27 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     String path, {
     Map<String, String>? data,
     String? access,
-  }) => _sendRequest(_jsonRequest(method, baseUrl.resolve(path), data), access);
+    bool useBrowserSession = false,
+  }) {
+    final request = _jsonRequest(method, baseUrl.resolve(path), data);
+    if (browserSession && useBrowserSession) {
+      request.headers['X-Index-Browser-Session'] = '1';
+    }
+    return _sendRequest(request, access);
+  }
+
+  Future<T> _withSessionLock<T>(Future<T> Function() action) =>
+      browserSession ? lockBrowserSession(action) : action();
+
+  Future<void> restoreBrowserSession() async {
+    if (!browserSession) return;
+    try {
+      await _rotate(restoring: true);
+      _readProfile(await _authorized('GET', 'me'));
+    } on AuthFailure {
+      _clear();
+    }
+  }
 
   http.Request _jsonRequest(String method, Uri url, Map<String, Object>? data) {
     final request = http.Request(method, url);
@@ -95,12 +117,15 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     String password, [
     String? staffCode,
   ]) async {
-    final tokens = await _send(
-      'POST',
-      'auth/login',
-      data: {'email': email, 'password': password, 'staffCode': ?staffCode},
-    );
-    _setTokens(tokens);
+    await _withSessionLock(() async {
+      final tokens = await _send(
+        'POST',
+        'auth/login',
+        data: {'email': email, 'password': password, 'staffCode': ?staffCode},
+        useBrowserSession: true,
+      );
+      _setTokens(tokens);
+    });
     try {
       return _readProfile(await _authorized('GET', 'me'));
     } catch (_) {
@@ -120,12 +145,15 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
 
   @override
   Future<void> reset(String code, String password) async {
-    await _send(
-      'POST',
-      'auth/reset-password',
-      data: {'code': code, 'password': password},
-    );
-    _clear();
+    await _withSessionLock(() async {
+      await _send(
+        'POST',
+        'auth/reset-password',
+        data: {'code': code, 'password': password},
+        useBrowserSession: true,
+      );
+      _clear();
+    });
   }
 
   @override
@@ -139,15 +167,21 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
 
   @override
   Future<void> signOut() async {
-    final refresh = _refresh;
-    if (refresh == null) throw const AuthFailure('AUTH_REQUIRED');
+    if (_access == null) throw const AuthFailure('AUTH_REQUIRED');
     try {
       await beforeSignOut?.call();
     } catch (_) {
       // The server session must still be revoked when device cleanup fails.
     }
-    await _send('POST', 'auth/logout', data: {'refreshToken': refresh});
-    _clear();
+    await _withSessionLock(() async {
+      await _send(
+        'POST',
+        'auth/logout',
+        data: _refreshBody(),
+        useBrowserSession: true,
+      );
+      _clear();
+    });
   }
 
   Future<void> Function()? beforeSignOut;
@@ -243,30 +277,41 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     }
   }
 
-  Future<void> _rotate() async {
+  Map<String, String> _refreshBody() {
+    if (browserSession) return const {};
     final refresh = _refresh;
     if (refresh == null) throw const AuthFailure('AUTH_REQUIRED');
+    return {'refreshToken': refresh};
+  }
+
+  Future<void> _rotate({bool restoring = false}) => _withSessionLock(() async {
+    if (!restoring && _access == null) {
+      throw const AuthFailure('AUTH_REQUIRED');
+    }
     try {
       _setTokens(
-        await _send('POST', 'auth/refresh', data: {'refreshToken': refresh}),
+        await _send(
+          'POST',
+          'auth/refresh',
+          data: _refreshBody(),
+          useBrowserSession: true,
+        ),
       );
     } on AuthFailure catch (error) {
       if (error.code == 'INVALID_SESSION') _clear();
       rethrow;
     }
-  }
+  });
 
   void _setTokens(Map<String, dynamic> data) {
     final access = data['accessToken'];
     final refresh = data['refreshToken'];
-    if (access is! String ||
-        refresh is! String ||
-        access.isEmpty ||
-        refresh.isEmpty) {
+    if (access is! String || access.isEmpty ||
+        (!browserSession && (refresh is! String || refresh.isEmpty))) {
       throw const AuthFailure('UNAVAILABLE');
     }
     _access = access;
-    _refresh = refresh;
+    _refresh = browserSession ? null : refresh as String;
   }
 
   AuthProfile _readProfile(Map<String, dynamic> data) {
