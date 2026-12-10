@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/state/app_view_state.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/widgets/app_state_panel.dart';
 import '../../../core/widgets/index_button.dart';
 import '../../dangerous_goods/domain/dg_models.dart';
@@ -169,8 +169,11 @@ class _CategoryResults extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = AppTokens.space3;
-      final minimum = MediaQuery.textScalerOf(context).scale(320);
-      final columns = (constraints.maxWidth / minimum).floor().clamp(1, 3);
+      final minimum = MediaQuery.textScalerOf(context).scale(145);
+      final columns = (constraints.maxWidth / minimum).floor().clamp(
+        1,
+        constraints.maxWidth >= 850 ? 4 : 2,
+      );
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
         spacing: gap,
@@ -216,11 +219,43 @@ class _CategoryCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => WorkspaceCard(
-    title: copy.name(category),
-    subtitle: '${category.id} · ${copy.type(category.type)}',
-    icon: AppIcons.services[category.id] ?? Icons.category_outlined,
-    onTap: onTap,
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(AppTokens.space3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(
+                  AppIcons.services[category.id] ?? Icons.category_outlined,
+                  color: AppTokens.green,
+                  size: 26,
+                ),
+                const Icon(Icons.arrow_forward_ios, size: 14),
+              ],
+            ),
+            const SizedBox(height: AppTokens.space2),
+            Text(
+              copy.name(category),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppTokens.space1),
+            Text(
+              copy.description(category),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 
@@ -264,17 +299,12 @@ class CategoryDetailsScreen extends StatelessWidget {
           WorkspaceHeader(
             title: copy.name(category),
             icon: AppIcons.services[category.id] ?? Icons.category_outlined,
-            description: '${category.id} · ${copy.type(category.type)}',
+            description: copy.type(category.type),
           ),
           const SizedBox(height: AppTokens.space4),
           _PreviewNotice(copy: copy),
           const SizedBox(height: AppTokens.space6),
-          _DetailPanel(
-            title: copy.scope,
-            text: copy.description(category),
-            footnote:
-                '${copy.phase} ${category.referencePhase.name.toUpperCase()}',
-          ),
+          _DetailPanel(title: copy.scope, text: copy.description(category)),
           if (const {
             'CAT-33',
             'CAT-09',
@@ -342,11 +372,7 @@ class CategoryDetailsScreen extends StatelessWidget {
             ),
           if (future != null) ...[
             const SizedBox(height: AppTokens.space3),
-            _DetailPanel(
-              title: copy.future,
-              text: copy.capability(future),
-              footnote: future.phase.name.toUpperCase(),
-            ),
+            _DetailPanel(title: copy.future, text: copy.capability(future)),
           ],
           if (related.isNotEmpty) ...[
             const SizedBox(height: AppTokens.space6),
@@ -438,13 +464,11 @@ class _DetailPanel extends StatelessWidget {
   const _DetailPanel({
     required this.title,
     required this.text,
-    this.footnote,
     this.color = AppTokens.white,
   });
 
   final String title;
   final String text;
-  final String? footnote;
   final Color color;
 
   @override
@@ -462,10 +486,6 @@ class _DetailPanel extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppTokens.space2),
           Text(text, style: Theme.of(context).textTheme.bodyLarge),
-          if (footnote case final note?) ...[
-            const SizedBox(height: AppTokens.space3),
-            Text(note, style: Theme.of(context).textTheme.labelLarge),
-          ],
         ],
       ),
     ),

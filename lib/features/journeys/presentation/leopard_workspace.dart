@@ -95,7 +95,10 @@ class LeopardWorkspace extends StatelessWidget {
         ],
       ),
       ContentPanel(
-        title: copy.local('Service preparation', 'تجهيز الخدمات'),
+        title: copy.local(
+          'Freight and customs services',
+          'خدمات الشحن والجمارك',
+        ),
         children: [
           AdaptiveGrid(
             children: [
@@ -188,14 +191,22 @@ class _FeedWorkspace extends StatelessWidget {
     child: BlocBuilder<_FeedCubit, _Feed?>(
       builder: (context, state) => WorkspacePage(
         icon: Icons.grass_outlined,
-        title: copy.local('Feed trade preparation', 'تجهيز تجارة الأعلاف'),
+        title: copy.local('Feed Hub', 'منصة الأعلاف'),
         children: [
           AdaptiveGrid(
             children: [
               for (final product in _Feed.values)
-                FilledButton(
-                  onPressed: () => context.read<_FeedCubit>().product(product),
-                  child: Text(label(product)),
+                Semantics(
+                  selected: state == product,
+                  child: WorkspaceCard(
+                    title: label(product),
+                    icon: switch (product) {
+                      _Feed.alfalfa => Icons.grass_outlined,
+                      _Feed.maize => Icons.agriculture_outlined,
+                      _Feed.soybeanMeal => Icons.eco_outlined,
+                    },
+                    onTap: () => context.read<_FeedCubit>().product(product),
+                  ),
                 ),
             ],
           ),

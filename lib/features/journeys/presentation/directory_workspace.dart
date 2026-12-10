@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../directory/domain/company.dart';
 import '../../directory/domain/directory_repository.dart';
@@ -254,6 +255,7 @@ class DirectoryWorkspace extends StatelessWidget {
     required this.sectors,
     required this.companies,
     this.exporter,
+    this.companyCategory,
     this.sectorsFirst = false,
     this.initialSector,
   });
@@ -262,6 +264,7 @@ class DirectoryWorkspace extends StatelessWidget {
   final List<Sector> sectors;
   final List<Company> companies;
   final bool? exporter;
+  final String? companyCategory;
   final bool sectorsFirst;
   final String? initialSector;
 
@@ -274,11 +277,9 @@ class DirectoryWorkspace extends StatelessWidget {
           ? DirectoryKind.companies
           : DirectoryKind.products,
       repository: context.read<DirectoryRepository?>(),
-      category: exporter == null
-          ? null
-          : exporter!
-          ? 'CAT-02'
-          : 'CAT-01',
+      category:
+          companyCategory ??
+          (exporter == null ? null : (exporter! ? 'CAT-02' : 'CAT-01')),
       initialSector: initialSector,
     )..reload(),
     child: BlocBuilder<DirectoryCubit, DirectoryState>(
@@ -350,6 +351,83 @@ class DirectoryWorkspace extends StatelessWidget {
             .where((item) => item.id == filter.sector)
             .map((item) => copy.local(item.titleEn, item.titleAr))
             .firstOrNull;
+        final sectorSelect = WorkspaceSelect(
+          title: copy.local('Industry sector', 'قطاع الصناعة'),
+          options: sectors.map((sector) => sector.id),
+          selected: filter.sector,
+          copy: copy,
+          canClear: true,
+          searchable: true,
+          label: (id) {
+            final sector = sectors.firstWhere((item) => item.id == id);
+            return copy.local(sector.titleEn, sector.titleAr);
+          },
+          onChanged: (value) =>
+              cubit.filters(filter.country, value, filter.category),
+        );
+        final countrySelect = WorkspaceSelect(
+          title: switch (exporter) {
+            true => copy.local('Target market', 'السوق المستهدف'),
+            false => copy.local('Supply country', 'بلد التوريد'),
+            null => copy.countryLabel,
+          },
+          options: countries,
+          selected: filter.country,
+          copy: copy,
+          canClear: true,
+          searchable: true,
+          label: (code) {
+            if (!live) return _country(code);
+            final match = state.countries.firstWhere(
+              (item) => item.code == code,
+            );
+            return copy.local(match.nameEn, match.nameAr);
+          },
+          searchText: (code) {
+            if (!live) return code;
+            final match = state.countries.firstWhere(
+              (item) => item.code == code,
+            );
+            return '$code ${match.nameEn} ${match.nameAr}';
+          },
+          onChanged: (value) =>
+              cubit.filters(value, filter.sector, filter.category),
+        );
+        final searchField = TextField(
+          key: const ValueKey('workspace-directory-search'),
+          onChanged: cubit.query,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            labelText: exporter != null
+                ? copy.local('Product or HS code', 'المنتج أو الرمز الجمركي')
+                : live
+                ? copy.local(
+                    'Product, company or HS code',
+                    'منتج أو شركة أو رمز جمركي',
+                  )
+                : copy.local(
+                    'Product, company or sample HS code',
+                    'منتج أو شركة أو رمز جمركي توضيحي',
+                  ),
+          ),
+        );
+        final resultsHeading = GlobalKey();
+        final steps = [
+          copy.local('Sector', 'القطاع'),
+          copy.local('Product', 'المنتج'),
+          exporter == true
+              ? copy.local('Target market', 'السوق المستهدف')
+              : copy.local('Supply country', 'بلد التوريد'),
+          copy.local('Results', 'النتائج'),
+        ];
+        final currentStep = filter.sector == null
+            ? 0
+            : filter.query.trim().isEmpty
+            ? 1
+            : filter.country == null
+            ? 2
+            : 3;
         return WorkspacePage(
           title: title,
           header: WorkspaceHeader(
@@ -360,22 +438,7 @@ class DirectoryWorkspace extends StatelessWidget {
           ),
           children: [
             if (!live) WorkspaceNotice(copy: copy),
-            if (exporter == null)
-              TextField(
-                key: const ValueKey('workspace-directory-search'),
-                onChanged: cubit.query,
-                decoration: InputDecoration(
-                  labelText: live
-                      ? copy.local(
-                          'Product, company or HS code',
-                          'منتج أو شركة أو رمز جمركي',
-                        )
-                      : copy.local(
-                          'Product, company or sample HS code',
-                          'منتج أو شركة أو رمز جمركي توضيحي',
-                        ),
-                ),
-              ),
+            if (exporter == null) searchField,
             if (exporter == null)
               Wrap(
                 spacing: 8,
@@ -397,120 +460,128 @@ class DirectoryWorkspace extends StatelessWidget {
               ),
             if (exporter != null)
               ContentPanel(
+                icon: exporter == true
+                    ? Icons.outbox_outlined
+                    : Icons.inventory_2_outlined,
+                title: exporter == true
+                    ? copy.local(
+                        'Explore export markets',
+                        'استكشف أسواق التصدير',
+                      )
+                    : copy.local(
+                        'Find eligible suppliers',
+                        'ابحث عن الموردين المؤهلين',
+                      ),
                 children: [
                   Wrap(
                     spacing: 8,
-                    runSpacing: 6,
+                    runSpacing: 4,
                     children: [
-                      for (final (index, label) in [
-                        (1, copy.local('Sector', 'القطاع')),
-                        (2, copy.local('Product', 'المنتج')),
-                        (3, copy.local('Country', 'الدولة')),
-                        (4, copy.local('Results', 'النتائج')),
-                      ])
-                        Chip(label: Text('$index · $label')),
+                      for (final (index, label) in steps.indexed)
+                        Semantics(
+                          selected: index == currentStep,
+                          child: Chip(
+                            label: Text('${index + 1} · $label'),
+                            backgroundColor: index == currentStep
+                                ? AppTokens.gold
+                                : AppTokens.blueSoft,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('workspace-directory-search'),
-                    onChanged: cubit.query,
-                    decoration: InputDecoration(
-                      labelText: live
-                          ? copy.local(
-                              'Product, company or HS code',
-                              'منتج أو شركة أو رمز جمركي',
-                            )
-                          : copy.local(
-                              'Product, company or sample HS code',
-                              'منتج أو شركة أو رمز جمركي توضيحي',
-                            ),
+                  AdaptiveGrid(
+                    children: [sectorSelect, searchField, countrySelect],
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FilledButton.icon(
+                      key: const ValueKey('journey-view-results'),
+                      onPressed: () {
+                        FocusScope.of(context).unfocus();
+                        if (resultsHeading.currentContext case final target?) {
+                          Scrollable.ensureVisible(
+                            target,
+                            duration: const Duration(milliseconds: 200),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.search),
+                      label: Text(
+                        exporter == true
+                            ? copy.local(
+                                'View market results',
+                                'اعرض نتائج الأسواق',
+                              )
+                            : copy.local(
+                                'View supplier results',
+                                'اعرض نتائج الموردين',
+                              ),
+                      ),
                     ),
                   ),
                 ],
               ),
-            ExpansionTile(
-              key: const PageStorageKey('directory-filters'),
-              initiallyExpanded: exporter != null,
-              title: Text(
-                copy.local('Advanced filters', 'عوامل التصفية المتقدمة'),
-              ),
-              children: [
-                AdaptiveGrid(
-                  children: [
-                    WorkspaceSelect(
-                      title: copy.local('Industry sector', 'قطاع الصناعة'),
-                      options: sectors.map((sector) => sector.id),
-                      selected: filter.sector,
-                      copy: copy,
-                      canClear: true,
-                      searchable: true,
-                      label: (id) {
-                        final sector = sectors.firstWhere(
-                          (item) => item.id == id,
-                        );
-                        return copy.local(sector.titleEn, sector.titleAr);
-                      },
-                      onChanged: (value) =>
-                          cubit.filters(filter.country, value, filter.category),
-                    ),
-                    WorkspaceSelect(
-                      title: switch (exporter) {
-                        true => copy.local('Target market', 'السوق المستهدف'),
-                        false => copy.local('Supply country', 'بلد التوريد'),
-                        null => copy.countryLabel,
-                      },
-                      options: countries,
-                      selected: filter.country,
-                      copy: copy,
-                      canClear: true,
-                      searchable: true,
-                      label: (code) {
-                        if (!live) return _country(code);
-                        final match = state.countries.firstWhere(
-                          (item) => item.code == code,
-                        );
-                        return copy.local(match.nameEn, match.nameAr);
-                      },
-                      searchText: (code) {
-                        if (!live) return code;
-                        final match = state.countries.firstWhere(
-                          (item) => item.code == code,
-                        );
-                        return '$code ${match.nameEn} ${match.nameAr}';
-                      },
-                      onChanged: (value) =>
-                          cubit.filters(value, filter.sector, filter.category),
-                    ),
-                    if (live && !products && exporter == null)
-                      WorkspaceSelect(
-                        title: copy.local('Company activity', 'نشاط الشركة'),
-                        options: _companyActivities.keys,
-                        selected: filter.category,
-                        copy: copy,
-                        canClear: true,
-                        label: (id) {
-                          final (english, arabic) = _companyActivities[id]!;
-                          return copy.local(english, arabic);
-                        },
-                        onChanged: (value) =>
-                            cubit.filters(filter.country, filter.sector, value),
-                      ),
-                    if (!live)
-                      WorkspaceSelect(
-                        title: copy.local('Product category', 'فئة المنتج'),
-                        options: categories,
-                        selected: filter.category,
-                        copy: copy,
-                        canClear: true,
-                        label: (value) => value,
-                        onChanged: (value) =>
-                            cubit.filters(filter.country, filter.sector, value),
-                      ),
-                  ],
+            if (exporter == null || !live)
+              ExpansionTile(
+                key: const PageStorageKey('directory-filters'),
+                title: Text(
+                  copy.local('Advanced filters', 'عوامل التصفية المتقدمة'),
                 ),
-              ],
-            ),
+                children: [
+                  AdaptiveGrid(
+                    children: [
+                      if (exporter == null) ...[sectorSelect, countrySelect],
+                      if (live && !products && exporter == null)
+                        WorkspaceSelect(
+                          title: copy.local('Company activity', 'نشاط الشركة'),
+                          options: _companyActivities.keys,
+                          selected: filter.category,
+                          copy: copy,
+                          canClear: true,
+                          label: (id) {
+                            final (english, arabic) = _companyActivities[id]!;
+                            return copy.local(english, arabic);
+                          },
+                          onChanged: (value) => cubit.filters(
+                            filter.country,
+                            filter.sector,
+                            value,
+                          ),
+                        ),
+                      if (!live)
+                        WorkspaceSelect(
+                          title: copy.local('Product category', 'فئة المنتج'),
+                          options: categories,
+                          selected: filter.category,
+                          copy: copy,
+                          canClear: true,
+                          label: (value) => value,
+                          onChanged: (value) => cubit.filters(
+                            filter.country,
+                            filter.sector,
+                            value,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            if (exporter != null)
+              Semantics(
+                key: resultsHeading,
+                header: true,
+                child: Text(
+                  exporter == true
+                      ? copy.local(
+                          'Export market results',
+                          'نتائج أسواق التصدير',
+                        )
+                      : copy.local('Supplier results', 'نتائج الموردين'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
             if (!state.loading && !state.failed)
               Text(
                 copy.local(
@@ -541,7 +612,7 @@ class DirectoryWorkspace extends StatelessWidget {
                   ),
                 ),
               ),
-            ...rows,
+            AdaptiveGrid(children: rows),
             if (state.next != null && !state.loading && !state.failed)
               WorkspaceLink(
                 label: copy.local('Load more', 'تحميل المزيد'),

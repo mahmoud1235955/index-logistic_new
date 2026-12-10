@@ -6,18 +6,18 @@ class SectionHeading extends StatelessWidget {
   const SectionHeading({
     super.key,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.action,
     required this.onAction,
   });
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final String action;
   final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppTokens.space5),
+    padding: const EdgeInsets.only(bottom: AppTokens.space3),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -26,8 +26,13 @@ class SectionHeading extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+              if (subtitle case final description?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
             ],
           ),
         ),

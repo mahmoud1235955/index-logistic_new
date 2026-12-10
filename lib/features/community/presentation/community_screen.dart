@@ -932,25 +932,33 @@ class _CommunityViewState extends State<_CommunityView> {
     CommunityCubit cubit,
     CommunityState state,
     CommunityRecord row,
-  ) => ContentPanel(
-    highlight: row['mine'] == true,
-    title: row['mine'] == true
-        ? copy.local('You', 'أنت')
-        : copy.local('Other member', 'العضو الآخر'),
-    children: [
-      Text(row['text'] as String),
-      if (row['createdAt'] case final String stamp)
-        if (DateTime.tryParse(stamp)?.toLocal() case final DateTime date)
-          Text(
-            '${MaterialLocalizations.of(context).formatShortDate(date)} · '
-            '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
-          ),
-      if (!state.busy && row['mine'] != true)
-        TextButton(
-          onPressed: () => _report(cubit, 'message', row['id'] as String),
-          child: Text(copy.local('Report message', 'إبلاغ عن الرسالة')),
-        ),
-    ],
+  ) => Align(
+    alignment: row['mine'] == true
+        ? AlignmentDirectional.centerEnd
+        : AlignmentDirectional.centerStart,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: ContentPanel(
+        highlight: row['mine'] == true,
+        title: row['mine'] == true
+            ? copy.local('You', 'أنت')
+            : copy.local('Other member', 'العضو الآخر'),
+        children: [
+          Text(row['text'] as String),
+          if (row['createdAt'] case final String stamp)
+            if (DateTime.tryParse(stamp)?.toLocal() case final DateTime date)
+              Text(
+                '${MaterialLocalizations.of(context).formatShortDate(date)} · '
+                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
+              ),
+          if (!state.busy && row['mine'] != true)
+            TextButton(
+              onPressed: () => _report(cubit, 'message', row['id'] as String),
+              child: Text(copy.local('Report message', 'إبلاغ عن الرسالة')),
+            ),
+        ],
+      ),
+    ),
   );
 
   Widget _reportCard(

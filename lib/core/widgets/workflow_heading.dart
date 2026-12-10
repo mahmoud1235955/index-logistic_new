@@ -26,10 +26,10 @@ class WorkflowHeading extends StatelessWidget {
     description: progressLabel,
     footer: LinearProgressIndicator(
       value: step / total,
-      minHeight: 5,
+      minHeight: 6,
       borderRadius: BorderRadius.circular(4),
-      color: AppTokens.greenSoft,
-      backgroundColor: AppTokens.onNavy.withValues(alpha: .26),
+      color: AppTokens.green,
+      backgroundColor: AppTokens.line,
     ),
   );
 }

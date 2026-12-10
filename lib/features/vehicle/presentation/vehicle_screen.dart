@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/widgets/form_language_button.dart';
+import '../../../core/widgets/adaptive_content.dart';
 import '../../../core/widgets/workflow_heading.dart';
 
 import '../../../core/localization/app_copy.dart';
@@ -129,7 +130,11 @@ class _VehicleFlowState extends State<_VehicleFlow> {
                             else if (state.step == VehicleStep.result)
                               VehicleResult(copy: copy, state: state)
                             else
-                              _FormFields(copy: copy, state: state),
+                              ContentPanel(
+                                children: [
+                                  _FormFields(copy: copy, state: state),
+                                ],
+                              ),
                             const SizedBox(height: AppTokens.space4),
                             Wrap(
                               spacing: AppTokens.space3,

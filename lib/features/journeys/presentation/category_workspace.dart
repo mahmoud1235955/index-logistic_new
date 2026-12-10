@@ -319,23 +319,30 @@ class ReferenceWorkspace extends StatelessWidget {
                 'استخدم الحقول لتحديد نطاق البحث. السجلات المتصلة غير متاحة في هذه المعاينة.',
               ),
             ),
-            AdaptiveGrid(
+            ContentPanel(
+              title: copy.local('Directory search', 'البحث في الدليل'),
+              icon: Icons.manage_search_outlined,
               children: [
-                for (final field in fields)
-                  TextField(
-                    key: ValueKey(field),
-                    decoration: InputDecoration(labelText: _label(field)),
-                    onChanged: (value) => cubit.edit(field, value),
+                AdaptiveGrid(
+                  children: [
+                    for (final field in fields)
+                      TextField(
+                        key: ValueKey(field),
+                        decoration: InputDecoration(labelText: _label(field)),
+                        onChanged: (value) => cubit.edit(field, value),
+                      ),
+                  ],
+                ),
+                WorkspaceLink(
+                  key: const ValueKey('category-lookup-check'),
+                  label: copy.local(
+                    'Check source availability',
+                    'تحقق من توفر المصدر',
                   ),
+                  icon: Icons.search,
+                  onTap: cubit.lookup,
+                ),
               ],
-            ),
-            WorkspaceLink(
-              key: const ValueKey('category-lookup-check'),
-              label: copy.local(
-                'Check source availability',
-                'تحقق من توفر المصدر',
-              ),
-              onTap: cubit.lookup,
             ),
             switch (state.status) {
               _ReferenceStatus.loading => AppStatePanel(

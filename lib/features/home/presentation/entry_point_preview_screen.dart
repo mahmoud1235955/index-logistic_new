@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_copy.dart';
-import '../../../core/state/app_view_state.dart';
-import '../../../core/widgets/app_state_panel.dart';
+import '../../../core/widgets/adaptive_content.dart';
+import '../../directory/domain/directory_repository.dart';
+import '../../directory/domain/trade_explorer_repository.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/widgets/index_button.dart';
 import '../../directory/domain/company.dart';
 import '../../journeys/domain/commercial_models.dart';
@@ -10,6 +12,7 @@ import '../../journeys/domain/local_workspace.dart';
 import '../../journeys/presentation/commercial_board.dart';
 import '../../journeys/presentation/directory_workspace.dart';
 import '../../journeys/presentation/jobs_workspace.dart';
+import '../../journeys/presentation/global_trade_explorer.dart';
 import '../../journeys/presentation/leopard_workspace.dart';
 import '../../journeys/presentation/quote_workspace.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
@@ -39,7 +42,12 @@ class EntryPointPreviewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = copy.entryPointTitle(entryPoint);
+    final exporter = entryPoint == HomeEntryPoint.exporter;
+    final commercial = exporter || entryPoint == HomeEntryPoint.importer;
+    final local = context.read<DirectoryRepository?>() == null;
+    final title = commercial
+        ? copy.journeyTitle(exporter: exporter)
+        : copy.entryPointTitle(entryPoint);
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -52,7 +60,9 @@ class EntryPointPreviewScreen extends StatelessWidget {
               children: [
                 WorkspaceHeader(
                   title: title,
-                  description: copy.entryPointDescription(entryPoint),
+                  description: local
+                      ? copy.entryPointDescription(entryPoint)
+                      : copy.entryPointSummary(entryPoint),
                   icon: switch (entryPoint) {
                     HomeEntryPoint.importer => Icons.move_to_inbox_outlined,
                     HomeEntryPoint.exporter => Icons.outbox_outlined,
@@ -63,8 +73,53 @@ class EntryPointPreviewScreen extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 16),
-                if (entryPoint == HomeEntryPoint.importer ||
-                    entryPoint == HomeEntryPoint.exporter) ...[
+                if (commercial && workspace != null)
+                  ContentPanel(
+                    title: exporter
+                        ? copy.local(
+                            'Explore export markets',
+                            'استكشف أسواق التصدير',
+                          )
+                        : copy.local('Find a supplier', 'ابحث عن مورد'),
+                    children: [
+                      Text(
+                        exporter
+                            ? copy.local(
+                                'Sector → Product → Target market → Results',
+                                'القطاع ← المنتج ← السوق المستهدف ← النتائج',
+                              )
+                            : copy.local(
+                                'Sector → Product → Supply country → Results',
+                                'القطاع ← المنتج ← بلد التوريد ← النتائج',
+                              ),
+                      ),
+                      const SizedBox(height: 8),
+                      WorkspaceLink(
+                        key: const ValueKey('commercial-discovery-entry'),
+                        label: copy.local(
+                          'Discover products and companies',
+                          'اكتشف المنتجات والشركات',
+                        ),
+                        onTap: () => openWorkspace(
+                          context,
+                          DirectoryWorkspace(
+                            copy: copy,
+                            workspace: workspace!,
+                            sectors: sectors,
+                            companies: companies,
+                            exporter: exporter,
+                            companyCategory: exporter ? 'CAT-01' : 'CAT-02',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 12),
+                if (commercial) ...[
+                  TradeExplorerLinks(
+                    copy: copy,
+                    flow: exporter ? TradeFlow.export : TradeFlow.import,
+                  ),
                   IndexButton(
                     key: const ValueKey('home-journey-trade'),
                     label: TradeCopy(copy).title,
@@ -79,12 +134,12 @@ class EntryPointPreviewScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
-                AppStatePanel(
-                  state: AppViewState.empty,
-                  copy: copy,
-                  message: copy.entryPointSubtitle,
-                  actionLabel: copy.exploreSectors,
-                  onAction: onExploreSectors,
+                if (local)
+                  WorkspaceNotice(copy: copy, message: copy.entryPointSubtitle),
+                TextButton.icon(
+                  onPressed: onExploreSectors,
+                  icon: const Icon(Icons.category_outlined),
+                  label: Text(copy.exploreSectors),
                 ),
                 if (entryPoint == HomeEntryPoint.jobs) ...[
                   const SizedBox(height: 16),
@@ -116,23 +171,6 @@ class EntryPointPreviewScreen extends StatelessWidget {
                     (entryPoint == HomeEntryPoint.importer ||
                         entryPoint == HomeEntryPoint.exporter)) ...[
                   const SizedBox(height: 16),
-                  WorkspaceLink(
-                    key: const ValueKey('commercial-discovery-entry'),
-                    label: copy.local(
-                      'Discover products and companies',
-                      'اكتشف المنتجات والشركات',
-                    ),
-                    onTap: () => openWorkspace(
-                      context,
-                      DirectoryWorkspace(
-                        copy: copy,
-                        workspace: workspace!,
-                        sectors: sectors,
-                        companies: companies,
-                        exporter: entryPoint == HomeEntryPoint.exporter,
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 8),
                   for (final type in [
                     CommercialType.buying,

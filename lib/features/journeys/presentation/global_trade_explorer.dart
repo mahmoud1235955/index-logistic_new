@@ -52,10 +52,14 @@ class TradeExplorerLinks extends StatelessWidget {
       for (final direction in flow == null ? TradeFlow.values : [flow!])
         FilledButton.icon(
           key: ValueKey('trade-explorer-${direction.name}'),
-          icon: const Icon(Icons.public),
+          icon: Icon(
+            direction == TradeFlow.import
+                ? Icons.move_to_inbox_outlined
+                : Icons.outbox_outlined,
+          ),
           label: Text(_flowLabel(copy, direction), textAlign: TextAlign.center),
           style: section
-              ? FilledButton.styleFrom(minimumSize: const Size(0, 64))
+              ? FilledButton.styleFrom(minimumSize: const Size(0, 52))
               : null,
           onPressed: () => openWorkspace(
             context,
@@ -73,7 +77,7 @@ class TradeExplorerLinks extends StatelessWidget {
             builder: (context, constraints) {
               final wide =
                   constraints.maxWidth >=
-                  MediaQuery.textScalerOf(context).scale(360);
+                  MediaQuery.textScalerOf(context).scale(270);
               if (!wide) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -532,54 +536,62 @@ class _TradeDashboard extends StatelessWidget {
           title: '${_name(copy, country)} · ${_flowLabel(copy, flow)}',
           icon: Icons.public,
           children: [
-            Wrap(
-              spacing: 8,
+            ContentPanel(
+              icon: Icons.analytics_outlined,
+              title: copy.local('Trade data', 'بيانات التجارة'),
               children: [
-                for (final tab in TradeTab.values)
-                  ChoiceChip(
-                    label: Text(_tab(tab)),
-                    selected: state.tab == tab,
-                    onSelected: (selected) {
-                      if (selected) cubit.change(state.filters, tab: tab);
-                    },
-                  ),
-                if (forage != null && state.tab == TradeTab.companies)
-                  for (final (role, en, ar) in [
-                    ('supplier', 'Suppliers', 'الموردون'),
-                    ('importer', 'Importers', 'المستوردون'),
-                  ])
-                    ChoiceChip(
-                      label: Text(copy.local(en, ar)),
-                      selected: state.filters['role'] == role,
-                      onSelected: (selected) {
-                        final filters = {...state.filters}
-                          ..remove('role')
-                          ..remove('company');
-                        if (selected) filters['role'] = role;
-                        cubit.change(filters);
-                      },
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final tab in TradeTab.values)
+                      ChoiceChip(
+                        label: Text(_tab(tab)),
+                        selected: state.tab == tab,
+                        onSelected: (selected) {
+                          if (selected) cubit.change(state.filters, tab: tab);
+                        },
+                      ),
+                    if (forage != null && state.tab == TradeTab.companies)
+                      for (final (role, en, ar) in [
+                        ('supplier', 'Suppliers', 'الموردون'),
+                        ('importer', 'Importers', 'المستوردون'),
+                      ])
+                        ChoiceChip(
+                          label: Text(copy.local(en, ar)),
+                          selected: state.filters['role'] == role,
+                          onSelected: (selected) {
+                            final filters = {...state.filters}
+                              ..remove('role')
+                              ..remove('company');
+                            if (selected) filters['role'] = role;
+                            cubit.change(filters);
+                          },
+                        ),
+                    OutlinedButton(
+                      onPressed: () => _filters(context, cubit, state),
+                      child: Text(copy.local('Filters', 'المرشحات')),
                     ),
-                OutlinedButton(
-                  onPressed: () => _filters(context, cubit, state),
-                  child: Text(copy.local('Filters', 'المرشحات')),
+                    if (state.filters.isNotEmpty)
+                      TextButton(
+                        onPressed: () => cubit.change({}),
+                        child: Text(
+                          copy.local('Clear filters', 'مسح المرشحات'),
+                        ),
+                      ),
+                  ],
                 ),
-                if (state.filters.isNotEmpty)
-                  TextButton(
-                    onPressed: () => cubit.change({}),
-                    child: Text(copy.local('Clear filters', 'مسح المرشحات')),
-                  ),
+                Text(
+                  state.tab == TradeTab.companies
+                      ? copy.local(
+                          'Company-level trade evidence',
+                          'أدلة تجارية على مستوى الشركة',
+                        )
+                      : copy.local(
+                          'Verified national trade statistics',
+                          'إحصاءات التجارة الوطنية الموثقة',
+                        ),
+                ),
               ],
-            ),
-            Text(
-              state.tab == TradeTab.companies
-                  ? copy.local(
-                      'Company-level trade evidence',
-                      'أدلة تجارية على مستوى الشركة',
-                    )
-                  : copy.local(
-                      'Verified national trade statistics',
-                      'إحصاءات التجارة الوطنية الموثقة',
-                    ),
             ),
             ..._status(
               copy,

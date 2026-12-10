@@ -19,7 +19,7 @@ void main() {
 
     await expectLater(
       find.byType(HomeScreen),
-      matchesGoldenFile('goldens/owner_redesign_home_390_en.png'),
+      matchesGoldenFile('goldens/owner_polish_home_390_en.png'),
     );
   });
 
@@ -35,7 +35,7 @@ void main() {
 
     await expectLater(
       find.byType(HomeScreen),
-      matchesGoldenFile('goldens/owner_redesign_home_390_ar.png'),
+      matchesGoldenFile('goldens/owner_polish_home_390_ar.png'),
     );
   });
 

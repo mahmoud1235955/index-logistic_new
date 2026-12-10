@@ -152,14 +152,11 @@ void main() {
         final imports = find.byKey(const ValueKey('trade-explorer-import'));
         final exports = find.byKey(const ValueKey('trade-explorer-export'));
         expect(tester.getSize(imports), tester.getSize(exports));
-        if (width > 600) {
-          expect(tester.getTopLeft(imports).dy, tester.getTopLeft(exports).dy);
-        } else {
-          expect(
-            tester.getTopLeft(imports).dy,
-            lessThan(tester.getTopLeft(exports).dy),
-          );
-        }
+        expect(tester.getTopLeft(imports).dy, tester.getTopLeft(exports).dy);
+        expect(
+          tester.getTopLeft(imports).dx,
+          isNot(tester.getTopLeft(exports).dx),
+        );
         expect(
           find.descendant(
             of: imports,

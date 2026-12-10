@@ -58,13 +58,21 @@ class JobsWorkspace extends StatelessWidget {
                   label: label,
                   onChanged: context.read<_JobFilter>().select,
                 ),
-                for (final item in JobArea.values)
-                  if (filter == null || item == filter)
-                    WorkspaceCard(
-                      title: label(item),
-                      icon: Icons.work_outline,
-                      onTap: () => _details(context, item),
-                    ),
+                AdaptiveGrid(
+                  children: [
+                    for (final item in JobArea.values)
+                      if (filter == null || item == filter)
+                        WorkspaceCard(
+                          title: label(item),
+                          icon: switch (item) {
+                            JobArea.freight => Icons.local_shipping_outlined,
+                            JobArea.trade => Icons.description_outlined,
+                            JobArea.consulting => Icons.support_agent_outlined,
+                          },
+                          onTap: () => _details(context, item),
+                        ),
+                  ],
+                ),
                 WorkspaceLink(
                   label: copy.local(
                     'Job seeker profile preview',

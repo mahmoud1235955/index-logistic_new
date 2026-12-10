@@ -156,21 +156,36 @@ void main() {
     }
   });
 
-  testWidgets('entry-point empty state opens local Discover', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 900);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const IndexLogisticsApp());
-    await tester.pumpAndSettle();
+  testWidgets(
+    'entry-point preview keeps its availability notice and opens Discover',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const IndexLogisticsApp());
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text("I'm an Exporter"));
-    await tester.pumpAndSettle();
-    expect(find.text('Nothing to show yet'), findsOneWidget);
-    await tester.tap(find.text('Explore sectors'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('discover-page-scroll')), findsOneWidget);
-  });
+      await tester.tap(find.text("I'm an Exporter"));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No live services or transactions.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('commercial-discovery-entry')),
+        findsOneWidget,
+      );
+      final exploreSectors = find.text('Explore sectors');
+      await tester.scrollUntilVisible(exploreSectors, 220);
+      await tester.tap(exploreSectors);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('discover-page-scroll')),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 class _FailsOnceRepository implements HomeRepository {

@@ -20,6 +20,9 @@ class FormLanguageButton extends StatelessWidget {
         ? const SizedBox.shrink()
         : TextButton(
             onPressed: app.toggleLanguage,
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).appBarTheme.foregroundColor,
+            ),
             child: Text(copy.isArabic ? 'English' : 'العربية'),
           );
   }

@@ -68,6 +68,23 @@ void main() {
     },
   );
 
+  for (final (width, scale, twoColumns) in [
+    (390.0, 1.0, true),
+    (320.0, 2.0, false),
+  ]) {
+    testWidgets('catalog grid at $width and text scale $scale', (tester) async {
+      await _pumpApp(tester, width: width, scale: scale);
+      await _openHomeCatalog(tester);
+      final first = find.byKey(const ValueKey('CAT-01'));
+      final second = find.byKey(const ValueKey('CAT-02'));
+      expect(
+        tester.getTopLeft(first).dy == tester.getTopLeft(second).dy,
+        twoColumns,
+      );
+      expect(find.textContaining(RegExp(r'CAT-\d{2}|\bV4\b')), findsNothing);
+    });
+  }
+
   testWidgets('Home opens each category in two route transitions', (
     tester,
   ) async {
@@ -87,7 +104,12 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: detail, matching: find.text(item.descriptionEn)),
+        find.descendant(
+          of: detail,
+          matching: find.text(
+            CatalogCopy(const AppCopy(AppLanguage.english)).description(item),
+          ),
+        ),
         findsOneWidget,
       );
       expect(find.text('Local preview'), findsOneWidget);
@@ -121,7 +143,7 @@ void main() {
       await tester.enterText(search, 'SEC-01');
       await tester.pumpAndSettle();
       expect(
-        find.text('No categories match. Try another name or a category ID.'),
+        find.text('No categories match. Try another service name.'),
         findsOneWidget,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Clear search'));
@@ -200,7 +222,5 @@ Future<void> _openHomeCatalog(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Finder _shortcutButton(ValueKey<String> key) => find.descendant(
-  of: find.byKey(key),
-  matching: find.byType(FilledButton),
-);
+Finder _shortcutButton(ValueKey<String> key) =>
+    find.descendant(of: find.byKey(key), matching: find.byType(FilledButton));

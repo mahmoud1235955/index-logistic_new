@@ -214,6 +214,60 @@ class AppCopy {
     HomeEntryPoint.community => communityTab,
     HomeEntryPoint.leopard => leopardTitle,
   };
+  String entryPointSummary(HomeEntryPoint point) {
+    final summaries = switch (language) {
+      AppLanguage.english => [
+        'Find export markets',
+        'Find suppliers',
+        'Plan a vehicle import',
+        'Explore logistics careers',
+        'Posts and trade opportunities',
+        'Freight and feed services',
+      ],
+      AppLanguage.arabic => [
+        'اكتشف أسواق التصدير',
+        'ابحث عن موردين',
+        'خطّط لاستيراد مركبة',
+        'استكشف وظائف اللوجستيات',
+        'منشورات وفرص تجارية',
+        'خدمات الشحن والأعلاف',
+      ],
+      AppLanguage.french => [
+        'Trouver des marchés',
+        'Trouver des fournisseurs',
+        'Importer un véhicule',
+        'Explorer les métiers',
+        'Publications et opportunités',
+        'Fret et alimentation animale',
+      ],
+      AppLanguage.italian => [
+        'Cerca mercati esteri',
+        'Trova fornitori',
+        'Importa un veicolo',
+        'Esplora le professioni',
+        'Post e opportunità',
+        'Trasporti e mangimi',
+      ],
+      AppLanguage.hindi => [
+        'निर्यात बाज़ार खोजें',
+        'आपूर्तिकर्ता खोजें',
+        'वाहन आयात की योजना',
+        'लॉजिस्टिक्स करियर',
+        'पोस्ट और व्यापार के अवसर',
+        'माल ढुलाई और चारा सेवाएँ',
+      ],
+      AppLanguage.chinese => [
+        '寻找出口市场',
+        '寻找供应商',
+        '规划车辆进口',
+        '探索物流职业',
+        '帖子与商机',
+        '货运与饲料服务',
+      ],
+    };
+    return summaries[point.index];
+  }
+
   String entryPointDescription(HomeEntryPoint point) => switch (point) {
     HomeEntryPoint.exporter => exporterDescription,
     HomeEntryPoint.importer => importerDescription,

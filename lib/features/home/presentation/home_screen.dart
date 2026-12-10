@@ -251,9 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ContentPanel(
                   title: copy.local('Smart calculators', 'الحاسبات الذكية'),
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                    AdaptiveGrid(
                       children: [
                         for (final (mode, label, icon) in [
                           (
@@ -272,10 +270,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icons.local_shipping_outlined,
                           ),
                         ])
-                          ActionChip(
-                            avatar: Icon(icon, size: 18),
-                            label: Text(label),
-                            onPressed: () => openTrade(context, copy, mode),
+                          WorkspaceCard(
+                            icon: icon,
+                            title: label,
+                            onTap: () => openTrade(context, copy, mode),
                           ),
                       ],
                     ),
@@ -606,7 +604,7 @@ class _HomeScreenState extends State<HomeScreen> {
         style: TextStyle(
           color: AppTokens.white,
           fontWeight: FontWeight.w800,
-          fontSize: compact ? 16 : 21,
+          fontSize: compact ? 18 : 24,
         ),
       ),
       Text(
@@ -710,38 +708,38 @@ class _HomeScreenState extends State<HomeScreen> {
     required VoidCallback onDiscover,
   }) {
     const points = HomeEntryPoint.values;
+    final columns = mobile ? 2 : 3;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeading(
           title: copy.quickAccess,
-          subtitle: copy.local(
-            'Choose what you want to do.',
-            'اختر ما تريد القيام به.',
-          ),
           action: copy.seeAll,
           onAction: onDiscover,
         ),
-        GridView.builder(
+        Column(
           key: const ValueKey('home-entry-points'),
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: points.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: mobile ? 2 : 3,
-            mainAxisExtent: _scaledCardHeight(context, mobile ? 96 : 104),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-          ),
-          itemBuilder: (context, index) {
-            final point = points[index];
-            return _entryPointCard(
-              context,
-              copy,
-              point,
-              onTap: () => _openEntryPoint(context, copy, point),
-            );
-          },
+          spacing: 12,
+          children: [
+            for (var offset = 0; offset < points.length; offset += columns)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    for (final point in points.skip(offset).take(columns))
+                      Expanded(
+                        child: _entryPointCard(
+                          context,
+                          copy,
+                          point,
+                          onTap: () => _openEntryPoint(context, copy, point),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ],
     );
@@ -762,7 +760,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           border: Border.all(color: AppTokens.line),
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
@@ -771,8 +769,8 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 color:
                     point == HomeEntryPoint.exporter ||
@@ -786,7 +784,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: point == HomeEntryPoint.community
                     ? AppTokens.green
                     : AppTokens.navy,
-                size: 25,
+                size: 29,
               ),
             ),
             const SizedBox(height: 5),
@@ -798,8 +796,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 1.25,
                 fontWeight: FontWeight.w600,
               ),
-              maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 3 : 2,
-              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              copy.entryPointSummary(point),
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(height: 1.2),
             ),
           ],
         ),
@@ -868,7 +872,8 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const NeverScrollableScrollPhysics(),
         itemCount: sectors.length,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: mobile ? 2 : 4,
+          crossAxisCount:
+              mobile || MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 2 : 4,
           mainAxisExtent: _scaledCardHeight(context, mobile ? 90 : 104),
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,

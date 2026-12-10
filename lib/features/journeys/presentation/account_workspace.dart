@@ -176,133 +176,169 @@ class AccountWorkspace extends StatelessWidget {
     title: copy.myAccountTab,
     header: WorkspaceHeader(
       title: copy.myAccountTab,
-      description: copy.accountDescription,
+      description: context.read<AuthRepository?>() == null
+          ? copy.accountDescription
+          : copy.local(
+              'Manage your profile, access and preferences.',
+              'أدر ملفك الشخصي وصلاحياتك وتفضيلاتك.',
+            ),
       icon: Icons.manage_accounts_outlined,
     ),
     children: [
-      AdaptiveGrid(
+      ContentPanel(
+        title: copy.local('Profile and access', 'الملف الشخصي والوصول'),
         children: [
-          if (context.read<CommercialRepository?>() != null) ...[
-            WorkspaceCard(
-              icon: Icons.privacy_tip_outlined,
-              title: copy.local(
-                'Importer disclosure consent',
-                'الموافقة على الإفصاح عن بيانات المستورد',
+          AdaptiveGrid(
+            children: [
+              if (context.read<CommercialRepository?>() != null) ...[
+                WorkspaceCard(
+                  icon: Icons.privacy_tip_outlined,
+                  title: copy.local(
+                    'Importer disclosure consent',
+                    'الموافقة على الإفصاح عن بيانات المستورد',
+                  ),
+                  onTap: () =>
+                      openWorkspace(context, DisclosureScreen(copy: copy)),
+                ),
+                WorkspaceCard(
+                  icon: Icons.notifications_outlined,
+                  title: copy.local('Notifications', 'الإشعارات'),
+                  onTap: () =>
+                      openWorkspace(context, NotificationScreen(copy: copy)),
+                ),
+                WorkspaceCard(
+                  icon: Icons.payments_outlined,
+                  title: copy.local('Supplier subscription', 'اشتراك المورد'),
+                  onTap: () =>
+                      openWorkspace(context, BillingScreen(copy: copy)),
+                ),
+              ],
+              if (context.read<CommunityRepository?>() != null) ...[
+                WorkspaceCard(
+                  icon: Icons.fact_check_outlined,
+                  title: copy.local('Community consent', 'الموافقات للمجتمع'),
+                  onTap: () => openWorkspace(
+                    context,
+                    CommunityScreen(copy: copy, screen: 'consent'),
+                  ),
+                ),
+                WorkspaceCard(
+                  icon: Icons.report_outlined,
+                  title: copy.local(
+                    'My reports and appeals',
+                    'بلاغاتي وتظلماتي',
+                  ),
+                  onTap: () => openWorkspace(
+                    context,
+                    CommunityScreen(copy: copy, screen: 'reports'),
+                  ),
+                ),
+              ],
+              if (context.read<ClaimRepository?>() != null)
+                WorkspaceCard(
+                  icon: Icons.business_outlined,
+                  title: copy.local(
+                    'My company claims',
+                    'مطالبات الشركات الخاصة بي',
+                  ),
+                  onTap: () => openWorkspace(context, ClaimsScreen(copy: copy)),
+                ),
+              if (context.read<AuthRepository?>() != null)
+                WorkspaceCard(
+                  icon: Icons.login,
+                  title: copy.local(
+                    'Account sign-in and profile',
+                    'تسجيل الدخول والملف الشخصي',
+                  ),
+                  onTap: () => openWorkspace(
+                    context,
+                    const AuthPreviewScreen(
+                      initialStep: AccessStep.signIn,
+                      fromHome: true,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+      ContentPanel(
+        title: copy.local('Saved work and help', 'المحفوظات والمساعدة'),
+        children: [
+          AdaptiveGrid(
+            children: [
+              WorkspaceCard(
+                icon: Icons.menu_book_outlined,
+                title: copy.local(
+                  'Walkthrough and glossary',
+                  'دليل الاستخدام والمصطلحات',
+                ),
+                onTap: () => openWorkspace(context, UserGuides(copy: copy)),
               ),
-              onTap: () => openWorkspace(context, DisclosureScreen(copy: copy)),
-            ),
-            WorkspaceCard(
-              icon: Icons.notifications_outlined,
-              title: copy.local('Notifications', 'الإشعارات'),
-              onTap: () =>
-                  openWorkspace(context, NotificationScreen(copy: copy)),
-            ),
-            WorkspaceCard(
-              icon: Icons.payments_outlined,
-              title: copy.local('Supplier subscription', 'اشتراك المورد'),
-              onTap: () => openWorkspace(context, BillingScreen(copy: copy)),
-            ),
-          ],
-          if (context.read<CommunityRepository?>() != null) ...[
-            WorkspaceCard(
-              icon: Icons.fact_check_outlined,
-              title: copy.local('Community consent', 'الموافقات للمجتمع'),
-              onTap: () => openWorkspace(
-                context,
-                CommunityScreen(copy: copy, screen: 'consent'),
-              ),
-            ),
-            WorkspaceCard(
-              icon: Icons.report_outlined,
-              title: copy.local('My reports and appeals', 'بلاغاتي وتظلماتي'),
-              onTap: () => openWorkspace(
-                context,
-                CommunityScreen(copy: copy, screen: 'reports'),
-              ),
-            ),
-          ],
-          if (context.read<ClaimRepository?>() != null)
-            WorkspaceCard(
-              icon: Icons.business_outlined,
-              title: copy.local(
-                'My company claims',
-                'مطالبات الشركات الخاصة بي',
-              ),
-              onTap: () => openWorkspace(context, ClaimsScreen(copy: copy)),
-            ),
-          if (context.read<AuthRepository?>() != null)
-            WorkspaceCard(
-              icon: Icons.login,
-              title: copy.local(
-                'Account sign-in and profile',
-                'تسجيل الدخول والملف الشخصي',
-              ),
-              onTap: () => openWorkspace(
-                context,
-                const AuthPreviewScreen(
-                  initialStep: AccessStep.signIn,
-                  fromHome: true,
+              WorkspaceCard(
+                icon: Icons.bookmark_border,
+                title: copy.local('Saved items', 'المحفوظات'),
+                onTap: () => openWorkspace(
+                  context,
+                  SavedWorkspace(copy: copy, workspace: workspace),
                 ),
               ),
-            ),
-          WorkspaceCard(
-            icon: Icons.menu_book_outlined,
-            title: copy.local(
-              'Walkthrough and glossary',
-              'دليل الاستخدام والمصطلحات',
-            ),
-            onTap: () => openWorkspace(context, UserGuides(copy: copy)),
+              WorkspaceCard(
+                icon: Icons.person_outline,
+                title: copy.local(
+                  'Profile management preview',
+                  'معاينة إدارة الملف',
+                ),
+                onTap: () => _profile(context),
+              ),
+            ],
           ),
-          WorkspaceCard(
-            icon: Icons.bookmark_border,
-            title: copy.local('Saved items', 'المحفوظات'),
-            onTap: () => openWorkspace(
-              context,
-              SavedWorkspace(copy: copy, workspace: workspace),
-            ),
-          ),
-          WorkspaceCard(
-            icon: Icons.person_outline,
-            title: copy.local(
-              'Profile management preview',
-              'معاينة إدارة الملف',
-            ),
-            onTap: () => _profile(context),
-          ),
-          WorkspaceCard(
-            icon: Icons.notifications_outlined,
-            title: copy.local('Notification preferences', 'تفضيلات الإشعارات'),
-            onTap: () => _settings(context, privacy: false),
-          ),
-          WorkspaceCard(
-            icon: Icons.shield_outlined,
-            title: copy.local(
-              'Privacy and blocked sources',
-              'الخصوصية والمصادر المخفية',
-            ),
-            onTap: () => _settings(context, privacy: true),
-          ),
-          WorkspaceCard(
-            icon: Icons.local_shipping_outlined,
-            title: copy.local(
-              'Resume freight quotation draft',
-              'استأنف مسودة طلب سعر الشحن',
-            ),
-            onTap: () => openWorkspace(
-              context,
-              QuoteWorkspace(copy: copy, workspace: workspace),
-            ),
-          ),
-          WorkspaceLink(
-            label: copy.local(
-              'Language · Switch to Arabic',
-              'اللغة · انتقل إلى الإنجليزية',
-            ),
-            icon: Icons.language,
-            onTap: () {
-              if (!embedded) Navigator.of(context).pop();
-              onToggleLanguage();
-            },
+        ],
+      ),
+      ContentPanel(
+        title: copy.local('Preferences and privacy', 'التفضيلات والخصوصية'),
+        children: [
+          AdaptiveGrid(
+            children: [
+              WorkspaceCard(
+                icon: Icons.notifications_outlined,
+                title: copy.local(
+                  'Notification preferences',
+                  'تفضيلات الإشعارات',
+                ),
+                onTap: () => _settings(context, privacy: false),
+              ),
+              WorkspaceCard(
+                icon: Icons.shield_outlined,
+                title: copy.local(
+                  'Privacy and blocked sources',
+                  'الخصوصية والمصادر المخفية',
+                ),
+                onTap: () => _settings(context, privacy: true),
+              ),
+              WorkspaceCard(
+                icon: Icons.local_shipping_outlined,
+                title: copy.local(
+                  'Resume freight quotation draft',
+                  'استأنف مسودة طلب سعر الشحن',
+                ),
+                onTap: () => openWorkspace(
+                  context,
+                  QuoteWorkspace(copy: copy, workspace: workspace),
+                ),
+              ),
+              WorkspaceLink(
+                label: copy.local(
+                  'Language · Switch to Arabic',
+                  'اللغة · انتقل إلى الإنجليزية',
+                ),
+                icon: Icons.language,
+                onTap: () {
+                  if (!embedded) Navigator.of(context).pop();
+                  onToggleLanguage();
+                },
+              ),
+            ],
           ),
         ],
       ),
