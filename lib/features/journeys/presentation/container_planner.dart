@@ -116,8 +116,8 @@ class ContainerPlanner extends StatelessWidget {
                     'تم تجاوز حد واحد أو أكثر من الحدود المدخلة.',
                   ),
                   FitStatus.individualFitOnly => copy.local(
-                    'Each package type has an individual straight-entry orientation. Combined loading remains unassessed.',
-                    'لكل نوع طرد اتجاه دخول مستقيم منفرد. لم تُقيّم خطة تحميل الطرود معًا.',
+                    'Each package type has an individual straight-entry orientation.',
+                    'لكل نوع طرد اتجاه دخول مستقيم منفرد.',
                   ),
                 }),
               ),
@@ -145,6 +145,48 @@ class ContainerPlanner extends StatelessWidget {
               ),
             ],
           ),
+          if (result.floorPlan case final plan?)
+            ContentPanel(
+              icon: Icons.grid_view_outlined,
+              title: copy.local('Combined floor layout', 'تخطيط أرضية الحاوية'),
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(switch (plan.status) {
+                    FloorPlanStatus.found => copy.local(
+                      'The package footprints fit in the rows below as a single floor layer.',
+                      'تتسع الصفوف أدناه لقواعد الطرود في طبقة واحدة على الأرضية.',
+                    ),
+                    FloorPlanStatus.noLayoutFound => copy.local(
+                      'The row search found no single-layer layout. A different arrangement or permitted stacking may be possible.',
+                      'لم يجد البحث بالصفوف ترتيبًا من طبقة واحدة. قد يكون ترتيب آخر أو الرص المسموح ممكنًا.',
+                    ),
+                    FloorPlanStatus.packageLimitExceeded => copy.local(
+                      'The row search supports up to $floorPlanPackageLimit packages per calculation.',
+                      'يدعم البحث بالصفوف حتى $floorPlanPackageLimit طردًا لكل عملية حسابية.',
+                    ),
+                  }),
+                ),
+                for (final (index, row) in plan.rows.indexed)
+                  LabelValue(
+                    copy.local('Row ${index + 1}', 'الصف ${index + 1}'),
+                    row
+                        .map(
+                          (package) => copy.local(
+                            'Group ${package.group} (${package.length.format(4)} × ${package.width.format(4)} × ${package.height.format(4)} m)',
+                            'المجموعة ${package.group} (${package.length.format(4)} × ${package.width.format(4)} × ${package.height.format(4)} م)',
+                          ),
+                        )
+                        .join(' · '),
+                  ),
+                Text(
+                  copy.local(
+                    'Dimensions are shown length × width × height. Have a specialist confirm permitted orientations, door manoeuvring, loading order, floor and axle limits, weight distribution and securing before loading.',
+                    'الأبعاد بالترتيب الطول × العرض × الارتفاع. اطلب من مختص تأكيد الاتجاهات المسموح بها والمناورة عند الباب وترتيب التحميل وحدود الأرضية والمحاور وتوزيع الأوزان والتثبيت قبل التحميل.',
+                  ),
+                ),
+              ],
+            ),
         ],
       );
     },

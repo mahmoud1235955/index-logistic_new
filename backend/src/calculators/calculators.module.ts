@@ -1,6 +1,7 @@
 import { Body, CanActivate, Controller, HttpCode, Injectable, Module, Param, Post, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { Database, DatabaseModule } from '../database';
+import { DirectoryModule } from '../directory/directory.module';
 import type { CalculatorKind } from '../generated/prisma/client';
 import { fail, parse } from '../identity/security';
 import {
@@ -8,6 +9,7 @@ import {
   vehicleCustomsRule,
 } from './calculator-rules';
 import type { Provider } from './calculator-rules';
+import { CalculatorRuleImportController, syntheticCalculatorRulesAllowed } from './calculator-rule-import.controller';
 
 const kindByProvider: Record<Provider, CalculatorKind> = {
   'vehicle-eligibility': 'vehicleEligibility', 'vehicle-customs': 'vehicleCustoms', customs: 'customs',
@@ -33,6 +35,7 @@ class CalculatorService {
     const rows = await this.db.calculatorRule.findMany({ where: {
       kind, scopeHash: scopeHash(scope), effectiveFrom: { lte: day }, effectiveThrough: { gte: day },
       revokedAt: null, verifiedAt: { lte: now }, verifiedBy: { not: null }, accessedAt: { lte: now },
+      ...(syntheticCalculatorRulesAllowed() ? {} : { synthetic: false }),
     }, take: 2 });
     if (rows.length !== 1) return unavailable(rows.length ? 'AMBIGUOUS_VERIFIED_RULES' : 'NO_VERIFIED_RULE');
     const row = rows[0];
@@ -142,5 +145,5 @@ class CalculatorsController {
   }
 }
 
-@Module({ imports: [DatabaseModule], controllers: [CalculatorsController], providers: [CalculatorService, LocalCalculatorsGuard] })
+@Module({ imports: [DatabaseModule, DirectoryModule], controllers: [CalculatorsController, CalculatorRuleImportController], providers: [CalculatorService, LocalCalculatorsGuard] })
 export class CalculatorsModule {}

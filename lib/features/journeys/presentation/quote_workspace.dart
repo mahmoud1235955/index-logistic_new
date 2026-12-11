@@ -163,6 +163,7 @@ class QuoteWorkspace extends StatelessWidget {
     this.savedDraft,
     this.serverPath,
     this.serverRevision,
+    this.recipient,
   });
   final AppCopy copy;
   final LocalWorkspace workspace;
@@ -171,6 +172,7 @@ class QuoteWorkspace extends StatelessWidget {
   final QuoteDraft? savedDraft;
   final String? serverPath;
   final int? serverRevision;
+  final DirectoryFreightRecipient? recipient;
 
   static Future<void> track(
     BuildContext context,
@@ -178,12 +180,14 @@ class QuoteWorkspace extends StatelessWidget {
     LocalWorkspace workspace, {
     QuoteDraft? draft,
     String? leopard,
+    DirectoryFreightRecipient? recipient,
   }) => openWorkspace(
     context,
     FreightTracker(
       copy: copy,
       draft: draft,
       leopard: leopard,
+      recipient: recipient,
       edit: (context, stored, path, revision, service) => openWorkspace(
         context,
         QuoteWorkspace(
@@ -260,6 +264,7 @@ class QuoteWorkspace extends StatelessWidget {
                     workspace,
                     draft: draft,
                     leopard: leopardService,
+                    recipient: recipient,
                   ),
                 ),
               ],

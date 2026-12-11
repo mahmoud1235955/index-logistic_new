@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Database, DatabaseModule } from '../database';
 import { DirectoryModule } from '../directory/directory.module';
 import { DirectoryAccess, directoryWrite } from '../directory/manage-directory.controller';
+import { publicCompanyEligibility } from '../directory/public-company';
 import type { Prisma } from '../generated/prisma/client';
 import { AuthService } from '../identity/auth.service';
 import { IdentityModule } from '../identity/identity.module';
@@ -36,8 +37,9 @@ const requestVersion = z.number().int().positive();
 const leopardService = z.enum(['sea', 'air', 'road', 'customs', 'logistics', 'trade', 'feed']);
 const submitInput = z.strictObject({
   revision: requestVersion, providerIds: z.array(uuid).min(1).max(5).refine(ids => new Set(ids).size === ids.length).optional(),
+  providerCompanyId: uuid.optional(),
   leopardConsent: z.enum(['leopard-local-v1', 'leopard-review-v2']).optional(),
-});
+}).refine(input => !input.providerCompanyId || (!input.providerIds && !input.leopardConsent));
 const quotationInput = z.strictObject({
   previousVersion: z.number().int().nonnegative(), currency: z.string().regex(/^[A-Z]{3}$/),
   amount: positive, terms: text(700).pipe(z.string().min(1)),
@@ -54,7 +56,7 @@ class LocalFreightGuard implements CanActivate {
 }
 
 @Injectable()
-class FreightService {
+export class FreightService {
   constructor(private readonly db: Database, private readonly access: DirectoryAccess) {}
 
   async organizations(actor: string) {
@@ -146,6 +148,25 @@ class FreightService {
     return this.write(async tx => {
       const row = await this.locked(tx, actor, org, id);
       if (row.ownerId !== org) fail(404, 'FREIGHT_REQUEST_NOT_FOUND');
+      let providerIds = input.providerIds;
+      if (input.providerCompanyId) {
+        if (row.leopardService) fail(400, 'LEOPARD_CONSENT_REQUIRED');
+        const provider = await tx.company.findFirst({
+          where: {
+            AND: [publicCompanyEligibility],
+            id: input.providerCompanyId,
+            organizationId: { not: org },
+            categories: { some: { id: { in: ['CAT-12', 'CAT-17'] }, published: true } },
+            organization: { memberships: { some: {
+              role: { not: 'member' },
+              user: { accountType: 'serviceProvider', emailVerifiedAt: { not: null } },
+            } } },
+          },
+          select: { organizationId: true },
+        });
+        if (!provider) fail(404, 'FREIGHT_PROVIDER_UNAVAILABLE');
+        providerIds = [provider.organizationId];
+      }
       if (row.leopardService && row.status === 'submitted' && row.consentBy === actor &&
           !row.leopardReviewConsentAt && input.leopardConsent === 'leopard-review-v2' &&
           !input.providerIds && row.revision === input.revision) {
@@ -155,7 +176,7 @@ class FreightService {
         return changed;
       }
       if (row.status === 'submitted' && row.revision === input.revision + 1) {
-        const recipients = input.providerIds ?? [];
+        const recipients = providerIds ?? [];
         const sameRecipients = recipients.length === row.providerIds.length &&
           recipients.every(recipient => row.providerIds.includes(recipient));
         const sameConsent = row.leopardService
@@ -169,11 +190,11 @@ class FreightService {
       if (row.leopardService) {
         if (!input.leopardConsent || input.providerIds) fail(400, 'LEOPARD_CONSENT_REQUIRED');
       } else {
-        if (input.leopardConsent || !input.providerIds || input.providerIds.includes(org)) fail(400, 'FREIGHT_PROVIDER_REQUIRED');
-        if (await tx.organization.count({ where: { id: { in: input.providerIds } } }) !== input.providerIds.length) fail(404, 'FREIGHT_PROVIDER_UNAVAILABLE');
+        if (input.leopardConsent || !providerIds || providerIds.includes(org)) fail(400, 'FREIGHT_PROVIDER_REQUIRED');
+        if (await tx.organization.count({ where: { id: { in: providerIds } } }) !== providerIds.length) fail(404, 'FREIGHT_PROVIDER_UNAVAILABLE');
       }
       const now = new Date();
-      const changed = await tx.freightRequest.update({ where: { id }, data: { status: 'submitted', providerIds: input.providerIds,
+      const changed = await tx.freightRequest.update({ where: { id }, data: { status: 'submitted', providerIds,
         submittedAt: now, consentAt: row.leopardService ? now : undefined, consentBy: row.leopardService ? actor : undefined,
         leopardReviewConsentAt: input.leopardConsent === 'leopard-review-v2' ? now : undefined,
         revision: { increment: 1 } }, select: { id: true, revision: true, status: true } });

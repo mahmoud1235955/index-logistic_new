@@ -12,6 +12,24 @@ typedef ContainerSpec = ({
 
 enum FitStatus { incomplete, outsideLimits, individualFitOnly }
 
+enum FloorPlanStatus { found, noLayoutFound, packageLimitExceeded }
+
+const floorPlanPackageLimit = 40;
+
+typedef FloorPackage = ({
+  int group,
+  Decimal length,
+  Decimal width,
+  Decimal height,
+});
+
+class ContainerFloorPlan {
+  const ContainerFloorPlan(this.status, {this.rows = const []});
+
+  final FloorPlanStatus status;
+  final List<List<FloorPackage>> rows;
+}
+
 class FitEstimate {
   const FitEstimate(
     this.status, {
@@ -20,12 +38,14 @@ class FitEstimate {
     this.failingGroups = const [],
     this.payloadExceeded = false,
     this.volumeExceeded = false,
+    this.floorPlan,
   });
   final FitStatus status;
   final CargoTotals? totals;
   final Decimal? utilization;
   final List<int> failingGroups;
   final bool payloadExceeded, volumeExceeded;
+  final ContainerFloorPlan? floorPlan;
 }
 
 FitEstimate containerFit(ContainerSpec? box, List<PackageInput> inputs) {
@@ -48,6 +68,7 @@ FitEstimate containerFit(ContainerSpec? box, List<PackageInput> inputs) {
   final overweight = totals.kg.compareTo(box.payloadKg) > 0;
   final overVolume = totals.cbm.compareTo(capacity) > 0;
   final failing = <int>[];
+  final options = <({BigInt count, List<FloorPackage> orientations})>[];
   for (final (index, input) in inputs.indexed) {
     final group = input.group!;
     final edges = [group.length, group.width, group.height];
@@ -59,23 +80,91 @@ FitEstimate containerFit(ContainerSpec? box, List<PackageInput> inputs) {
       (2, 0, 1),
       (2, 1, 0),
     ];
-    final fits = orientations.any((orientation) {
-      final (l, w, h) = orientation;
-      return edges[l].compareTo(box.length) <= 0 &&
-          edges[w].compareTo(box.doorWidth) <= 0 &&
-          edges[h].compareTo(box.doorHeight) <= 0;
-    });
-    if (!fits) failing.add(index + 1);
+    final fitting = [
+      for (final (l, w, h) in orientations)
+        if (edges[l].compareTo(box.length) <= 0 &&
+            edges[w].compareTo(box.doorWidth) <= 0 &&
+            edges[h].compareTo(box.doorHeight) <= 0)
+          (
+            group: index + 1,
+            length: edges[l],
+            width: edges[w],
+            height: edges[h],
+          ),
+    ];
+    if (fitting.isEmpty) failing.add(index + 1);
+    options.add((count: group.count.numerator, orientations: fitting));
   }
+  final outsideLimits = overweight || overVolume || failing.isNotEmpty;
   return FitEstimate(
-    overweight || overVolume || failing.isNotEmpty
-        ? FitStatus.outsideLimits
-        : FitStatus.individualFitOnly,
+    outsideLimits ? FitStatus.outsideLimits : FitStatus.individualFitOnly,
     totals: totals,
     utilization: totals.cbm / capacity * Decimal.integer(100),
     failingGroups: List.unmodifiable(failing),
     payloadExceeded: overweight,
     volumeExceeded: overVolume,
+    floorPlan: outsideLimits ? null : _floorPlan(box, options),
+  );
+}
+
+// Bounded, deterministic shelf packing of rectangles in a single floor layer.
+// A failed search leaves other layouts and stacking unassessed.
+ContainerFloorPlan _floorPlan(
+  ContainerSpec box,
+  List<({BigInt count, List<FloorPackage> orientations})> groups,
+) {
+  final total = groups.fold(BigInt.zero, (sum, group) => sum + group.count);
+  if (total > BigInt.from(floorPlanPackageLimit)) {
+    return const ContainerFloorPlan(FloorPlanStatus.packageLimitExceeded);
+  }
+
+  final rows = <List<FloorPackage>>[];
+  final lengths = <Decimal>[];
+  final widths = <Decimal>[];
+  var usedLength = Decimal.zero;
+  for (final group in groups) {
+    for (var index = 0; index < group.count.toInt(); index++) {
+      ({int row, FloorPackage package, Decimal addedLength, Decimal width})?
+      best;
+      for (var row = 0; row <= rows.length; row++) {
+        final existing = row < rows.length;
+        final priorWidth = existing ? widths[row] : Decimal.zero;
+        final priorLength = existing ? lengths[row] : Decimal.zero;
+        for (final package in group.orientations) {
+          final width = priorWidth + package.width;
+          final addedLength = package.length.atLeast(priorLength) - priorLength;
+          if (width.compareTo(box.width) <= 0 &&
+              (usedLength + addedLength).compareTo(box.length) <= 0 &&
+              (best == null || addedLength.compareTo(best.addedLength) < 0)) {
+            best = (
+              row: row,
+              package: package,
+              addedLength: addedLength,
+              width: width,
+            );
+          }
+        }
+      }
+      if (best == null) {
+        return const ContainerFloorPlan(FloorPlanStatus.noLayoutFound);
+      }
+      final row = best.row;
+      if (row == rows.length) {
+        rows.add([]);
+        widths.add(Decimal.zero);
+        lengths.add(Decimal.zero);
+      }
+      rows[row].add(best.package);
+      widths[row] = best.width;
+      lengths[row] += best.addedLength;
+      usedLength += best.addedLength;
+    }
+  }
+  return ContainerFloorPlan(
+    FloorPlanStatus.found,
+    rows: List.unmodifiable(
+      rows.map((row) => List<FloorPackage>.unmodifiable(row)),
+    ),
   );
 }
 

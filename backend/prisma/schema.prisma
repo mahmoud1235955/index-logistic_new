@@ -21,8 +21,49 @@ model ServiceCategory {
   futureNameEn  String?   @map("future_name_en")
   futurePhase   String?   @map("future_phase")
   companies     Company[]
+  catalogReferences CatalogReference[]
 
   @@map("service_categories")
+}
+
+enum CatalogReferenceStatus {
+  draft
+  approved
+  rejected
+  retired
+}
+
+model CatalogReference {
+  id               String                 @id @default(uuid()) @db.Uuid
+  categoryId       String                 @db.VarChar(6)
+  category         ServiceCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  slug             String                 @db.VarChar(100)
+  edition          String                 @db.VarChar(80)
+  titleEn          String                 @db.VarChar(200)
+  titleAr          String                 @db.VarChar(200)
+  summaryEn        String
+  summaryAr        String
+  scope            Json
+  sourceTitle      String                 @db.VarChar(200)
+  sourceUrl        String                 @db.VarChar(550)
+  rightsReference  String                 @db.VarChar(180)
+  accessedOn       DateTime               @db.Date
+  effectiveFrom    DateTime               @db.Date
+  effectiveThrough DateTime               @db.Date
+  synthetic        Boolean                @default(false)
+  status           CatalogReferenceStatus @default(draft)
+  submittedById    String                 @db.Uuid
+  submittedBy      User                   @relation("CatalogReferenceSubmission", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedById     String?                @db.Uuid
+  reviewedBy       User?                  @relation("CatalogReferenceReview", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt       DateTime?
+  retiredAt        DateTime?
+  retiredById      String?                @db.Uuid
+  retiredBy        User?                  @relation("CatalogReferenceRetirement", fields: [retiredById], references: [id], onDelete: Restrict)
+  createdAt        DateTime               @default(now())
+
+  @@unique([categoryId, slug, edition])
+  @@index([categoryId, status, id])
 }
 
 enum AccountType {
@@ -43,6 +84,9 @@ enum MembershipRole {
 }
 
 model User {
+  catalogReferenceRetirements CatalogReference[] @relation("CatalogReferenceRetirement")
+  catalogReferenceSubmissions CatalogReference[] @relation("CatalogReferenceSubmission")
+  catalogReferenceReviews CatalogReference[] @relation("CatalogReferenceReview")
   quoteInteractionReviews QuoteInteractionReview[]
   id                      String            @id @default(uuid()) @db.Uuid
   email                   String            @unique
@@ -61,6 +105,7 @@ model User {
   communityPosts          CommunityPost[]
   communityComments       CommunityComment[]
   calculatorReviews      CalculatorRule[]
+  calculatorRuleSubmissions CalculatorRule[] @relation("CalculatorRuleSubmission")
   evidenceOfficer Boolean @default(false)
   billingAdministrator Boolean @default(false)
   staffFactor StaffFactor?
@@ -494,6 +539,9 @@ model CalculatorRule {
   sourceEdition String @db.VarChar(80)
   accessedAt DateTime
   rightsReference String @db.VarChar(180)
+  submittedBy String? @db.Uuid
+  submitter User? @relation("CalculatorRuleSubmission", fields: [submittedBy], references: [id], onDelete: Restrict)
+  synthetic Boolean @default(false)
   verifiedBy String? @db.Uuid
   reviewer User? @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
   verifiedAt DateTime?

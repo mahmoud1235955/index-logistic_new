@@ -18,6 +18,7 @@ import 'features/claims/domain/evidence_repository.dart';
 import 'features/community/domain/community_repository.dart';
 import 'features/monetization/domain/commercial_repository.dart';
 import 'features/journeys/domain/freight_repository.dart';
+import 'features/journeys/domain/reference_lookup.dart';
 import 'features/journeys/domain/account_saved_repository.dart';
 import 'features/trade/domain/tariff_provider.dart';
 import 'features/trade/data/http_tariffs.dart';
@@ -49,6 +50,7 @@ class IndexLogisticsApp extends StatelessWidget {
     this.tariffProvider,
     this.calculatorApi,
     this.vehicleRuleProvider,
+    this.referenceProvider,
   });
 
   final HomeRepository? homeRepository;
@@ -65,6 +67,7 @@ class IndexLogisticsApp extends StatelessWidget {
   final AccountSavedRepository? accountSavedRepository;
   final TariffProvider? tariffProvider;
   final CalculatorApi? calculatorApi;
+  final ReferenceProvider? referenceProvider;
   final CountryRuleProvider? vehicleRuleProvider;
 
   @override
@@ -77,6 +80,12 @@ class IndexLogisticsApp extends StatelessWidget {
       ),
     );
     final repository = authRepository;
+    if (referenceProvider case final references?) {
+      app = RepositoryProvider<ReferenceProvider>.value(
+        value: references,
+        child: app,
+      );
+    }
     if (repository != null) {
       app = RepositoryProvider<AuthRepository>.value(
         value: repository,

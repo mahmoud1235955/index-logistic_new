@@ -8,6 +8,8 @@ import '../../../core/widgets/app_state_panel.dart';
 import '../../catalog/domain/service_category.dart';
 import '../../directory/domain/company.dart';
 import '../../home/domain/sector.dart';
+import '../../trade/domain/shipment.dart';
+import '../../trade/presentation/trade_screen.dart';
 import '../domain/commercial_models.dart';
 import '../domain/local_workspace.dart';
 import '../domain/reference_lookup.dart';
@@ -28,6 +30,20 @@ typedef CatalogWorkspace = ({
   List<Sector> sectors,
   List<Company> companies,
 });
+
+const _providerCategories = {
+  'CAT-04',
+  'CAT-05',
+  'CAT-07',
+  'CAT-08',
+  'CAT-09',
+  'CAT-10',
+  'CAT-11',
+  'CAT-12',
+  'CAT-14',
+  'CAT-17',
+  'CAT-18',
+};
 
 class CategoryWorkspaceEntry extends StatelessWidget {
   const CategoryWorkspaceEntry({
@@ -103,7 +119,7 @@ class CategoryWorkspaceEntry extends StatelessWidget {
           'Explore academy and advisory topics',
           'استكشف موضوعات الأكاديمية والاستشارات',
         ),
-        _Academy(copy: copy),
+        _Academy(copy: copy, category: category),
       ),
       _ when _scopes.containsKey(id) => (
         copy.local('Open category filters', 'افتح مرشحات القسم'),
@@ -119,10 +135,35 @@ class CategoryWorkspaceEntry extends StatelessWidget {
         ? const SizedBox.shrink()
         : Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: WorkspaceLink(
-              key: const ValueKey('category-workspace-entry'),
-              label: label,
-              onTap: () => openWorkspace(context, page),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                if (_providerCategories.contains(id))
+                  WorkspaceLink(
+                    key: const ValueKey('category-provider-directory'),
+                    icon: Icons.business_outlined,
+                    label: copy.local(
+                      'Browse service providers',
+                      'تصفح مقدمي الخدمة',
+                    ),
+                    onTap: () => openWorkspace(
+                      context,
+                      DirectoryWorkspace(
+                        copy: copy,
+                        workspace: workspace.session,
+                        sectors: workspace.sectors,
+                        companies: workspace.companies,
+                        providerCategory: category,
+                      ),
+                    ),
+                  ),
+                WorkspaceLink(
+                  key: const ValueKey('category-workspace-entry'),
+                  label: label,
+                  onTap: () => openWorkspace(context, page),
+                ),
+              ],
             ),
           );
   }
@@ -240,11 +281,17 @@ typedef _LookupState = ({
   _ReferenceStatus status,
   List<ReferenceRecord> records,
   Map<ReferenceField, String> inputs,
+  String? cursor,
 });
 
 class _LookupCubit extends Cubit<_LookupState> {
   _LookupCubit(this.category, this.provider)
-    : super((status: _ReferenceStatus.initial, records: [], inputs: {}));
+    : super((
+        status: _ReferenceStatus.initial,
+        records: [],
+        inputs: {},
+        cursor: null,
+      ));
   final String category;
   final ReferenceProvider provider;
   int _version = 0;
@@ -255,34 +302,51 @@ class _LookupCubit extends Cubit<_LookupState> {
       status: _ReferenceStatus.initial,
       records: const [],
       inputs: Map.unmodifiable({...state.inputs, field: value}),
+      cursor: null,
     ));
   }
 
-  Future<void> lookup() async {
+  Future<void> lookup({bool more = false}) async {
+    if (more &&
+        (state.cursor == null || state.status == _ReferenceStatus.loading)) {
+      return;
+    }
     final version = ++_version;
     final inputs = state.inputs;
-    emit((status: _ReferenceStatus.loading, records: const [], inputs: inputs));
+    final cursor = more ? state.cursor : null;
+    final previous = more ? state.records : const <ReferenceRecord>[];
+    emit((
+      status: _ReferenceStatus.loading,
+      records: previous,
+      inputs: inputs,
+      cursor: cursor,
+    ));
     try {
-      final records = await provider.lookup((
+      final result = await provider.lookup((
         category: category,
         fields: inputs,
-      ));
+      ), after: cursor);
       if (isClosed || version != _version) return;
+      final records = {
+        for (final entry in [...previous, ...?result?.records]) entry.id: entry,
+      }.values.toList(growable: false);
       emit((
-        status: records == null
+        status: result == null
             ? _ReferenceStatus.unavailable
             : records.isEmpty
             ? _ReferenceStatus.empty
             : _ReferenceStatus.loaded,
-        records: List.unmodifiable(records ?? const <ReferenceRecord>[]),
+        records: List.unmodifiable(records),
         inputs: inputs,
+        cursor: result?.nextCursor == cursor ? null : result?.nextCursor,
       ));
     } catch (_) {
       if (!isClosed && version == _version) {
         emit((
           status: _ReferenceStatus.error,
-          records: const [],
+          records: previous,
           inputs: inputs,
+          cursor: cursor,
         ));
       }
     }
@@ -295,16 +359,21 @@ class ReferenceWorkspace extends StatelessWidget {
     required this.copy,
     required this.category,
     required this.fields,
-    this.provider = const LocalReferenceProvider(),
+    this.provider,
   });
   final AppCopy copy;
   final ServiceCategory category;
   final List<ReferenceField> fields;
-  final ReferenceProvider provider;
+  final ReferenceProvider? provider;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => _LookupCubit(category.id, provider),
+    create: (context) => _LookupCubit(
+      category.id,
+      provider ??
+          context.read<ReferenceProvider?>() ??
+          const LocalReferenceProvider(),
+    ),
     child: BlocBuilder<_LookupCubit, _LookupState>(
       builder: (context, state) {
         final cubit = context.read<_LookupCubit>();
@@ -315,10 +384,17 @@ class ReferenceWorkspace extends StatelessWidget {
             WorkspaceNotice(
               copy: copy,
               message: copy.local(
-                'Use the fields to define the lookup scope. Connected records are unavailable in this preview.',
-                'استخدم الحقول لتحديد نطاق البحث. السجلات المتصلة غير متاحة في هذه المعاينة.',
+                'Search for independently reviewed references applicable to your scope.',
+                'ابحث عن مراجع تمت مراجعتها بشكل مستقل وتنطبق على نطاقك.',
               ),
             ),
+            if (fields.contains(ReferenceField.tracking))
+              Text(
+                copy.local(
+                  'Reviewed carrier references are available when published. This lookup keeps shipment numbers on this device.',
+                  'تُعرض مراجع شركات النقل المراجعة عند نشرها. يبقى رقم الشحنة على هذا الجهاز.',
+                ),
+              ),
             ContentPanel(
               title: copy.local('Directory search', 'البحث في الدليل'),
               icon: Icons.manage_search_outlined,
@@ -352,7 +428,7 @@ class ReferenceWorkspace extends StatelessWidget {
               _ReferenceStatus.error => AppStatePanel(
                 state: AppViewState.error,
                 copy: copy,
-                onAction: cubit.lookup,
+                onAction: () => cubit.lookup(more: state.cursor != null),
               ),
               _ReferenceStatus.empty => AppStatePanel(
                 state: AppViewState.empty,
@@ -372,28 +448,56 @@ class ReferenceWorkspace extends StatelessWidget {
                   ),
                 ],
               ),
-              _ReferenceStatus.loaded => Column(
+              _ReferenceStatus.loaded => const SizedBox.shrink(),
+              _ReferenceStatus.initial => const SizedBox.shrink(),
+            },
+            for (final row in state.records)
+              ContentPanel(
+                title: copy.local(row.titleEn, row.titleAr),
                 children: [
-                  for (final row in state.records)
-                    ContentPanel(
-                      title: row.label,
-                      children: [
-                        LabelValue(copy.local('Source', 'المصدر'), row.source),
-                        LabelValue(
-                          copy.local('Reviewed', 'تاريخ المراجعة'),
-                          row.reviewedAt.toIso8601String().substring(0, 10),
-                        ),
-                      ],
+                  if (row.synthetic)
+                    Text(
+                      copy.local('Synthetic fixture', 'بيانات اختبار اصطناعية'),
+                    ),
+                  Text(copy.local(row.summaryEn, row.summaryAr)),
+                  LabelValue(copy.local('Source', 'المصدر'), row.source),
+                  LabelValue(copy.local('Edition', 'الإصدار'), row.edition),
+                  LabelValue(
+                    copy.local('Effective dates', 'تواريخ السريان'),
+                    '${_date(row.effectiveFrom)} – ${_date(row.effectiveThrough)}',
+                  ),
+                  LabelValue(
+                    copy.local('Reviewed', 'تاريخ المراجعة'),
+                    _date(row.reviewedAt),
+                  ),
+                  SelectableText(
+                    row.sourceUrl.toString(),
+                    textDirection: TextDirection.ltr,
+                  ),
+                  if (category.id == 'CAT-19')
+                    WorkspaceLink(
+                      label: copy.local('Check applicable landed-cost rules', 'تحقق من قواعد التكلفة الواصلة'),
+                      icon: Icons.calculate_outlined,
+                      onTap: () => openTrade(context, copy, TradeMode.landed),
                     ),
                 ],
               ),
-              _ReferenceStatus.initial => const SizedBox.shrink(),
-            },
+            if (state.status == _ReferenceStatus.loaded && state.cursor != null)
+              WorkspaceLink(
+                label: copy.local(
+                  'Load more references',
+                  'عرض المزيد من المراجع',
+                ),
+                onTap: () => cubit.lookup(more: true),
+              ),
           ],
         );
       },
     ),
   );
+
+  String _date(DateTime date) =>
+      date.toUtc().toIso8601String().substring(0, 10);
 
   String _label(ReferenceField field) => switch (field) {
     ReferenceField.country => copy.local(
@@ -453,8 +557,9 @@ class ReferenceWorkspace extends StatelessWidget {
 }
 
 class _Academy extends StatelessWidget {
-  const _Academy({required this.copy});
+  const _Academy({required this.copy, required this.category});
   final AppCopy copy;
+  final ServiceCategory category;
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
@@ -465,6 +570,20 @@ class _Academy extends StatelessWidget {
     ),
     children: [
       WorkspaceNotice(copy: copy),
+      WorkspaceLink(
+        label: copy.local(
+          'Search reviewed learning resources',
+          'ابحث في مصادر التعلم المراجعة',
+        ),
+        onTap: () => openWorkspace(
+          context,
+          ReferenceWorkspace(
+            copy: copy,
+            category: category,
+            fields: const [ReferenceField.product, ReferenceField.language],
+          ),
+        ),
+      ),
       for (final (title, body) in [
         (
           copy.local('Shipment preparation', 'تجهيز الشحنة'),

@@ -6,6 +6,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_content.dart';
+import '../../catalog/domain/service_category.dart';
+import '../../community/domain/community_repository.dart';
+import '../../community/presentation/community_screen.dart';
 import '../../directory/domain/company.dart';
 import '../../directory/domain/directory_repository.dart';
 import '../../directory/domain/trade_explorer_repository.dart';
@@ -256,6 +259,7 @@ class DirectoryWorkspace extends StatelessWidget {
     required this.companies,
     this.exporter,
     this.companyCategory,
+    this.providerCategory,
     this.sectorsFirst = false,
     this.initialSector,
   });
@@ -265,6 +269,7 @@ class DirectoryWorkspace extends StatelessWidget {
   final List<Company> companies;
   final bool? exporter;
   final String? companyCategory;
+  final ServiceCategory? providerCategory;
   final bool sectorsFirst;
   final String? initialSector;
 
@@ -273,11 +278,13 @@ class DirectoryWorkspace extends StatelessWidget {
     create: (context) => DirectoryCubit(
       sectorsFirst ||
               exporter != null ||
+              providerCategory != null ||
               context.read<DirectoryRepository?>() != null
           ? DirectoryKind.companies
           : DirectoryKind.products,
       repository: context.read<DirectoryRepository?>(),
       category:
+          providerCategory?.id ??
           companyCategory ??
           (exporter == null ? null : (exporter! ? 'CAT-02' : 'CAT-01')),
       initialSector: initialSector,
@@ -287,6 +294,7 @@ class DirectoryWorkspace extends StatelessWidget {
         final cubit = context.read<DirectoryCubit>();
         final live = cubit.repository != null;
         final filter = state.filter;
+        final provider = providerCategory;
         final products = filter.kind == DirectoryKind.products;
         final countries = live
             ? state.countries.map((item) => item.code).toList()
@@ -315,13 +323,15 @@ class DirectoryWorkspace extends StatelessWidget {
                 ),
           if (!products)
             for (final company in live ? state.companies : companies)
-              if (live ||
-                  filter.matches(
-                    '${company.name} ${company.businessActivity} ${company.businessActivityAr ?? ''} ${company.productCategory ?? ''} ${company.productCategoryAr ?? ''}',
-                    company.country,
-                    company.sectorId,
-                    company.productCategory,
-                  ))
+              if ((provider == null ||
+                      company.categoryIds.contains(provider.id)) &&
+                  (live ||
+                      filter.matches(
+                        '${company.name} ${company.businessActivity} ${company.businessActivityAr ?? ''} ${company.productCategory ?? ''} ${company.productCategoryAr ?? ''}',
+                        company.country,
+                        company.sectorId,
+                        company.productCategory,
+                      )))
                 ContentPanel(
                   title: company.localizedName(copy.isArabic),
                   children: [
@@ -342,11 +352,13 @@ class DirectoryWorkspace extends StatelessWidget {
                   company.id != null && company.categoryIds.contains('CAT-02'),
             )
             .toList();
-        final title = switch (exporter) {
-          true => copy.journeyTitle(exporter: true),
-          false => copy.journeyTitle(exporter: false),
-          null => copy.local('Commercial directory', 'الدليل التجاري'),
-        };
+        final title = provider != null
+            ? copy.local(provider.nameEn, provider.nameAr)
+            : switch (exporter) {
+                true => copy.journeyTitle(exporter: true),
+                false => copy.journeyTitle(exporter: false),
+                null => copy.local('Commercial directory', 'الدليل التجاري'),
+              };
         final sectorTitle = sectors
             .where((item) => item.id == filter.sector)
             .map((item) => copy.local(item.titleEn, item.titleAr))
@@ -401,6 +413,11 @@ class DirectoryWorkspace extends StatelessWidget {
             prefixIcon: const Icon(Icons.search),
             labelText: exporter != null
                 ? copy.local('Product or HS code', 'المنتج أو الرمز الجمركي')
+                : provider != null
+                ? copy.local(
+                    'Provider name or activity',
+                    'اسم مقدم الخدمة أو النشاط',
+                  )
                 : live
                 ? copy.local(
                     'Product, company or HS code',
@@ -439,7 +456,7 @@ class DirectoryWorkspace extends StatelessWidget {
           children: [
             if (!live) WorkspaceNotice(copy: copy),
             if (exporter == null) searchField,
-            if (exporter == null)
+            if (exporter == null && provider == null)
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -533,7 +550,10 @@ class DirectoryWorkspace extends StatelessWidget {
                   AdaptiveGrid(
                     children: [
                       if (exporter == null) ...[sectorSelect, countrySelect],
-                      if (live && !products && exporter == null)
+                      if (live &&
+                          !products &&
+                          exporter == null &&
+                          provider == null)
                         WorkspaceSelect(
                           title: copy.local('Company activity', 'نشاط الشركة'),
                           options: _companyActivities.keys,
@@ -550,7 +570,7 @@ class DirectoryWorkspace extends StatelessWidget {
                             value,
                           ),
                         ),
-                      if (!live)
+                      if (!live && provider == null)
                         WorkspaceSelect(
                           title: copy.local('Product category', 'فئة المنتج'),
                           options: categories,
@@ -582,6 +602,37 @@ class DirectoryWorkspace extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+            if (exporter == true &&
+                live &&
+                context.read<CommunityRepository?>() != null)
+              WorkspaceLink(
+                icon: Icons.forum_outlined,
+                label: copy.local(
+                  'Browse Community purchase requests',
+                  'تصفح طلبات الشراء في المجتمع',
+                ),
+                onTap: () {
+                  final query = filter.query.trim();
+                  final productName =
+                      RegExp(r'[A-Za-z\u0621-\u064A]').hasMatch(query) &&
+                      !RegExp(
+                        r'^(?:DEMO[- ]+)?HS(?:[- .:]|$)',
+                        caseSensitive: false,
+                      ).hasMatch(query);
+                  openWorkspace(
+                    context,
+                    CommunityScreen(
+                      copy: copy,
+                      initialKind: 'purchase',
+                      initialFilters: {
+                        'country': ?filter.country,
+                        'sector': ?filter.sector,
+                        if (productName) 'product': query,
+                      },
+                    ),
+                  );
+                },
+              ),
             if (!state.loading && !state.failed)
               Text(
                 copy.local(
@@ -599,8 +650,19 @@ class DirectoryWorkspace extends StatelessWidget {
                 onTap: state.next == null ? cubit.reload : cubit.loadMore,
               ),
             if (rows.isEmpty && !state.loading && !state.failed)
-              ContentPanel(children: [Text(copy.noResults)]),
-            if (!products && suppliers.length >= 2)
+              ContentPanel(
+                children: [
+                  Text(
+                    provider == null
+                        ? copy.noResults
+                        : copy.local(
+                            'No published providers match these filters.',
+                            'لا يوجد مقدمو خدمة منشورون يطابقون هذه المرشحات.',
+                          ),
+                  ),
+                ],
+              ),
+            if (provider == null && !products && suppliers.length >= 2)
               WorkspaceLink(
                 label: copy.local('Compare suppliers', 'قارن الموردين'),
                 onTap: () => openWorkspace(
@@ -628,21 +690,22 @@ class DirectoryWorkspace extends StatelessWidget {
                 SavedWorkspace(copy: copy, workspace: workspace),
               ),
             ),
-            if (live)
+            if (live && provider == null)
               Text(
                 copy.local(
                   'Directory listings describe published profiles. Independently reviewed trade evidence and national statistics are available in Global Trade Explorer.',
                   'تعرض نتائج الدليل الملفات المنشورة. تتوفر الأدلة التجارية المراجعة بشكل مستقل والإحصاءات الوطنية في مستكشف التجارة العالمية.',
                 ),
               ),
-            TradeExplorerLinks(
-              copy: copy,
-              flow: exporter == null
-                  ? null
-                  : exporter!
-                  ? TradeFlow.export
-                  : TradeFlow.import,
-            ),
+            if (provider == null)
+              TradeExplorerLinks(
+                copy: copy,
+                flow: exporter == null
+                    ? null
+                    : exporter!
+                    ? TradeFlow.export
+                    : TradeFlow.import,
+              ),
           ],
         );
       },
@@ -734,6 +797,33 @@ class DirectoryWorkspace extends StatelessWidget {
             .toList(),
         actions: [
           SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
+          if ((providerCategory?.id == 'CAT-12' ||
+                  providerCategory?.id == 'CAT-17') &&
+              company.id != null &&
+              company.trustStatus != CompanyTrustStatus.sample)
+            Builder(
+              builder: (context) => WorkspaceLink(
+                icon: Icons.request_quote_outlined,
+                label: copy.local(
+                  'Prepare freight quotation draft',
+                  'جهّز مسودة طلب عرض سعر للشحن',
+                ),
+                onTap: () => openWorkspace(
+                  context,
+                  QuoteWorkspace(
+                    copy: copy,
+                    workspace: workspace,
+                    recipient: (
+                      id: company.id!,
+                      name: copy.local(
+                        company.name,
+                        company.nameAr ?? company.name,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
         onProduct: context.read<SearchRepository?>() == null
             ? null

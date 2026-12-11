@@ -19,6 +19,8 @@ typedef EditFreightDraft =
       String? leopard,
     );
 
+typedef DirectoryFreightRecipient = ({String id, String name});
+
 class FreightTracker extends StatelessWidget {
   const FreightTracker({
     super.key,
@@ -26,12 +28,14 @@ class FreightTracker extends StatelessWidget {
     required this.edit,
     this.draft,
     this.leopard,
+    this.recipient,
   });
 
   final AppCopy copy;
   final EditFreightDraft edit;
   final QuoteDraft? draft;
   final String? leopard;
+  final DirectoryFreightRecipient? recipient;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -71,6 +75,7 @@ class FreightTracker extends StatelessWidget {
                       edit: edit,
                       draft: draft,
                       leopard: leopard,
+                      recipient: recipient,
                     ),
                   ),
                 ),
@@ -129,6 +134,7 @@ class _FreightScope extends StatelessWidget {
     required this.edit,
     this.draft,
     this.leopard,
+    this.recipient,
   });
 
   final AppCopy copy;
@@ -137,6 +143,7 @@ class _FreightScope extends StatelessWidget {
   final EditFreightDraft edit;
   final QuoteDraft? draft;
   final String? leopard;
+  final DirectoryFreightRecipient? recipient;
 
   String get path => 'organizations/$org/freight';
 
@@ -171,7 +178,7 @@ class _FreightScope extends StatelessWidget {
                   if (!context.mounted) return;
                   final id = cubit.state.data['id'];
                   if (id is String) {
-                    await _open(context, id);
+                    await _open(context, id, recipient: recipient);
                     if (context.mounted) await cubit.load(path);
                   }
                 },
@@ -208,7 +215,11 @@ class _FreightScope extends StatelessWidget {
     ),
   );
 
-  Future<void> _open(BuildContext context, String id) => openWorkspace(
+  Future<void> _open(
+    BuildContext context,
+    String id, {
+    DirectoryFreightRecipient? recipient,
+  }) => openWorkspace(
     context,
     BlocProvider(
       create: (context) =>
@@ -219,6 +230,7 @@ class _FreightScope extends StatelessWidget {
         path: '$path/$id',
         canWrite: canWrite,
         edit: edit,
+        recipient: recipient,
       ),
     ),
   );
@@ -240,12 +252,14 @@ class _RequestDetail extends StatelessWidget {
     required this.path,
     required this.canWrite,
     required this.edit,
+    this.recipient,
   });
   final AppCopy copy;
   final String org;
   final String path;
   final bool canWrite;
   final EditFreightDraft edit;
+  final DirectoryFreightRecipient? recipient;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<FreightCubit, FreightState>(
@@ -341,10 +355,13 @@ class _RequestDetail extends StatelessWidget {
               if (status == 'draft')
                 FilledButton(
                   onPressed: () async {
-                    final fields = await _prompt(
-                      context,
-                      leopard == null ? 'invite' : 'consent',
-                    );
+                    final selected = recipient;
+                    final fields = await (selected != null && leopard == null
+                        ? _confirmRecipient(context, selected)
+                        : _prompt(
+                            context,
+                            leopard == null ? 'invite' : 'consent',
+                          ));
                     if (!context.mounted || fields == null) return;
                     await cubit.write('$path/submit', {
                       'revision': data['revision'],
@@ -442,6 +459,35 @@ class _RequestDetail extends StatelessWidget {
         '${copy.local('Valid until', 'صالح حتى')} ${(row['validUntil'] as String).split('T').first}',
       ),
     ],
+  );
+
+  Future<FreightRecord?> _confirmRecipient(
+    BuildContext context,
+    DirectoryFreightRecipient selected,
+  ) => showDialog<FreightRecord>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(
+        copy.local('Confirm request submission', 'تأكيد إرسال الطلب'),
+      ),
+      content: Text(
+        copy.local(
+          'Share this freight request with ${selected.name}? Your organization and this provider can view it.',
+          'هل تريد مشاركة طلب الشحن مع ${selected.name}؟ يمكن لمؤسستك وهذا المزود الاطلاع عليه.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(copy.local('Cancel', 'إلغاء')),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(context, {'providerCompanyId': selected.id}),
+          child: Text(copy.local('Confirm', 'تأكيد')),
+        ),
+      ],
+    ),
   );
 
   Future<FreightRecord?> _prompt(BuildContext context, String action) =>
