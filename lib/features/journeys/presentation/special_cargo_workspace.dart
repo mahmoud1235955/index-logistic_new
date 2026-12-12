@@ -6,10 +6,13 @@ import '../../dangerous_goods/presentation/dg_hub.dart';
 import '../../trade/domain/shipment.dart';
 import '../../trade/presentation/trade_screen.dart';
 import '../../trade/presentation/verified_provider_screen.dart';
+import '../domain/commercial_models.dart';
+import '../domain/local_workspace.dart';
 import '../domain/logistics_tools.dart';
 import 'closure_widgets.dart';
 import 'container_planner.dart';
 import 'package_editor.dart';
+import 'quote_workspace.dart';
 import 'workspace_widgets.dart';
 
 enum _Temperature { chilled, frozen }
@@ -158,8 +161,9 @@ class ColdChainWorkspace extends StatelessWidget {
 }
 
 class SpecialCargoWorkspace extends StatelessWidget {
-  const SpecialCargoWorkspace({super.key, required this.copy});
+  const SpecialCargoWorkspace({super.key, required this.copy, this.workspace});
   final AppCopy copy;
+  final LocalWorkspace? workspace;
 
   String _label(_Special value) => switch (value) {
     _Special.oversized => copy.local('Oversized cargo', 'بضاعة زائدة الأبعاد'),
@@ -270,6 +274,24 @@ class SpecialCargoWorkspace extends StatelessWidget {
           label: copy.local('Freight estimate', 'تقدير الشحن'),
           onTap: () => openTrade(context, copy, TradeMode.freight),
         ),
+        if (workspace case final session?)
+          WorkspaceLink(
+            label: copy.local(
+              'Prepare freight quotation draft',
+              'جهّز مسودة طلب عرض سعر للشحن',
+            ),
+            onTap: () => openWorkspace(
+              context,
+              QuoteWorkspace(
+                copy: copy,
+                workspace: session,
+                savedDraft: QuoteDraft(
+                  fields: {QuoteField.cargo: state.value('cargo')},
+                  packages: state.packages,
+                ),
+              ),
+            ),
+          ),
       ],
     ),
   );

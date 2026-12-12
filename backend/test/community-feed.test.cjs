@@ -52,6 +52,23 @@ test('contact updates create generic in-app notices without external delivery', 
 const id = '00000000-0000-4000-8000-000000000001';
 const date = new Date('2026-01-01Z');
 
+test('job work-mode filtering scopes the feed and cursor without exposing importer posts', async () => {
+  const seen = [];
+  const service = new CommunityService({ communityPost: {
+    findFirst: async args => { seen.push(args.where.AND[0]); return { id, createdAt: date }; },
+    findMany: async args => { seen.push(args.where.AND[0]); return []; },
+  } }, {});
+  await service.posts({ kind: 'job', workMode: 'remote', after: id });
+  for (const filter of seen) {
+    assert.equal(filter.kind, 'job');
+    assert.equal(filter.workMode, 'remote');
+    const profile = filter.organization.OR[1].commercialProfile.is;
+    assert.equal(profile.role.not, 'importer');
+    assert.deepEqual(profile.OR, [{ secondaryRole: null }, { secondaryRole: { not: 'importer' } }]);
+  }
+  await assert.rejects(service.posts({ kind: 'purchase', workMode: 'remote' }));
+});
+
 test('community feed uses scoped chronological pagination and redacts protected importers', async () => {
   const seen = [];
   const service = new CommunityService({ communityPost: {

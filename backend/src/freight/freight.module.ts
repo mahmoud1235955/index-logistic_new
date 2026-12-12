@@ -31,7 +31,7 @@ const draft = z.strictObject({
     cargo: text(250).optional(), equipment: text(120).optional(), handling: text(250).optional(),
   }),
   packages: z.array(draftPackage).max(20),
-  services: z.array(z.enum(['pickup', 'clearance', 'insurance', 'storage', 'delivery'])).max(5),
+  services: z.array(z.enum(['pickup', 'clearance', 'insurance', 'storage', 'delivery', 'inspection', 'packaging'])).max(7),
 });
 const requestVersion = z.number().int().positive();
 const leopardService = z.enum(['sea', 'air', 'road', 'customs', 'logistics', 'trade', 'feed']);
@@ -151,12 +151,20 @@ export class FreightService {
       let providerIds = input.providerIds;
       if (input.providerCompanyId) {
         if (row.leopardService) fail(400, 'LEOPARD_CONSENT_REQUIRED');
+        const { mode, services } = parse(draft, row.payload);
+        const categories = mode === 'road'
+          ? ['CAT-12', 'CAT-17', 'CAT-08', 'CAT-11']
+          : ['CAT-12', 'CAT-17'];
+        if (services.includes('insurance')) categories.push('CAT-04');
+        if (services.includes('inspection')) categories.push('CAT-05');
+        if (services.includes('storage')) categories.push('CAT-07');
+        if (services.includes('packaging')) categories.push('CAT-18');
         const provider = await tx.company.findFirst({
           where: {
             AND: [publicCompanyEligibility],
             id: input.providerCompanyId,
             organizationId: { not: org },
-            categories: { some: { id: { in: ['CAT-12', 'CAT-17'] }, published: true } },
+            categories: { some: { id: { in: categories }, published: true } },
             organization: { memberships: { some: {
               role: { not: 'member' },
               user: { accountType: 'serviceProvider', emailVerifiedAt: { not: null } },

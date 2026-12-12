@@ -15,7 +15,15 @@ typedef LocalReport = ({String id, String subject, ReportReason reason});
 
 enum FreightMode { sea, air, road }
 
-enum FreightService { pickup, clearance, insurance, storage, delivery }
+enum FreightService {
+  pickup,
+  clearance,
+  insurance,
+  storage,
+  delivery,
+  inspection,
+  packaging,
+}
 
 enum QuoteField { origin, destination, readyDate, cargo, equipment, handling }
 

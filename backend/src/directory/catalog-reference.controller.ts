@@ -25,6 +25,8 @@ const safeUrl = text(550).refine(value => {
 });
 const scopeInput = z.partialRecord(scopeField, text(100)).transform(scope =>
   Object.fromEntries(Object.entries(scope).map(([key, value]) => [key, normalize(value)])));
+const advisorScope = (scope: Record<string, string>) =>
+  /^[a-z]{2}$/.test(scope.country ?? '') && !!scope.product && !!scope.service;
 const date = z.iso.date().transform(value => new Date(value + 'T00:00:00.000Z'));
 const today = () => new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
 const syntheticAllowed = () => process.env.NODE_ENV === 'test' && process.env.INDEX_FUNCTIONAL_TEST === '1';
@@ -36,7 +38,9 @@ const rowSchema = z.strictObject({
 }).refine(row => row.effectiveFrom <= row.effectiveThrough, { path: ['effectiveThrough'] })
   .refine(row => row.accessedOn <= today(), { path: ['accessedOn'] })
   .refine(row => !row.synthetic || syntheticAllowed(), { path: ['synthetic'] })
-  .refine(row => row.categoryId !== 'CAT-19' || !!row.scope.country && !!row.scope.service, { path: ['scope'] });
+  .refine(row => row.categoryId !== 'CAT-19' || !!row.scope.country && !!row.scope.service, { path: ['scope'] })
+  .refine(row => row.categoryId !== 'CAT-20' || advisorScope(row.scope), { path: ['scope'] })
+  .refine(row => row.categoryId !== 'CAT-15' || z.iso.date().safeParse(row.scope.date).success, { path: ['scope', 'date'] });
 
 const columns = [
   'categoryId', 'slug', 'edition', 'titleEn', 'titleAr', 'summaryEn', 'summaryAr', 'scope',
@@ -82,11 +86,15 @@ export class CatalogReferenceController {
     const input = parse(z.strictObject({ category: categories, scope: z.string().optional(), ...pageInput }), raw);
     const day = today();
     const scope = readScope(input.scope);
+    if (input.category === 'CAT-20' && !advisorScope(scope)) return { data: [], nextCursor: null };
+    if (input.category === 'CAT-15' && scope.date && !z.iso.date().safeParse(scope.date).success) {
+      fail(400, 'INVALID_INPUT');
+    }
     const rows = await this.db.catalogReference.findMany({
       where: {
         categoryId: input.category, category: { published: true }, status: 'approved',
         reviewedAt: { lte: new Date() }, effectiveFrom: { lte: day }, effectiveThrough: { gte: day },
-        ...(syntheticAllowed() ? {} : { synthetic: false }),
+        ...(syntheticAllowed() && input.category !== 'CAT-20' ? {} : { synthetic: false }),
         id: input.after ? { gt: input.after } : undefined,
         AND: Object.entries(scope).map(([key, value]) => ({ scope: { path: [key], equals: value } })),
       },

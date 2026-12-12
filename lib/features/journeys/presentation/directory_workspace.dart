@@ -16,6 +16,7 @@ import '../../directory/presentation/company_details_screen.dart';
 import '../../directory/presentation/company_directory_facts.dart';
 import '../../home/domain/sector.dart';
 import '../../search/domain/search_repository.dart';
+import '../domain/commercial_models.dart';
 import '../domain/local_workspace.dart';
 import 'quote_workspace.dart';
 import 'global_trade_explorer.dart';
@@ -780,6 +781,15 @@ class DirectoryWorkspace extends StatelessWidget {
   }
 
   void _company(BuildContext context, Company company) {
+    final categoryId = providerCategory?.id;
+    final roadProvider = categoryId == 'CAT-08' || categoryId == 'CAT-11';
+    final service = switch (categoryId) {
+      'CAT-04' => FreightService.insurance,
+      'CAT-05' => FreightService.inspection,
+      'CAT-07' => FreightService.storage,
+      'CAT-18' => FreightService.packaging,
+      _ => null,
+    };
     final item = (
       kind: SavedKind.company,
       id: company.id ?? company.name,
@@ -797,8 +807,10 @@ class DirectoryWorkspace extends StatelessWidget {
             .toList(),
         actions: [
           SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
-          if ((providerCategory?.id == 'CAT-12' ||
-                  providerCategory?.id == 'CAT-17') &&
+          if ((roadProvider ||
+                  service != null ||
+                  categoryId == 'CAT-12' ||
+                  categoryId == 'CAT-17') &&
               company.id != null &&
               company.trustStatus != CompanyTrustStatus.sample)
             Builder(
@@ -813,6 +825,12 @@ class DirectoryWorkspace extends StatelessWidget {
                   QuoteWorkspace(
                     copy: copy,
                     workspace: workspace,
+                    savedDraft: service != null
+                        ? QuoteDraft(services: {service})
+                        : roadProvider &&
+                              workspace.state.quote?.mode != FreightMode.road
+                        ? QuoteDraft(mode: FreightMode.road)
+                        : null,
                     recipient: (
                       id: company.id!,
                       name: copy.local(

@@ -539,5 +539,7 @@ class QuoteWorkspace extends StatelessWidget {
     FreightService.insurance => copy.local('Insurance', 'التأمين'),
     FreightService.storage => copy.local('Storage', 'التخزين'),
     FreightService.delivery => copy.local('Delivery', 'التوصيل'),
+    FreightService.inspection => copy.local('Cargo inspection', 'فحص البضائع'),
+    FreightService.packaging => copy.local('Cargo packaging', 'تعبئة البضائع'),
   };
 }

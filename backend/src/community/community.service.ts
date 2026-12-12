@@ -14,6 +14,7 @@ import { approvedImporter, bindCommercialPair, chatAccess, commercialRole, conta
 
 const version = 'm3-local-v1';
 const kind = z.enum(['offer', 'purchase', 'freight', 'opportunity', 'insight', 'question', 'job']);
+const workMode = z.enum(['onsite', 'remote', 'hybrid']);
 const country = z.string().regex(/^[A-Z]{2}$/);
 const sector = z.string().regex(/^SEC-0[1-8]$/);
 const tradeDirection = z.enum(['import', 'export']);
@@ -25,7 +26,7 @@ const postInput = z.strictObject({
   countryCode: country.optional(), sectorId: sector.optional(),
   tradeDirection: tradeDirection.optional(),
   quantity: z.string().regex(/^(?:[1-9]\d{0,11}(?:\.\d{1,4})?|0\.\d{1,4})$/).refine(v => Number(v) > 0).optional(),
-  unit: text(25).optional(), workMode: z.enum(['onsite', 'remote', 'hybrid']).optional(),
+  unit: text(25).optional(), workMode: workMode.optional(),
   expiresAt: expiry.optional(),
 }).refine(v => (!v.tradeDirection || (v.kind === 'purchase' && !!v.product && !!v.countryCode && !!v.quantity)) &&
   Boolean(v.quantity) === Boolean(v.unit) && (v.kind === 'job') === Boolean(v.workMode) &&
@@ -115,14 +116,16 @@ export class CommunityService {
 
   async posts(raw: unknown) {
     const input = parse(z.strictObject({ kind: kind.optional(), country: country.optional(), sector: sector.optional(),
-      tradeDirection: tradeDirection.optional(), product: text(120).optional(), after: uuid.optional(), post: uuid.optional() }), raw);
+      tradeDirection: tradeDirection.optional(), product: text(120).optional(), workMode: workMode.optional(),
+      after: uuid.optional(), post: uuid.optional() }).refine(value => !value.workMode || value.kind === 'job'), raw);
     const { kind: type, country: whereCountry, sector: whereSector, product, after } = input;
     const matches = product ? product.replace(/[\\%_]/g, '\\$&') : undefined;
     const eligible = {
       ...visible(), kind: type, countryCode: whereCountry, sectorId: whereSector, tradeDirection: input.tradeDirection,
       id: input.post,
       product: matches ? { contains: matches, mode: 'insensitive' } : undefined,
-      organization: matches ? publicCompanyEligibility.organization : undefined,
+      workMode: input.workMode,
+      organization: matches || input.workMode ? publicCompanyEligibility.organization : undefined,
     } satisfies Prisma.CommunityPostWhereInput;
     const cursor = after ? await this.db.communityPost.findFirst({
       where: { AND: [eligible, { id: after }] }, select: { id: true, createdAt: true },

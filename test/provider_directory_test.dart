@@ -9,12 +9,25 @@ import 'package:index_logistic/core/localization/app_copy.dart';
 import 'package:index_logistic/features/catalog/data/local_category_repository.dart';
 import 'package:index_logistic/features/directory/data/http_directory_repository.dart';
 import 'package:index_logistic/features/directory/domain/directory_repository.dart';
+import 'package:index_logistic/features/journeys/domain/commercial_models.dart';
 import 'package:index_logistic/features/journeys/domain/local_workspace.dart';
 import 'package:index_logistic/features/journeys/presentation/category_workspace.dart';
 import 'package:index_logistic/features/journeys/presentation/quote_workspace.dart';
 
 void main() {
-  for (final id in ['CAT-12', 'CAT-17']) {
+  const specialists = {
+    'CAT-04': FreightService.insurance,
+    'CAT-05': FreightService.inspection,
+    'CAT-07': FreightService.storage,
+    'CAT-18': FreightService.packaging,
+  };
+  for (final id in [
+    'CAT-08',
+    'CAT-11',
+    'CAT-12',
+    'CAT-17',
+    ...specialists.keys,
+  ]) {
     testWidgets(
       '$id scopes provider queries and opens an authorized draft path',
       (tester) async {
@@ -139,13 +152,16 @@ void main() {
         await tester.ensureVisible(draft);
         await tester.tap(draft);
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<QuoteWorkspace>(find.byType(QuoteWorkspace))
-              .recipient
-              ?.name,
-          'Eligible provider',
+        final quote = tester.widget<QuoteWorkspace>(
+          find.byType(QuoteWorkspace),
         );
+        expect(quote.recipient?.name, 'Eligible provider');
+        if (id == 'CAT-08' || id == 'CAT-11') {
+          expect(quote.savedDraft?.mode, FreightMode.road);
+        }
+        if (specialists[id] case final service?) {
+          expect(quote.savedDraft?.services, {service});
+        }
       },
     );
   }

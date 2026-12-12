@@ -26,6 +26,26 @@ The following changes passed local checks. Keep the deployed classifications in 
 
 The staging upgrade uses two additive migrations. The release helper backs up the existing web assets, Nginx configuration and database, and records the previous API image for rollback. The seven-day session observation still requires a dedicated synthetic browser session and a recorded issuance event.
 
+### 12 December 2026 follow-up
+
+- CAT-08 and CAT-11 can start a road quotation draft from a provider profile. Directory-selected carriers remain subject to public company eligibility, verified provider membership and explicit recipient confirmation. The backend rejects road-only companies for air and sea drafts.
+- CAT-29 links to the organization-scoped freight tracker and its existing Leopard shipment details. CAT-32 links directly to the public Community purchase feed alongside export opportunities.
+- Six targeted Flutter tests and the road-carrier backend regression passed locally. Reviewed route and carrier records, general carrier tracking feeds, and deployed acceptance remain open.
+
+### Specialist and job workflows
+
+- CAT-04, CAT-05, CAT-07 and CAT-18 now open service-specific freight drafts from eligible provider profiles. Submission uses the existing explicit recipient confirmation and requires the corresponding service in the draft.
+- CAT-22 connects special cargo preparation to the existing freight draft, carrying the cargo description and package groups. Permit decisions still require authorized jurisdictional evidence.
+- CAT-24 filters the live jobs feed by on-site, remote or hybrid work mode. The same filter scopes pagination, and protected importer profiles are excluded from filtered results.
+
+### Support, representation, events and learning
+
+- CAT-06, CAT-14 and CAT-15 use category-scoped published company discovery and the existing consent-based inquiry flow. CAT-14 adds service scope to its territory and source filters. CAT-15 validates the exact event date independently of the publication window.
+- CAT-20 requires an exact jurisdiction, product and service match. It returns current, approved, non-synthetic source references only and shows an unsupported state for unmatched scopes.
+- CAT-35 links its reviewed library to a dedicated category-scoped consulting provider search. The existing inquiry and messaging permissions apply.
+
+These workflows await reviewed listings and source material where applicable. The existing acceptance classifications continue to reflect deployed evidence.
+
 The supplier received 403 from billing administration and moderation. A real synthetic importer organization and protected company profile returned 404 to the supplier. The public importer category returned zero rows and cross-organization Leopard access returned 404. Existing staff MFA was not reenrolled or changed. Supplier rotation and the Mailpit lifecycle remain accepted on the owner-confirmed helper evidence.
 
 Key request IDs are recorded here for correlation:

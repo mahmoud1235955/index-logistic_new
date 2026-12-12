@@ -12,6 +12,37 @@ const csv = rows => ({
   buffer: Buffer.from([columns, ...rows.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(','))].join('\n')),
 });
 
+test('advisor requires exact scope and serves only current reviewed non-synthetic references', async () => {
+  const queries = [];
+  const controller = new CatalogReferenceController({
+    catalogReference: { findMany: async query => { queries.push(query); return []; } },
+  }, {});
+  const category = 'CAT-20';
+  assert.deepEqual(await controller.browse({ category, scope: '{"country":"EG"}' }),
+    { data: [], nextCursor: null });
+  assert.equal(queries.length, 0);
+  await controller.browse({ category, scope: '{"country":" EG ","product":" Wheat ","service":"Export"}' });
+  const { where } = queries[0];
+  assert.equal(where.synthetic, false);
+  assert.equal(where.status, 'approved');
+  assert.ok(where.effectiveFrom.lte <= where.effectiveThrough.gte);
+  assert.deepEqual(where.AND, ['country:eg', 'product:wheat', 'service:export'].map(pair => {
+    const [field, value] = pair.split(':');
+    return { scope: { path: [field], equals: value } };
+  }));
+});
+
+test('event date filters require a valid ISO calendar date', async () => {
+  let where;
+  const controller = new CatalogReferenceController({
+    catalogReference: { findMany: async query => { where = query.where; return []; } },
+  }, {});
+  await assert.rejects(controller.browse({ category: 'CAT-15', scope: '{"date":"2026-02-30"}' }),
+    error => error.getStatus() === 400);
+  await controller.browse({ category: 'CAT-15', scope: '{"date":"2026-12-12"}' });
+  assert.deepEqual(where.AND, [{ scope: { path: ['date'], equals: '2026-12-12' } }]);
+});
+
 test('reference file preview and duplicate errors never publish or write; valid apply creates drafts', async () => {
   let inserts = [];
   const db = {

@@ -14,6 +14,12 @@ import '../domain/community_repository.dart';
 import 'community_media_screens.dart';
 import 'community_cubit.dart';
 
+String _workModeLabel(AppCopy copy, String value) => switch (value) {
+  'remote' => copy.local('Remote', 'عن بُعد'),
+  'hybrid' => copy.local('Hybrid', 'هجين'),
+  _ => copy.local('On-site', 'حضوري'),
+};
+
 const _kinds = [
   'offer',
   'purchase',
@@ -115,6 +121,7 @@ class _CommunityViewState extends State<_CommunityView> {
       _sector = TextEditingController(),
       _message = TextEditingController();
   String? _kind;
+  String? _jobWorkMode;
   final _savedPosts = <String>{};
   final _mutedPosts = <String>{};
   final _followedSectors = <String>{};
@@ -137,6 +144,7 @@ class _CommunityViewState extends State<_CommunityView> {
   void initState() {
     super.initState();
     _kind = widget.initialKind;
+    _jobWorkMode = widget.initialFilters['workMode'];
     _product.text = widget.initialFilters['product'] ?? '';
     _country.text = widget.initialFilters['country'] ?? '';
     _sector.text = widget.initialFilters['sector'] ?? '';
@@ -606,14 +614,25 @@ class _CommunityViewState extends State<_CommunityView> {
             label: (value) => _kindLabel(copy, value),
             onChanged: (value) => setState(() => _kind = value),
           ),
-        TextField(
-          controller: _product,
-          maxLength: 120,
-          decoration: InputDecoration(
-            labelText: copy.local('Product', 'المنتج'),
-            counterText: '',
+        if (_kind == 'job')
+          WorkspaceSelect(
+            title: copy.local('Work mode', 'نمط العمل'),
+            options: const ['onsite', 'remote', 'hybrid'],
+            selected: _jobWorkMode,
+            copy: copy,
+            canClear: true,
+            label: (value) => _workModeLabel(copy, value),
+            onChanged: (value) => setState(() => _jobWorkMode = value),
+          )
+        else
+          TextField(
+            controller: _product,
+            maxLength: 120,
+            decoration: InputDecoration(
+              labelText: copy.local('Product', 'المنتج'),
+              counterText: '',
+            ),
           ),
-        ),
         TextField(
           controller: _country,
           maxLength: 2,
@@ -645,7 +664,8 @@ class _CommunityViewState extends State<_CommunityView> {
                       case final String direction)
                     'tradeDirection': direction,
                   'kind': ?_kind,
-                  if (_product.text.trim().isNotEmpty)
+                  if (_kind == 'job') 'workMode': ?_jobWorkMode,
+                  if (_kind != 'job' && _product.text.trim().isNotEmpty)
                     'product': _product.text.trim(),
                   if (_country.text.trim().isNotEmpty)
                     'country': _country.text.trim().toUpperCase(),
@@ -1241,11 +1261,7 @@ class _PostFormState extends State<_PostForm> {
                   options: const ['onsite', 'remote', 'hybrid'],
                   selected: _workMode,
                   copy: copy,
-                  label: (value) => switch (value) {
-                    'remote' => copy.local('Remote', 'عن بُعد'),
-                    'hybrid' => copy.local('Hybrid', 'هجين'),
-                    _ => copy.local('On-site', 'حضوري'),
-                  },
+                  label: (value) => _workModeLabel(copy, value),
                   onChanged: (value) {
                     if (value != null) setState(() => _workMode = value);
                   },

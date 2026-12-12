@@ -11,6 +11,8 @@ Enter scope as a JSON object, such as `{"country":"eg","service":"clearance"}`. 
 
 Use synthetic fixtures in functional staging. Publishing genuine commercial or regulatory records requires authorized material and independent review. The current import and review endpoints are enabled outside production environments. Production authoring remains gated.
 
+CAT-15 entries use `scope.date` for the event date in `YYYY-MM-DD` format. Set the publication effective window separately. CAT-20 requires `scope.country` as a two-letter jurisdiction code and exact `scope.product` and `scope.service` values. The Advisor only serves current, independently approved, non-synthetic references for that scope.
+
 ## Calculator rules
 
 Use the [calculator rule template](templates/calculator-rule.csv) for CAT-03, CAT-27, CAT-30, CAT-31 and CAT-34. Supply the applicable rule kind, market or route scope, rule values and source metadata. The `scope` and `data` text cells contain JSON objects validated against the same schemas used by the calculator. Preview reports row numbers and validation fields. Apply writes valid files as drafts only.

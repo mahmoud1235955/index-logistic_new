@@ -6,11 +6,14 @@ import '../../../core/state/app_view_state.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../../core/widgets/app_state_panel.dart';
 import '../../catalog/domain/service_category.dart';
+import '../../community/domain/community_repository.dart';
 import '../../directory/domain/company.dart';
+import '../../directory/domain/directory_repository.dart';
 import '../../home/domain/sector.dart';
 import '../../trade/domain/shipment.dart';
 import '../../trade/presentation/trade_screen.dart';
 import '../domain/commercial_models.dart';
+import '../domain/freight_repository.dart';
 import '../domain/local_workspace.dart';
 import '../domain/reference_lookup.dart';
 import 'commercial_board.dart';
@@ -34,6 +37,7 @@ typedef CatalogWorkspace = ({
 const _providerCategories = {
   'CAT-04',
   'CAT-05',
+  'CAT-06',
   'CAT-07',
   'CAT-08',
   'CAT-09',
@@ -41,6 +45,7 @@ const _providerCategories = {
   'CAT-11',
   'CAT-12',
   'CAT-14',
+  'CAT-15',
   'CAT-17',
   'CAT-18',
 };
@@ -107,7 +112,7 @@ class CategoryWorkspaceEntry extends StatelessWidget {
         QuoteWorkspace(copy: copy, workspace: workspace.session),
       ),
       'CAT-32' => (
-        copy.local('Browse opportunity previews', 'تصفح معاينات الفرص'),
+        copy.local('Browse export opportunities', 'تصفح فرص التصدير'),
         CommercialBoard(
           copy: copy,
           workspace: workspace.session,
@@ -119,7 +124,7 @@ class CategoryWorkspaceEntry extends StatelessWidget {
           'Explore academy and advisory topics',
           'استكشف موضوعات الأكاديمية والاستشارات',
         ),
-        _Academy(copy: copy, category: category),
+        _Academy(copy: copy, category: category, workspace: workspace),
       ),
       _ when _scopes.containsKey(id) => (
         copy.local('Open category filters', 'افتح مرشحات القسم'),
@@ -143,10 +148,24 @@ class CategoryWorkspaceEntry extends StatelessWidget {
                   WorkspaceLink(
                     key: const ValueKey('category-provider-directory'),
                     icon: Icons.business_outlined,
-                    label: copy.local(
-                      'Browse service providers',
-                      'تصفح مقدمي الخدمة',
-                    ),
+                    label: switch (id) {
+                      'CAT-06' => copy.local(
+                        'Browse exporter support organizations',
+                        'تصفح جهات دعم المصدّرين',
+                      ),
+                      'CAT-14' => copy.local(
+                        'Browse commercial representatives',
+                        'تصفح الممثلين التجاريين',
+                      ),
+                      'CAT-15' => copy.local(
+                        'Browse event organizers',
+                        'تصفح منظّمي الفعاليات',
+                      ),
+                      _ => copy.local(
+                        'Browse service providers',
+                        'تصفح مقدمي الخدمة',
+                      ),
+                    },
                     onTap: () => openWorkspace(
                       context,
                       DirectoryWorkspace(
@@ -163,6 +182,49 @@ class CategoryWorkspaceEntry extends StatelessWidget {
                   label: label,
                   onTap: () => openWorkspace(context, page),
                 ),
+                if (id == 'CAT-22')
+                  WorkspaceLink(
+                    label: copy.local(
+                      'Prepare a special shipment',
+                      'جهّز شحنة خاصة',
+                    ),
+                    onTap: () => openWorkspace(
+                      context,
+                      SpecialCargoWorkspace(
+                        copy: copy,
+                        workspace: workspace.session,
+                      ),
+                    ),
+                  ),
+                if (id == 'CAT-32' &&
+                    context.read<CommunityRepository?>() != null)
+                  WorkspaceLink(
+                    key: const ValueKey('category-purchase-requests'),
+                    label: copy.local(
+                      'Browse purchase requests',
+                      'تصفح طلبات الشراء',
+                    ),
+                    onTap: () => openWorkspace(
+                      context,
+                      CommercialBoard(
+                        copy: copy,
+                        workspace: workspace.session,
+                        initialType: CommercialType.buying,
+                      ),
+                    ),
+                  ),
+                if (id == 'CAT-29' &&
+                    context.read<FreightRepository?>() != null)
+                  WorkspaceLink(
+                    key: const ValueKey('category-track-freight'),
+                    icon: Icons.location_searching,
+                    label: copy.local(
+                      'Track my freight requests',
+                      'تابع طلبات الشحن الخاصة بي',
+                    ),
+                    onTap: () =>
+                        QuoteWorkspace.track(context, copy, workspace.session),
+                  ),
               ],
             ),
           );
@@ -224,6 +286,7 @@ const _scopes = <String, List<ReferenceField>>{
   'CAT-14': [
     ReferenceField.country,
     ReferenceField.region,
+    ReferenceField.service,
     ReferenceField.source,
   ],
   'CAT-15': [
@@ -275,7 +338,16 @@ const _scopes = <String, List<ReferenceField>>{
   'CAT-29': [ReferenceField.carrier, ReferenceField.tracking],
 };
 
-enum _ReferenceStatus { initial, loading, unavailable, empty, error, loaded }
+enum _ReferenceStatus {
+  initial,
+  loading,
+  unavailable,
+  incomplete,
+  invalidDate,
+  empty,
+  error,
+  loaded,
+}
 
 typedef _LookupState = ({
   _ReferenceStatus status,
@@ -312,7 +384,35 @@ class _LookupCubit extends Cubit<_LookupState> {
       return;
     }
     final version = ++_version;
-    final inputs = state.inputs;
+    final inputs = {
+      for (final entry in state.inputs.entries)
+        if (entry.value.trim().isNotEmpty) entry.key: entry.value.trim(),
+    };
+    final country = inputs[ReferenceField.country] ?? '';
+    final enteredDate = inputs[ReferenceField.date];
+    final date = enteredDate == null ? null : DateTime.tryParse(enteredDate);
+    final validation = switch (category) {
+      'CAT-20'
+          when !RegExp(r'^[A-Za-z]{2}$').hasMatch(country) ||
+              !inputs.containsKey(ReferenceField.product) ||
+              !inputs.containsKey(ReferenceField.service) =>
+        _ReferenceStatus.incomplete,
+      'CAT-15'
+          when enteredDate != null &&
+              (date == null ||
+                  date.toIso8601String().substring(0, 10) != enteredDate) =>
+        _ReferenceStatus.invalidDate,
+      _ => null,
+    };
+    if (validation != null) {
+      emit((
+        status: validation,
+        records: const [],
+        inputs: state.inputs,
+        cursor: null,
+      ));
+      return;
+    }
     final cursor = more ? state.cursor : null;
     final previous = more ? state.records : const <ReferenceRecord>[];
     emit((
@@ -430,6 +530,29 @@ class ReferenceWorkspace extends StatelessWidget {
                 copy: copy,
                 onAction: () => cubit.lookup(more: state.cursor != null),
               ),
+              _ReferenceStatus.incomplete => Text(
+                copy.local(
+                  'Enter a two-letter jurisdiction code, product and service to check for reviewed guidance.',
+                  'أدخل رمز الاختصاص من حرفين والمنتج والخدمة للتحقق من توفر إرشادات مراجعة.',
+                ),
+              ),
+              _ReferenceStatus.invalidDate => Text(
+                copy.local(
+                  'Enter the event date as YYYY-MM-DD.',
+                  'أدخل تاريخ الفعالية بصيغة YYYY-MM-DD.',
+                ),
+              ),
+              _ReferenceStatus.empty when category.id == 'CAT-20' => ContentPanel(
+                title: copy.local('Scope unsupported', 'النطاق غير مدعوم'),
+                children: [
+                  Text(
+                    copy.local(
+                      'No active reviewed guidance matches this jurisdiction, product and service.',
+                      'لا توجد إرشادات مراجعة وسارية تطابق هذا الاختصاص والمنتج والخدمة.',
+                    ),
+                  ),
+                ],
+              ),
               _ReferenceStatus.empty => AppStatePanel(
                 state: AppViewState.empty,
                 copy: copy,
@@ -476,7 +599,10 @@ class ReferenceWorkspace extends StatelessWidget {
                   ),
                   if (category.id == 'CAT-19')
                     WorkspaceLink(
-                      label: copy.local('Check applicable landed-cost rules', 'تحقق من قواعد التكلفة الواصلة'),
+                      label: copy.local(
+                        'Check applicable landed-cost rules',
+                        'تحقق من قواعد التكلفة الواصلة',
+                      ),
                       icon: Icons.calculate_outlined,
                       onTap: () => openTrade(context, copy, TradeMode.landed),
                     ),
@@ -557,9 +683,14 @@ class ReferenceWorkspace extends StatelessWidget {
 }
 
 class _Academy extends StatelessWidget {
-  const _Academy({required this.copy, required this.category});
+  const _Academy({
+    required this.copy,
+    required this.category,
+    required this.workspace,
+  });
   final AppCopy copy;
   final ServiceCategory category;
+  final CatalogWorkspace workspace;
 
   @override
   Widget build(BuildContext context) => WorkspacePage(
@@ -604,16 +735,23 @@ class _Academy extends StatelessWidget {
         ),
       ])
         ContentPanel(title: title, children: [Text(body)]),
-      WorkspaceLink(
-        label: copy.local(
-          'Consulting services preview',
-          'معاينة الخدمات الاستشارية',
+      if (context.read<DirectoryRepository?>() != null)
+        WorkspaceLink(
+          label: copy.local(
+            'Find consulting providers',
+            'ابحث عن مقدمي الاستشارات',
+          ),
+          onTap: () => openWorkspace(
+            context,
+            DirectoryWorkspace(
+              copy: copy,
+              workspace: workspace.session,
+              sectors: workspace.sectors,
+              companies: workspace.companies,
+              providerCategory: category,
+            ),
+          ),
         ),
-        onTap: () => openWorkspace(
-          context,
-          JobsWorkspace(copy: copy, area: JobArea.consulting),
-        ),
-      ),
       WorkspaceLink(
         label: copy.local(
           'Walkthrough and glossary',
