@@ -1,10 +1,11 @@
+import { AuthEmailOutbox } from './auth-email-outbox';
 import { Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database';
 import { functionalMailbox, functionalTesting } from '../config';
 import type { EmailPurpose } from '../generated/prisma/client';
 import { digest, expiresIn, fail, issueToken, matchesPassword, passwordHash } from './security';
 import { StaffMfa, hasStaffRole, staffFlags, staffMfaValid } from './staff-mfa';
-import { sendLocalChallenge } from './challenge-mail';
+import { productionChallengeDelivery, sendLocalChallenge } from './challenge-mail';
 
 export const publicProfile = { id: true, email: true, name: true, accountType: true } as const;
 const activeFor = 10 * 60;
@@ -18,16 +19,29 @@ function sessionTokens() {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly unknownPassword = passwordHash(issueToken());
-  constructor(private readonly db: Database, private readonly staffMfa: StaffMfa) {}
+  constructor(private readonly db: Database, private readonly staffMfa: StaffMfa, private readonly outbox: AuthEmailOutbox) {}
 
-  private requireChallengeDelivery() {
-    // This gate is checked before consulting any account or creating data.
-    if (process.env.NODE_ENV === 'production' || (functionalTesting() && !functionalMailbox())) fail(503, 'EMAIL_UNAVAILABLE');
+  private async challengeDelivery() {
+    if (process.env.NODE_ENV === 'production') {
+      if (process.env.M6_PRODUCTION_AUTH_EMAIL !== '1') fail(503, 'EMAIL_UNAVAILABLE');
+      await productionChallengeDelivery(process.env).catch(() => fail(503, 'EMAIL_UNAVAILABLE'));
+      return null;
+    }
+    if (functionalTesting() && !functionalMailbox()) fail(503, 'EMAIL_UNAVAILABLE');
+    return sendLocalChallenge;
   }
 
   async register(input: { email: string; name: string; password: string }) {
-    this.requireChallengeDelivery();
+    const deliver = await this.challengeDelivery();
     const encoded = await passwordHash(input.password);
+    if (!deliver) {
+      const existing = await this.db.user.findUnique({ where: { email: input.email }, select: { passwordHash: true } });
+      const previousHash = existing?.passwordHash ?? await this.unknownPassword;
+      const matches = await matchesPassword(previousHash, input.password);
+      await this.outbox.enqueue({ email: input.email, name: input.name, purpose: 'verification', passwordHash: encoded,
+        matchedFingerprint: existing && matches ? digest(previousHash) : undefined });
+      return;
+    }
     const user = await this.db.user.upsert({
       where: { email: input.email },
       create: { email: input.email, name: input.name, passwordHash: encoded },
@@ -35,11 +49,12 @@ export class AuthService {
       select: { id: true, passwordHash: true, emailVerifiedAt: true },
     });
     if (!user.emailVerifiedAt && await matchesPassword(user.passwordHash, input.password)) {
-      await this.sendChallenge(user.id, input.email, 'verification');
+      await this.sendChallenge(user.id, input.email, 'verification', deliver);
     }
   }
 
-  private async sendChallenge(userId: string, recipient: string, purpose: EmailPurpose) {
+  private async sendChallenge(userId: string, recipient: string, purpose: EmailPurpose,
+    deliver: typeof sendLocalChallenge) {
     const code = issueToken();
     const challenge = { hash: digest(code), expiresAt: expiresIn(purpose === 'reset' ? 900 : 3600) };
     await this.db.emailChallenge.upsert({
@@ -48,7 +63,7 @@ export class AuthService {
       update: challenge,
     });
     try {
-      await sendLocalChallenge({
+      await deliver({
         to: recipient,
         subject: purpose === 'reset' ? 'Index Logistics password reset' : 'Verify your Index Logistics email',
         text: `Paste this code into Index Logistics: ${code}`,
@@ -56,7 +71,7 @@ export class AuthService {
     } catch {
       await this.db.emailChallenge.deleteMany({ where: { hash: challenge.hash } });
       // Keep acknowledgement independent of the existence or state of an account.
-      this.logger.warn('Local mailbox did not acknowledge an authentication challenge');
+      this.logger.warn('Email transport did not acknowledge an authentication challenge');
     }
   }
 
@@ -155,9 +170,13 @@ export class AuthService {
   }
 
   async requestReset(email: string) {
-    this.requireChallengeDelivery();
+    const deliver = await this.challengeDelivery();
+    if (!deliver) {
+      await this.outbox.enqueue({ email, purpose: 'reset' });
+      return;
+    }
     const user = await this.db.user.findUnique({ where: { email }, select: { id: true } });
-    if (user) await this.sendChallenge(user.id, email, 'reset');
+    if (user) await this.sendChallenge(user.id, email, 'reset', deliver);
   }
 
   async reset(code: string, password: string) {

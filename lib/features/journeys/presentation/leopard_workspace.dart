@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -72,14 +73,15 @@ class LeopardWorkspace extends StatelessWidget {
               ),
             ),
           ),
-          WorkspaceLink(
-            icon: Icons.grass,
-            label: copy.local('Forage Platform', 'منصة الأعلاف'),
-            onTap: () => openWorkspace(
-              context,
-              _FeedWorkspace(copy: copy, workspace: workspace),
+          if (!kReleaseMode || context.read<TradeExplorerRepository?>() != null)
+            WorkspaceLink(
+              icon: Icons.grass,
+              label: copy.local('Forage Platform', 'منصة الأعلاف'),
+              onTap: () => openWorkspace(
+                context,
+                _FeedWorkspace(copy: copy, workspace: workspace),
+              ),
             ),
-          ),
           WorkspaceLink(
             icon: Icons.handshake_outlined,
             label: commercialTypeLabel(copy, CommercialType.opportunity),

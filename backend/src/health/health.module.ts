@@ -8,6 +8,7 @@ import { errorDiagnostics } from './database-diagnostics';
 @Controller('health')
 class HealthController {
   private readonly logger = new Logger(HealthController.name);
+  private unavailable = false;
 
   constructor(private readonly database: Database) {}
 
@@ -32,10 +33,17 @@ class HealthController {
                EXISTS (SELECT 1 FROM "EvidenceDocument"),
                EXISTS (SELECT 1 FROM "SubscriptionPlan"),
                EXISTS (SELECT 1 FROM "NotificationDelivery"),
-               EXISTS (SELECT 1 FROM "TradeExplorerBatch")
+               EXISTS (SELECT 1 FROM "TradeExplorerBatch"),
+               EXISTS (SELECT 1 FROM "AuthEmailJob")
       `;
+      if (this.unavailable) {
+        this.unavailable = false;
+        this.logger.log(JSON.stringify({ event: 'database_readiness_recovered',
+          requestId: response.getHeader('X-Request-Id'), elapsedMs: Math.round(performance.now() - started) }));
+      }
       return { status: 'ready', database: 'up' };
     } catch (error) {
+      this.unavailable = true;
       this.logger.warn(JSON.stringify({ event: 'database_readiness_failed',
         requestId: response.getHeader('X-Request-Id'), elapsedMs: Math.round(performance.now() - started),
         ...errorDiagnostics(error) }));

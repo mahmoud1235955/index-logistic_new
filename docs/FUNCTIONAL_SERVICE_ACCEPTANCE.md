@@ -2,9 +2,11 @@
 
 **11 December 2026**
 
-Deployed application `bb261be240bddec22f2c44443d31ebb269121672`. Approved UI `UI-APPROVED-V1` points to `810ba6d38f125da9e6f8251d5f45cfe0184f76d8`.
+Current functional staging release `9ddc272163796c8ded5e3560ecdd2212f573b5f9`. Approved UI `UI-APPROVED-V1` points to `810ba6d38f125da9e6f8251d5f45cfe0184f76d8`.
 
 ## Authentication closeout
+
+The original browser authentication acceptance ran on release `bb261be240bddec22f2c44443d31ebb269121672`.
 
 **Owner approval recorded on 11 December 2026.** The owner accepted functional staging authentication and confirmed that `UI-APPROVED-V1` remains frozen.
 
@@ -12,7 +14,7 @@ Deployed application `bb261be240bddec22f2c44443d31ebb269121672`. Approved UI `UI
 
 A browser cookie set to a past expiry was discarded and reload returned 401. The server's natural absolute session lifetime was not elapsed during this run. The earlier targeted backend contract test covered the expired backing-session response. Flutter sign-out returned 204 and removed the cookie. The previous access token and a replay of the exact revoked refresh cookie each received 401, and neither the immediate reload nor the replay restored the session.
 
-**Remaining verification for production readiness.** Start a dedicated synthetic browser session on functional staging and record its issuance time in UTC. Keep the isolated browser profile available for the entire configured seven-day absolute lifetime. Restore the same session shortly before expiry, then attempt restoration again just after the original deadline. Expect HTTP 200 before expiry and HTTP 401 after expiry, cookie removal, and no authenticated profile. Record only timestamps, HTTP statuses, request IDs and the deployed revision. Use natural elapsed time without editing staging session records or changing expiry settings. This is a separate check from the accepted browser-cookie expiry and revocation tests.
+**Natural seven-day verification in progress.** The dedicated synthetic account signed in through the deployed Flutter browser on release `9ddc272163796c8ded5e3560ecdd2212f573b5f9`. Login and `/me` returned HTTP 200. Issuance was observed at `2026-12-12T14:39:26.178Z`, with expected absolute expiry at `2026-12-19T14:39:26.178Z`. One-time interactive Windows checks are scheduled for `2026-12-19T14:29:26Z` and `2026-12-19T14:42:26Z`. They require the same Windows user to be signed in, with network and VPN access as applicable. The private handoff was consumed, and the browser cookie is kept in user-scoped Windows encryption outside the repository. The expected results are refresh and profile HTTP 200 before expiry, then refresh HTTP 401, cookie removal and no authenticated profile after expiry. This check uses natural elapsed time and the original session chain.
 
 ## Functional completion checkpoint
 
@@ -45,6 +47,54 @@ The staging upgrade uses two additive migrations. The release helper backs up th
 - CAT-35 links its reviewed library to a dedicated category-scoped consulting provider search. The existing inquiry and messaging permissions apply.
 
 These workflows await reviewed listings and source material where applicable. The existing acceptance classifications continue to reflect deployed evidence.
+
+### Authenticated browser acceptance
+
+The deployed Flutter application on functional staging release `9ddc272163796c8ded5e3560ecdd2212f573b5f9` passed the following cases using private synthetic accounts and fixtures.
+
+| Case | Result | Observed evidence |
+| --- | --- | --- |
+| Eligible provider inquiry | PASS | Flutter submitted an inquiry to the synthetic commercial representative. The API returned `pending`, awaiting the recipient's consent. |
+| Quotation request submission | PASS | Flutter saved the organization draft and displayed explicit recipient confirmation. After confirmation, the API returned `submitted`. |
+| Protected importer purchase request | PASS | Flutter published the synthetic purchase request. The public feed displayed “Protected importer” in Flutter, and the public API omitted the title, description, product, quantity, organization, and author. Withdrawal returned HTTP 204. |
+
+Cleanup was verified by the successful cleanup marker, removal of the private handoff and cleanup signal, and HTTP 404 for the temporary provider profile. Fixture passwords were restored, temporary sessions were revoked, the synthetic inquiry and quotation request were closed, the purchase request was withdrawn, and the provider fixture was unpublished.
+
+## Public-launch readiness checkpoint
+
+| Area | Evidence and remaining gate |
+| --- | --- |
+| 35-service browser acceptance | The matrix records the exercised scope of all 35 services, and the authenticated chapter above records the subsequent deployed passes. The local Events widget rejected an impossible calendar date. The deployed Events guest workflow rejected 2026-02-30 during the 16 December browser check. The deployed Advisor guest workflow displayed jurisdiction, product and service field guidance on an incomplete submission. Workflows that rely on reviewed records or provider coverage remain gated until their prerequisites are available. |
+| Devices and accessibility | Retain the [QC-08 automated evidence](QC08_ACCESSIBILITY_ACCEPTANCE.md), including the English and Arabic 200% text-size layout checks at five widths. Two additional Advisor widget checks passed at 390 px and 200% text size, covering rendering and Tab focus movement in English and Arabic. Physical Android TalkBack and iOS VoiceOver, desktop screen-reader and keyboard sign-off, and the five-person usability study still need evidence. Native desktop requires a confirmed release target before scheduling its manual check. |
+| Production security | The production profile rejected functional mode, Mailpit, an external PostgreSQL host, and an unapproved browser origin in a local configuration check. Its Compose profile places PostgreSQL on an internal network and publishes only the loopback API. The VPS listener inventory showed both staging web ports on loopback, with no separate public API, database, Mailpit, or scanner listener. Actual production ingress, TLS, scoped secret provisioning, operational security checks, and transactional authentication email still need release-environment verification. |
+| Backup and restore | **Functional archive restore passed.** The owner confirmed that all rollback archive checksums passed and the archive for `9ddc272163796c8ded5e3560ecdd2212f573b5f9` restored successfully into disposable PostgreSQL with 31 applied migrations. The existing functional and restricted staging deployments were preserved. Production encrypted backup and key recovery, restore against the agreed recovery objectives, and owner sign-off remain pending. |
+| Absolute session lifetime | The dedicated natural observation has started. The authentication section records issuance and the scheduled pre-expiry and post-expiry checks. Completion remains pending natural elapsed time. |
+| Document scanning and quarantine | Reviewed the fail-closed and encrypted quarantine paths. In a disposable local container, ClamAV 1.5.5 with daily signatures 28209 accepted a clean synthetic file and detected the standard EICAR test file. The current production Compose profile has no scanner configured. If uploads are included, verify the scanner-backed Community, evidence, and Leopard lifecycle with current signatures and scoped release, withdrawal, and retention checks in a disposable environment. |
+
+### Private dataset and production launch gates, 16 December 2026
+
+The owner confirmed 144 classified private listings, 13 company sector mappings, and three Feed Hub product drafts. A live anonymous check against the isolated private-review API returned HTTP 200 with zero rows for the directory, company name search, importer and exporter category filters, agriculture sector filter, products, and Trade Explorer countries. The Egypt alfalfa export company request returned HTTP 404 with `TRADE_COUNTRY_UNAVAILABLE`. This verifies draft exclusion through the sampled paths. Positive visibility, search, filtering, Feed Hub results, and cross-organization privacy with reviewed records remain open.
+
+| Approval item | Minimum evidence and current status |
+| --- | --- |
+| Country reference | Egypt is the first country candidate. Confirm the existing Egypt draft uses EG and the accepted names against UN M49. A directory reviewer must approve publication of the necessary countries for the selected listings and trade routes. [UN Statistics Division country codes](https://unstats.un.org/unsd/methodology/m49/overview/) |
+| Product identity | Review the three existing drafts under SEC-01. The sources establish product identity. Approve the product records with the existing reference workflow before expecting public product results. [Alfalfa](https://www.feedipedia.org/node/275) · [Maize grain](https://www.feedipedia.org/node/556) · [Soybean meal](https://www.feedipedia.org/node/674) |
+| Company publication | For each launch listing, retain company identity and service-source evidence and documented reuse rights. Keep uncleared batches private. The current imported-batch approval path also requires reconciliation and active commercial profiles. Independent acceptance and actual post-approval visibility need eligible records. Preserve CAT-01 suppression and verify anonymous and unrelated-organization projections with an eligible protected case. |
+| Feed Hub trade data | The three product identities lack reviewed supplier/importer trade evidence. Each supported result requires published countries, a reviewed product, applicable published HS classification, and approved evidence for the actual direction, company role, date, and official source. The production runtime currently disables Trade Explorer. Enablement requires an explicitly approved release change if Feed Hub is included at launch. |
+| HTTPS and production security | Confirm the launch hostname and DNS control. Use ACME certificate issuance and renewal, then verify HTTPS, hostname, certificate chain, HTTP redirect, secure session cookies, private API and database isolation, ingress headers, staff MFA, and request-ID log correlation on the actual release environment. [Let's Encrypt ACME challenge types](https://letsencrypt.org/docs/challenge-types/) |
+| Transactional email | Confirm the sender domain and an approved HTTPS relay, configure SPF, DKIM and DMARC, and supply the relay secret through the approved secret channel. Verify registration and password reset to controlled inboxes. The deployed production authentication code returns `EMAIL_UNAVAILABLE` for challenge delivery. Relay credentials alone cannot clear this gate. [Email authentication guidance](https://support.google.com/mail/answer/81126?hl=en-en) |
+| Production recovery | Carry forward the passed functional restore. Confirm production encrypted off-host backup destination, key custodian, retention and recovery objectives, then capture one production-equivalent restore and key-recovery acceptance result. |
+| Seven-day observation | Preserve the 19 December scheduled checks around the absolute expiry at 14:39:26 UTC (16:39:26 Cairo). Final acceptance requires the pre-expiry and post-expiry evidence from the original session chain. |
+
+The combined-filter HTTP 500 (`5abc42a1-d221-4345-9eec-5df283686981`) and the unexpected post-readiness HTTP 503 (`7f0516cf-2154-46e6-8547-64a82350619d`) remain open. The later QC-09 successful workload established that they did not recur in that run. Root cause or formal incident disposition still requires the retained request and database diagnostics.
+
+The VPS operator confirmed that the privileged journal search and the current functional API log search returned zero exact matches for both request IDs. The journal search covered retained entries since 1 December 2026, and the API search covered the most recent 10,000 entries. The previous API container was replaced during the staging upgrade. The root causes remain undetermined. If archived logs are unavailable, both incidents require formal owner disposition as unexplained and unreproduced, with request-ID, database, and container-health correlation on recurrence.
+
+### Production ingress and authentication email
+
+Confirm the public hostname and its DNS ownership, approved edge ingress, and certificate issuance and renewal method. The Flutter web assets and `/api/v1/` should share the approved HTTPS origin so the existing browser session and same-origin checks apply. Keep the upstream API on loopback and database traffic private. Verify certificate chain, hostname, renewal, redirect behavior, request-ID headers, and Secure and HttpOnly session cookies on a private production-profile rehearsal before enabling public access.
+
+The existing email adapter requires an approved HTTPS relay endpoint, a verified sender, and a bearer credential mounted from a read-only secret file. Validate sender-domain alignment, delivery to controlled inboxes, challenge expiry and single use, and handling of relay failures. Production registration and password-reset delivery remain gated in the application. Configuration values alone do not enable them, and activation requires owner approval and a verified production-profile rehearsal. Functional staging continues to use private Mailpit.
 
 The supplier received 403 from billing administration and moderation. A real synthetic importer organization and protected company profile returned 404 to the supplier. The public importer category returned zero rows and cross-organization Leopard access returned 404. Existing staff MFA was not reenrolled or changed. Supplier rotation and the Mailpit lifecycle remain accepted on the owner-confirmed helper evidence.
 
@@ -117,4 +167,4 @@ The primary classifications are **2 A, 9 B, 6 C and 18 D**.
 3. **P1 verified data.** Publish vehicle eligibility, tariff, CBAM, cold-chain and job data, then implement operational directories and event records. Classify unavailable source scopes honestly and retain local calculators and preparation workflows where they already work.
 4. **Provider and deferred work.** Start licensed shipping, air cargo, courier, FX, tracking and DG procurement with an explicit rights and coverage review. Deliver remaining nonessential lookup, advisory and learning workflows by the matrix priority.
 
-Trade Explorer returned 200 for Egypt import and export products, with 20 synthetic rows each. Feed Hub's Egyptian maize company query returned zero. Community returned two public synthetic records, private messages returned an empty authorized contact list, and Leopard rejected a cross-organization read. Current coverage of those empty interfaces does not establish successful new posts, counterpart replies, consented freight submission, quotation issuance or carrier dispatch. These are the focused next browser scenarios. Production email and external integrations remain disabled.
+Trade Explorer returned 200 for Egypt import and export products, with 20 synthetic rows each. Feed Hub's Egyptian maize company query returned zero. Community returned two public synthetic records, private messages returned an empty authorized contact list, and Leopard rejected a cross-organization read. The authenticated browser acceptance above covers inquiry submission, consented freight request submission, and protected purchase publication. Counterpart replies, quotation issuance, and carrier dispatch remain open for any launch scope that enables them. Production email and external integrations remain disabled.

@@ -1,3 +1,4 @@
+import { privateReviewEnabled } from '../config';
 import { Controller, Get, Injectable, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Database } from '../database';
@@ -37,7 +38,7 @@ const page = <T>(rows: T[], key: (row: T) => string) => ({
 });
 
 export function explorerAvailable() {
-  if (process.env.NODE_ENV === 'production') fail(503, 'TRADE_EXPLORER_UNAVAILABLE');
+  if (process.env.NODE_ENV === 'production' && !privateReviewEnabled()) fail(503, 'TRADE_EXPLORER_UNAVAILABLE');
 }
 
 function productFilter(query: QueryInput): Prisma.ProductWhereInput {

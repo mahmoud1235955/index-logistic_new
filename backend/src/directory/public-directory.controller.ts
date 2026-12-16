@@ -37,7 +37,7 @@ function page<T extends { id: string }>(rows: T[], size: number) {
 }
 
 const rankedSearch = search.extend({ after: z.string().max(500).optional() });
-const companySearch = rankedSearch.extend({ activity: z.string().trim().min(1).max(100).optional() });
+const companySearch = rankedSearch.extend({ product: uuid.optional(), activity: z.string().trim().min(1).max(100).optional() });
 
 @ApiTags('Directory')
 @Controller('directory')
@@ -46,11 +46,12 @@ export class PublicDirectoryController {
 
   @Get('companies')
   async companies(@Query() raw: unknown) {
-    const { after, limit = 20, q, sector, country, category, activity } = parse(companySearch, raw);
+    const { after, limit = 20, q, sector, country, category, activity, product } = parse(companySearch, raw);
+    const products = product ? { some: { id: product, published: true } } : undefined;
     if (q || activity) {
       const { data, nextCursor } = await this.index.find({ type: 'company', q, sector, country, category, activity, after, limit: String(limit) });
       const rows = await this.db.company.findMany({
-        where: { ...publicCompanyEligibility, id: { in: data.map(hit => hit.id) } },
+        where: { ...publicCompanyEligibility, products, id: { in: data.map(hit => hit.id) } },
         select: publicCompany,
       });
       const byId = new Map(rows.map(row => [row.id, row]));
@@ -61,6 +62,7 @@ export class PublicDirectoryController {
         ...publicCompanyEligibility,
         id: after ? { gt: parse(uuid, after) } : undefined,
         country: { published: true, code: country },
+        products,
         sectors: sector ? { some: { id: sector } } : undefined,
         categories: category ? { some: { id: category, published: true } } : undefined,
       },

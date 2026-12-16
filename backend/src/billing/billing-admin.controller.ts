@@ -1,3 +1,4 @@
+import { privateReviewEnabled } from '../config';
 import { Body, Controller, Get, Headers, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { Database } from '../database';
@@ -51,7 +52,7 @@ export class BillingAdminController {
 
   @Put('organizations/:id/roles')
   async mapRoles(@Headers('authorization') header: string | undefined, @Param('id') raw: string, @Body() body: unknown) {
-    if (process.env.NODE_ENV === 'production') fail(503, 'COMMERCIAL_ROLE_EDIT_DISABLED');
+    if (process.env.NODE_ENV === 'production' && !privateReviewEnabled()) fail(503, 'COMMERCIAL_ROLE_EDIT_DISABLED');
     const actorId = await this.actor(header);
     const organizationId = parse(uuid, raw);
     const role = z.enum(['supplier', 'importer']);

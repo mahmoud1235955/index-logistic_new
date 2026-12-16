@@ -1,3 +1,4 @@
+import { AuthEmailOutbox } from './auth-email-outbox';
 import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Injectable, Module, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
@@ -259,7 +260,7 @@ class OrganizationsController {
 @Module({
   imports: [DatabaseModule],
   controllers: [AuthController, ProfileController, OrganizationsController],
-  providers: [AuthService, AuthRateLimit, StaffMfa],
+  providers: [AuthService, AuthRateLimit, StaffMfa, AuthEmailOutbox],
   exports: [AuthService],
 })
 export class IdentityModule {}

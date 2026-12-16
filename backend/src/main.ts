@@ -53,6 +53,7 @@ async function bootstrap() {
   const config = readEnvironment(process.env);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  if (config.trustedProxyIp) app.set('trust proxy', config.trustedProxyIp);
   app.use(helmet({
     strictTransportSecurity: false,
     contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },

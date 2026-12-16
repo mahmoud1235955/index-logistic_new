@@ -1,3 +1,4 @@
+import { privateReviewEnabled } from '../config';
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
@@ -104,7 +105,7 @@ export class CatalogReferenceController {
   }
 
   private async editor(auth: string | undefined) {
-    if (process.env.NODE_ENV === 'production') fail(503, 'REFERENCE_IMPORT_LOCAL_ONLY');
+    if (process.env.NODE_ENV === 'production' && !privateReviewEnabled()) fail(503, 'REFERENCE_IMPORT_LOCAL_ONLY');
     return this.access.reviewer(auth);
   }
 

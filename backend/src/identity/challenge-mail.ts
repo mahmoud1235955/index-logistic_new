@@ -25,13 +25,7 @@ export async function sendLocalChallenge(message: Message, transport = fetch) {
   throw new Error('Mailbox did not acknowledge acceptance');
 }
 
-// Prepared relay contract. AuthService keeps production challenge delivery disabled
-// until the owner verifies the sender domain and relay in staging.
-export async function sendProductionChallenge(
-  message: Message,
-  env: NodeJS.ProcessEnv,
-  transport = fetch,
-) {
+export async function productionChallengeDelivery(env: NodeJS.ProcessEnv, transport = fetch) {
   const endpoint = URL.parse(env.M6_MAIL_ENDPOINT ?? '');
   const sender = env.M6_MAIL_FROM;
   if (!endpoint || endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
@@ -39,14 +33,18 @@ export async function sendProductionChallenge(
       !env.M6_MAIL_TOKEN_FILE) throw new Error('Production email relay is unconfigured');
   const token = (await readFile(env.M6_MAIL_TOKEN_FILE, 'utf8')).trim();
   if (!/^[A-Za-z0-9._~+/=-]{20,512}$/.test(token)) throw new Error('Production email relay is unconfigured');
-  const response = await transport(endpoint, {
-    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-    redirect: 'error', signal: AbortSignal.timeout(5000),
-    body: JSON.stringify({ from: sender, ...message }),
-  });
-  if (!response.ok) throw new Error('Production email relay rejected the message');
-  const result = await response.json() as { messageId?: unknown };
-  if (typeof result.messageId !== 'string' || result.messageId.trim() === '') {
-    throw new Error('Production email relay did not acknowledge acceptance');
-  }
+  const resend = endpoint.href === 'https://api.resend.com/emails';
+  return async (message: Message, deliveryId: string) => {
+    const response = await transport(endpoint, {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'idempotency-key': deliveryId },
+      redirect: 'error', signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ from: sender, ...message, to: resend ? [message.to] : message.to }),
+    });
+    if (!response.ok) throw new Error('Production email relay rejected the message');
+    const result = await response.json() as { messageId?: unknown; id?: unknown };
+    const acknowledgement = resend ? result.id : result.messageId;
+    if (typeof acknowledgement !== 'string' || acknowledgement.trim() === '') {
+      throw new Error('Production email relay did not acknowledge acceptance');
+    }
+  };
 }

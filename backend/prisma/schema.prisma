@@ -331,6 +331,19 @@ model EmailChallenge {
   @@id([userId, purpose])
 }
 
+model AuthEmailJob {
+  id            String    @id @db.Uuid
+  payload       Bytes
+  challengeHash String?   @db.Char(64)
+  attempts      Int       @default(0)
+  availableAt   DateTime  @default(now())
+  expiresAt     DateTime
+  leaseUntil    DateTime?
+
+  @@index([availableAt, id])
+  @@index([expiresAt])
+}
+
 model Organization {
   quoteInteractionReviews QuoteInteractionReview[]
   id             String          @id @default(uuid()) @db.Uuid

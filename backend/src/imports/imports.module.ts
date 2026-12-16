@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { ReferenceImportController } from '../directory/reference-import.controller';
 import { Body, CanActivate, Controller, ExecutionContext, Get, Header, Headers, HttpCode, Injectable, Module, Param, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
@@ -50,7 +52,7 @@ class ImportReviewGuard implements CanActivate {
 @UseGuards(ImportGuard)
 @Controller('organizations/:organizationId/imports')
 class ImportController {
-  constructor(private readonly imports: ImportsService) {}
+  constructor(private readonly imports: ImportsService, private readonly references: ReferenceImportController) {}
 
   @Post()
   @ApiConsumes('multipart/form-data')
@@ -77,6 +79,38 @@ class ImportController {
   async report(@Req() request: ImportRequest, @Param('id') id: string) {
     const batch = await this.imports.detail(request.tenant, parse(uuid, id));
     return { id: batch.id, rowCount: batch.rowCount, errors: batch.errors ?? [] };
+  }
+
+  @Get(':id/draft-companies')
+  draftCompanies(@Req() request: ImportRequest, @Param('id') id: string) {
+    return this.imports.draftCompanies(request.tenant, parse(uuid, id));
+  }
+
+  @Post(':id/companies/:companyId/classify-draft')
+  @HttpCode(200)
+  classifyDraft(@Req() request: ImportRequest, @Param('id') id: string,
+    @Param('companyId') companyId: string, @Body() body: unknown) {
+    return this.imports.classifyDraft(request.tenant, parse(uuid, id), parse(uuid, companyId), body);
+  }
+
+  @Post('draft-references/countries/:code')
+  prepareCountry(@Req() request: ImportRequest, @Param('code') code: string, @Body() body: unknown) {
+    return this.imports.prepareCountry(request.tenant, code, body);
+  }
+
+  @Post('draft-references/products/:mode')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: fileLimit, files: 1, fields: 0, parts: 2 } }))
+  prepareProducts(@Req() request: ImportRequest, @Param('mode') mode: string,
+    @UploadedFile() file: Express.Multer.File | undefined) {
+    return this.imports.preparePrivateReference(request.tenant, async tx => {
+      const result = await this.references.process(tx, 'products', mode, file);
+      if (result.imported) await tx.billingAuditEvent.create({ data: {
+        actorId: request.tenant.userId, action: 'importProductDraftsPrepared', subject: request.tenant.organizationId,
+        details: { imported: result.imported, sha256: createHash('sha256').update(file!.buffer).digest('hex') },
+      } });
+      return result;
+    });
   }
 
   @Post(':id/preview')
@@ -113,6 +147,19 @@ class ImportReviewController {
   @Get(':id')
   detail(@Param('id') id: string) {
     return this.imports.reviewDetail(parse(uuid, id));
+  }
+
+  @Post(':id/companies/:companyId/reconcile')
+  @HttpCode(200)
+  reconcile(@Req() request: Request & { reviewer: string }, @Param('id') id: string,
+    @Param('companyId') companyId: string, @Body() body: unknown) {
+    return this.imports.reconcile(parse(uuid, id), parse(uuid, companyId), request.reviewer, body);
+  }
+
+  @Post(':id/source-rights')
+  @HttpCode(200)
+  sourceRights(@Req() request: Request & { reviewer: string }, @Param('id') id: string, @Body() body: unknown) {
+    return this.imports.determineSourceRights(parse(uuid, id), request.reviewer, body);
   }
 
   @Post(':id/approve')
@@ -152,6 +199,6 @@ class ImportAccessController {
 @Module({
   imports: [DatabaseModule, IdentityModule, DirectoryModule],
   controllers: [ImportController, ImportReviewController, ImportAccessController],
-  providers: [ImportsService, ImportGuard, ImportReviewGuard],
+  providers: [ImportsService, ImportGuard, ImportReviewGuard, ReferenceImportController],
 })
 export class ImportsModule {}

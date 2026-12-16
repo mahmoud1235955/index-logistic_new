@@ -1,3 +1,4 @@
+import { privateReviewEnabled } from '../config';
 import { CanActivate, Controller, ExecutionContext, HttpCode, Injectable, Param, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiParam, ApiTags } from '@nestjs/swagger';
@@ -26,7 +27,7 @@ export class ReferenceImportGuard implements CanActivate {
   constructor(private readonly access: DirectoryAccess) {}
 
   async canActivate(context: ExecutionContext) {
-    if (process.env.NODE_ENV === 'production') fail(503, 'REFERENCE_IMPORT_LOCAL_ONLY');
+    if (process.env.NODE_ENV === 'production' && !privateReviewEnabled()) fail(503, 'REFERENCE_IMPORT_LOCAL_ONLY');
     await this.access.reviewer(context.switchToHttp().getRequest<Request>().headers.authorization);
     return true;
   }
@@ -48,29 +49,31 @@ export class ReferenceImportController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: fileLimit, files: 1, fields: 0, parts: 2 } }))
   async import(@Param('kind') rawKind: string, @Param('mode') rawMode: string,
     @UploadedFile() file: Express.Multer.File | undefined) {
+    return directoryWrite(() => this.db.$transaction(tx => this.process(tx, rawKind, rawMode, file), { timeout: 15000 }));
+  }
+
+  async process(tx: Prisma.TransactionClient, rawKind: string, rawMode: string, file: Express.Multer.File | undefined) {
     const kind = parse(kinds, rawKind);
     const mode = parse(modes, rawMode);
     const input = await readImportFile(file, kind === 'products' ? [] : ['code']);
     if (input.headers.length !== headers[kind].length ||
         headers[kind].some(header => !input.headers.includes(header))) fail(400, 'REFERENCE_IMPORT_HEADERS');
 
-    return directoryWrite(() => this.db.$transaction(async tx => {
-      const errors: { row: number; code: string; fields?: string[] }[] = [];
-      const writes: (() => Promise<unknown>)[] = [];
-      const seen = new Set<string>();
-      for (const [index, cells] of input.rows.entries()) {
-        if (cells.every(cell => !cell.trim())) continue;
-        const row = index + 2;
-        const values = Object.fromEntries(input.headers.map((header, i) => [header, cells[i].trim()]));
-        const result = await this.prepare(tx, kind, values, seen);
-        if ('error' in result) errors.push({ row, code: result.error, fields: result.fields });
-        else writes.push(result.write);
-      }
-      if (mode === 'apply' && errors.length === 0) {
-        for (const write of writes) await write();
-      }
-      return { mode, valid: writes.length, imported: mode === 'apply' && !errors.length ? writes.length : 0, errors };
-    }, { timeout: 15000 }));
+    const errors: { row: number; code: string; fields?: string[] }[] = [];
+    const writes: (() => Promise<unknown>)[] = [];
+    const seen = new Set<string>();
+    for (const [index, cells] of input.rows.entries()) {
+      if (cells.every(cell => !cell.trim())) continue;
+      const row = index + 2;
+      const values = Object.fromEntries(input.headers.map((header, i) => [header, cells[i].trim()]));
+      const result = await this.prepare(tx, kind, values, seen);
+      if ('error' in result) errors.push({ row, code: result.error, fields: result.fields });
+      else writes.push(result.write);
+    }
+    if (mode === 'apply' && errors.length === 0) {
+      for (const write of writes) await write();
+    }
+    return { mode, valid: writes.length, imported: mode === 'apply' && !errors.length ? writes.length : 0, errors };
   }
 
   private async prepare(tx: Prisma.TransactionClient, kind: z.infer<typeof kinds>,

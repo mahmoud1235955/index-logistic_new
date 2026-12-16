@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { readFileSync } from 'node:fs';
 
 export const environment = Symbol('environment');
@@ -21,6 +22,7 @@ export interface Environment {
   databaseUrl: string;
   webOrigin?: string;
   bindHost: string;
+  trustedProxyIp?: string;
 }
 
 export function readEnvironment(env: NodeJS.ProcessEnv, profile = runtimeProfile()): Environment {
@@ -59,9 +61,22 @@ export function readEnvironment(env: NodeJS.ProcessEnv, profile = runtimeProfile
   if (webOrigin && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}$/.test(webOrigin)) {
     throw new Error('WEB_ORIGIN must be a loopback HTTP origin with a port');
   }
+  const trustedProxyIp = env.INDEX_TRUSTED_PROXY_IP;
+  if (trustedProxyIp && (mode !== 'production' || isIP(trustedProxyIp) === 0)) {
+    throw new Error('INDEX_TRUSTED_PROXY_IP must identify one production ingress peer');
+  }
   const mailpitPort = Number(env.MAILPIT_PORT ?? '8025');
   if (!Number.isInteger(mailpitPort) || mailpitPort < 1 || mailpitPort > 65535) {
     throw new Error('MAILPIT_PORT must be an integer from 1 to 65535');
   }
-  return { port, development: mode === 'development', databaseUrl, webOrigin, bindHost: container ? '0.0.0.0' : '127.0.0.1' };
+  return { port, development: mode === 'development', databaseUrl, webOrigin, trustedProxyIp, bindHost: container ? '0.0.0.0' : '127.0.0.1' };
+}
+
+export function privateReviewEnabled(env = process.env, profile = runtimeProfile()) {
+  if (env.INDEX_PRIVATE_REVIEW !== '1' || env.INDEX_CONTAINER !== '1' ||
+      env.NODE_ENV !== 'production' || profile !== 'production' || env.INDEX_FUNCTIONAL_TEST === '1') return false;
+  const url = URL.parse(env.DATABASE_URL ?? '');
+  return url?.hostname === 'db' && url.pathname === '/index_private_review' &&
+    url.username === 'index_review_app' && ['postgres:', 'postgresql:'].includes(url.protocol) &&
+    ['', '5432'].includes(url.port) && !url.search && !url.hash;
 }

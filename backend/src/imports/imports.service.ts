@@ -1,3 +1,6 @@
+import { countryCode, countryInput } from '../directory/directory-input';
+import { privateReviewEnabled } from '../config';
+import { companyInput } from '../directory/directory-input';
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -18,6 +21,25 @@ export const approveInput = z.strictObject({
   reference: z.string().trim().min(1).max(300),
   publicSource: z.string().trim().min(1).max(200),
 });
+const evidenceReference = z.string().trim().min(8).max(300);
+const listingMapping = companyInput.pick({ categoryIds: true, sectorIds: true, productIds: true }).extend({
+  reference: evidenceReference,
+});
+const reconcileInput = listingMapping.extend({
+  organizationId: uuid,
+  representationEvidenceId: uuid,
+  roles: z.array(z.enum(['supplier', 'importer'])).min(1).max(2).refine(roles => new Set(roles).size === roles.length),
+});
+const rightsInput = z.strictObject({
+  rows: z.array(z.strictObject({ companyId: uuid, reference: evidenceReference })).min(1).max(5000),
+});
+const independent = (batch: ImportBatch, reviewer: string) => {
+  if (batch.createdBy === reviewer || batch.appliedBy === reviewer) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
+};
+const privateDraft = (batch: ImportBatch, reviewer: string) => {
+  independent(batch, reviewer);
+  if (batch.status !== 'applied' || batch.allowPublication) fail(409, 'IMPORT_NOT_PRIVATE_DRAFT');
+};
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const previewToken = (batch: ImportBatch, mapping: unknown) =>
   hash(JSON.stringify([batch.requestHash, Object.entries(mapping as Record<string, number>).sort()]));
@@ -120,7 +142,7 @@ export class ImportsService {
 
   async reviewList(after?: string) {
     const rows = await this.db.importBatch.findMany({
-      where: { status: { in: ['applied', 'approved'] }, allowPublication: true, id: after ? { gt: after } : undefined },
+      where: { status: { in: ['applied', 'approved'] }, allowPublication: privateReviewEnabled() ? undefined : true, id: after ? { gt: after } : undefined },
       orderBy: { id: 'asc' }, take: 21, omit: { rows: true, requestHash: true, errors: true },
     });
     return { data: rows.slice(0, 20), nextCursor: rows.length > 20 ? rows[19].id : null };
@@ -128,7 +150,7 @@ export class ImportsService {
 
   async reviewDetail(id: string) {
     const batch = await this.db.importBatch.findFirst({
-      where: { id, status: { in: ['applied', 'approved'] }, allowPublication: true },
+      where: { id, status: { in: ['applied', 'approved'] }, allowPublication: privateReviewEnabled() ? undefined : true },
       include: { companies: {
         orderBy: { importRowNumber: 'asc' },
         select: { id: true, importRowNumber: true, nameAr: true, nameEn: true, countryCode: true, activityAr: true, activityEn: true },
@@ -136,13 +158,161 @@ export class ImportsService {
     });
     if (!batch) fail(404, 'IMPORT_NOT_FOUND');
     const { companies, ...fields } = batch;
-    return { ...summary(fields), companies };
+    const rights = privateReviewEnabled() ? await this.db.billingAuditEvent.findFirst({
+      where: { subject: id, action: 'importSourceRightsCleared' },
+      select: { actorId: true, details: true, createdAt: true },
+    }) : undefined;
+    return { ...summary(fields), companies, ...(rights ? { rights } : {}) };
+  }
+
+  async draftCompanies(tenant: Tenant, id: string) {
+    if (!privateReviewEnabled()) fail(503, 'PRIVATE_REVIEW_REQUIRED');
+    return this.write(tenant, async tx => {
+      const batch = await this.find(tx, tenant.organizationId, id);
+      this.assertDraft(batch);
+      const companies = await tx.company.findMany({
+        where: { importBatchId: id, organizationId: tenant.organizationId, published: false, suspendedAt: null },
+        select: { id: true, countryCode: true, nameEn: true },
+      });
+      return { sourceReference: batch.sourceReference, companies };
+    });
+  }
+
+  async classifyDraft(tenant: Tenant, id: string, companyId: string, body: unknown) {
+    if (!privateReviewEnabled()) fail(503, 'PRIVATE_REVIEW_REQUIRED');
+    const fields = parse(listingMapping, body);
+    return this.write(tenant, async tx => {
+      this.assertDraft(await this.find(tx, tenant.organizationId, id));
+      const company = await tx.company.findFirst({
+        where: { id: companyId, importBatchId: id, organizationId: tenant.organizationId, published: false, suspendedAt: null },
+        select: { revision: true, categories: { select: { id: true } }, sectors: { select: { id: true } },
+          products: { select: { id: true } } },
+      });
+      if (!company) fail(404, 'RECORD_NOT_FOUND');
+      if (company.categories.some(category => category.id === 'CAT-01') && !fields.categoryIds.includes('CAT-01')) {
+        fail(409, 'IMPORTER_PRIVACY_CLASSIFICATION_REQUIRED');
+      }
+      const matches = (links: { id: string }[], ids: string[]) =>
+        links.length === ids.length && links.every(link => ids.includes(link.id));
+      if (matches(company.categories, fields.categoryIds) && matches(company.sectors, fields.sectorIds) &&
+          matches(company.products, fields.productIds)) return { changed: false };
+      const result = await tx.company.update({ where: { id: companyId }, data: {
+        categories: { set: fields.categoryIds.map(id => ({ id })) },
+        sectors: { set: fields.sectorIds.map(id => ({ id })) },
+        products: { set: fields.productIds.map(id => ({ id })) },
+        revision: { increment: 1 },
+      }, select: { revision: true } });
+      await tx.billingAuditEvent.create({ data: {
+        actorId: tenant.userId, action: 'importDraftListingClassified', subject: id,
+        details: { ...fields, companyId, revision: result.revision },
+      } });
+      return { changed: true };
+    });
+  }
+
+  async prepareCountry(tenant: Tenant, code: unknown, body: unknown) {
+    const id = parse(countryCode, code);
+    const { reference, ...fields } = parse(countryInput.omit({ published: true }).extend({ reference: evidenceReference }), body);
+    return this.preparePrivateReference(tenant, async tx => {
+      const existing = await tx.country.findUnique({ where: { code: id } });
+      if (existing) return { created: false, published: existing.published };
+      await tx.country.create({ data: { code: id, ...fields, published: false } });
+      await tx.billingAuditEvent.create({ data: { actorId: tenant.userId, action: 'importCountryDraftPrepared',
+        subject: id, details: { ...fields, reference } } });
+      return { created: true, published: false };
+    });
+  }
+
+  async preparePrivateReference<T>(tenant: Tenant, action: (tx: Prisma.TransactionClient) => Promise<T>) {
+    if (!privateReviewEnabled()) fail(503, 'PRIVATE_REVIEW_REQUIRED');
+    return this.write(tenant, async tx => {
+      const batch = await tx.importBatch.findFirst({ where: { organizationId: tenant.organizationId,
+        appliedBy: tenant.userId, status: 'applied', allowPublication: false }, select: { id: true } });
+      if (!batch) fail(403, 'IMPORT_PERMISSION_REQUIRED');
+      return action(tx);
+    });
+  }
+
+  private assertDraft(batch: ImportBatch) {
+    if (batch.status !== 'applied' || batch.allowPublication) fail(409, 'IMPORT_NOT_PRIVATE_DRAFT');
+  }
+
+  async reconcile(id: string, companyId: string, reviewer: string, body: unknown) {
+    if (!privateReviewEnabled()) fail(503, 'PRIVATE_REVIEW_REQUIRED');
+    const fields = parse(z.union([listingMapping, reconcileInput]), body);
+    return this.reviewWrite(id, async (tx, batch) => {
+      privateDraft(batch, reviewer);
+      const company = await tx.company.findFirst({ where: { id: companyId, importBatchId: id, published: false,
+        suspendedAt: null }, include: { organization: { include: { commercialProfile: true } } } });
+      if (!company) fail(404, 'RECORD_NOT_FOUND');
+      const links = {
+        categories: { set: fields.categoryIds.map(id => ({ id })) },
+        sectors: { set: fields.sectorIds.map(id => ({ id })) },
+        products: { set: fields.productIds.map(id => ({ id })) },
+      };
+      if (!('organizationId' in fields)) {
+        const result = await tx.company.update({ where: { id: companyId }, data: {
+          ...links, revision: { increment: 1 },
+        }, select: { id: true, revision: true } });
+        await tx.billingAuditEvent.create({ data: {
+          actorId: reviewer, action: 'importDraftListingClassified', subject: id,
+          details: { ...fields, companyId, revision: result.revision },
+        } });
+        return result;
+      }
+      if (fields.organizationId === batch.organizationId) fail(409, 'VERIFIED_ORGANIZATION_REQUIRED');
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${fields.organizationId}::uuid FOR UPDATE`;
+      const profile = await tx.commercialProfile.findUnique({ where: { organizationId: fields.organizationId } });
+      if (!profile?.approvedAt || profile.revokedAt || profile.role !== fields.roles[0] ||
+          profile.secondaryRole !== (fields.roles[1] ?? null)) fail(409, 'VERIFIED_COMMERCIAL_ROLES_REQUIRED');
+      const previous = company.organization.commercialProfile;
+      if ([previous?.role, previous?.secondaryRole].includes('importer') && !fields.roles.includes('importer')) {
+        fail(409, 'IMPORTER_PRIVACY_CLASSIFICATION_REQUIRED');
+      }
+      const representation = await tx.representationEvidence.findFirst({ where: {
+        id: fields.representationEvidenceId, companyId, revokedAt: null, expiresAt: { gt: new Date() },
+        claim: { is: { state: 'approved' } },
+      } });
+      const membership = representation && await tx.membership.findUnique({ where: { organizationId_userId: {
+        organizationId: fields.organizationId, userId: representation.applicantId,
+      } } });
+      if (!representation || !membership || membership.role === 'member') fail(409, 'VERIFIED_ORGANIZATION_REQUIRED');
+      if (representation.applicantId === reviewer || await tx.membership.findUnique({ where: {
+        organizationId_userId: { organizationId: fields.organizationId, userId: reviewer },
+      } })) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
+      const result = await tx.company.update({ where: { id: companyId }, data: {
+        ...links, organizationId: fields.organizationId, revision: { increment: 1 },
+      }, select: { id: true, revision: true } });
+      await tx.billingAuditEvent.create({ data: { actorId: reviewer, action: 'importDraftReconciled',
+        subject: id, details: { ...fields, companyId, previousOrganizationId: company.organizationId,
+          revision: result.revision } } });
+      return result;
+    });
+  }
+
+  async determineSourceRights(id: string, reviewer: string, body: unknown) {
+    if (!privateReviewEnabled()) fail(503, 'PRIVATE_REVIEW_REQUIRED');
+    const { rows } = parse(rightsInput, body);
+    return this.reviewWrite(id, async (tx, batch) => {
+      privateDraft(batch, reviewer);
+      const companies = await tx.company.findMany({ where: { importBatchId: id, published: false },
+        select: { id: true, revision: true } });
+      const covered = new Set(rows.map(row => row.companyId));
+      if (rows.length !== covered.size || covered.size !== batch.createdCount || companies.length !== covered.size ||
+          companies.some(company => !covered.has(company.id))) fail(409, 'IMPORT_RIGHTS_COVERAGE_REQUIRED');
+      if (companies.some(company => company.revision < 2)) fail(409, 'IMPORT_RECONCILIATION_REQUIRED');
+      await tx.billingAuditEvent.create({ data: { actorId: reviewer, action: 'importSourceRightsCleared',
+        subject: id, details: { rows } } });
+      return summary(await tx.importBatch.update({ where: { id }, data: { allowPublication: true } }));
+    });
   }
 
   async approve(id: string, reviewer: string, body: unknown) {
     const { reference, publicSource } = parse(approveInput, body);
     return this.reviewWrite(id, async (tx, batch) => {
-      if (batch.createdBy === reviewer || batch.appliedBy === reviewer) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
+      independent(batch, reviewer);
+      const determination = await tx.billingAuditEvent.findFirst({ where: { subject: id, action: 'importSourceRightsCleared' } });
+      if (determination?.actorId === reviewer) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
       if (!batch.allowPublication) fail(409, 'LICENSE_FORBIDS_PUBLICATION');
       if (batch.status === 'approved') {
         if (batch.reviewedBy !== reviewer || batch.reviewReference !== reference || batch.reviewPublicSource !== publicSource) {
@@ -151,13 +321,28 @@ export class ImportsService {
         return summary(batch);
       }
       if (batch.status !== 'applied') fail(409, 'IMPORT_NOT_AWAITING_REVIEW');
+      if (determination && await tx.billingAuditEvent.findFirst({ where: {
+        subject: id, action: { in: ['importDraftReconciled', 'importDraftListingClassified'] }, actorId: reviewer,
+      } })) fail(403, 'INDEPENDENT_REVIEW_REQUIRED');
+      if (determination && await tx.company.count({ where: { importBatchId: id, OR: [
+        { revision: 1 },
+        { organization: { commercialProfile: { is: null } } },
+        { organization: { commercialProfile: { is: { revokedAt: { not: null } } } } },
+      ] } })) fail(409, 'IMPORT_RECONCILIATION_REQUIRED');
       const now = new Date();
+      const candidates = { importBatchId: id, revision: determination ? undefined : 1,
+        suspendedAt: null, country: { published: true }, published: false } satisfies Prisma.CompanyWhereInput;
+      const protectedImporter = { OR: [
+        { categories: { some: { id: 'CAT-01' } } },
+        { organization: { commercialProfile: { is: { OR: [{ role: 'importer' }, { secondaryRole: 'importer' }] } } } },
+      ] } satisfies Prisma.CompanyWhereInput;
+      const protectedCount = determination ? await tx.company.count({ where: { ...candidates, ...protectedImporter } }) : 0;
       const reviewed = await tx.company.updateMany({
-        where: { importBatchId: id, revision: 1, suspendedAt: null, country: { published: true }, published: false },
+        where: { ...candidates, ...(determination ? { NOT: protectedImporter } : {}) },
         data: { published: true, reviewedAt: now, reviewStatus: 'reviewed', reviewedBy: reviewer,
-          publicReviewReference: reference, source: publicSource, revision: 2 },
+          publicReviewReference: reference, source: publicSource, revision: { increment: 1 } },
       });
-      if (reviewed.count === 0 || reviewed.count !== batch.createdCount) fail(409, 'IMPORT_CANNOT_PUBLISH');
+      if (reviewed.count === 0 || reviewed.count + protectedCount !== batch.createdCount) fail(409, 'IMPORT_CANNOT_PUBLISH');
       return summary(await tx.importBatch.update({ where: { id }, data: {
         status: 'approved', reviewedAt: now, reviewedBy: reviewer, reviewReference: reference, reviewPublicSource: publicSource,
       } }));
