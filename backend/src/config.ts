@@ -80,3 +80,13 @@ export function privateReviewEnabled(env = process.env, profile = runtimeProfile
     url.username === 'index_review_app' && ['postgres:', 'postgresql:'].includes(url.protocol) &&
     ['', '5432'].includes(url.port) && !url.search && !url.hash;
 }
+
+export function commercialWorkflowsEnabled(env = process.env, profile = runtimeProfile()) {
+  if (env.NODE_ENV !== 'production') return true;
+  if (profile !== 'production' || env.INDEX_CONTAINER !== '1' ||
+      env.INDEX_PRODUCTION_COMMERCIAL !== '1' || env.INDEX_PRIVATE_REVIEW === '1' ||
+      env.INDEX_FUNCTIONAL_TEST === '1') return false;
+  const url = URL.parse(env.DATABASE_URL ?? '');
+  return url?.hostname === 'db' && url.pathname === '/index_logistics_production' &&
+    url.username === 'index_prod_app' && !url.search && !url.hash;
+}

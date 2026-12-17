@@ -17,6 +17,7 @@ test('saved rows are rehydrated only from currently eligible data for the authen
       assert.equal(args.where.organization.OR[1].commercialProfile.is.role.not,'importer');
       return [{id:company,nameEn:'Public',nameAr:'عام'}];
     }},
+    publicBusinessProfile: { findMany: async () => [] },
     product: {findMany: async () => []},
   };
   const controller = new SavedDirectoryController(db,{identify:async () => owner});
@@ -31,6 +32,7 @@ test('company follows use the same eligibility filter and never return ineligibl
       assert.equal(args.where.organization.OR[1].commercialProfile.is.role.not,'importer');
       return [{id:company,nameEn:'Public',nameAr:'عام'}];
     }},
+    publicBusinessProfile: { findMany: async () => [] },
     product:{findMany: async () => []},
   };
   const controller = new SavedDirectoryController(db,{identify:async () => owner});
@@ -39,7 +41,7 @@ test('company follows use the same eligibility filter and never return ineligibl
 
 test('saving an ineligible company fails before persistence and removal is scoped to the caller', async () => {
   const db = {
-    $transaction: async fn => fn({$queryRaw:async () => [], company:{findFirst:async () => null}}),
+    $transaction: async fn => fn({$queryRaw:async () => [], company:{findFirst:async () => null}, publicBusinessProfile:{findFirst:async () => null}}),
     savedDirectoryItem:{deleteMany:async args => {
       assert.deepEqual(args.where,{userId:owner,kind:'company',recordId:hidden});
       return {count:0};

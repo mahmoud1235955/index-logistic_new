@@ -46,6 +46,8 @@ class Company {
     this.verificationEvidence,
     this.id,
     this.nameAr,
+    this.isPublicProfile = false,
+    this.officialWebsite,
     this.sectorIds = const [],
     this.categoryIds = const [],
     this.products = const [],
@@ -54,6 +56,8 @@ class Company {
 
   final String name;
   final String? id, nameAr;
+  final bool isPublicProfile;
+  final Uri? officialWebsite;
   final List<String> sectorIds;
   final List<String> categoryIds;
   final List<CompanyProduct> products;
@@ -82,6 +86,7 @@ class Company {
   String get businessActivity => category;
 
   bool get isVerified =>
+      !isPublicProfile &&
       trustStatus == CompanyTrustStatus.verified &&
       verificationEvidence?.isComplete == true;
 

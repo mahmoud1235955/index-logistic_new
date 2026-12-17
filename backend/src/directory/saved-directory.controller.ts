@@ -21,12 +21,14 @@ export class SavedDirectoryController {
       orderBy: [{ createdAt: 'desc' }, { recordId: 'asc' }],
     });
     const ids = (...kinds: string[]) => rows.filter(row => kinds.includes(row.kind)).map(row => row.recordId);
-    const [companies, products] = await Promise.all([
+    const [companies, products, profiles] = await Promise.all([
       this.db.company.findMany({ where: { ...publicCompanyEligibility, id: { in: ids('company', 'follow') } }, select: display }),
       this.db.product.findMany({ where: { published: true, id: { in: ids('product') } }, select: display }),
+      this.db.publicBusinessProfile.findMany({ where: { id: { in: ids('company') },
+        suspendedAt: null, country: { published: true } }, select: display }),
     ]);
     const eligible = new Map([
-      ...companies.map(row => ['company:' + row.id, row] as const),
+      ...[...companies, ...profiles].map(row => ['company:' + row.id, row] as const),
       ...companies.map(row => ['follow:' + row.id, row] as const),
       ...products.map(row => ['product:' + row.id, row] as const),
     ]);
@@ -45,7 +47,9 @@ export class SavedDirectoryController {
       const record = kind !== 'product'
         ? await tx.company.findFirst({ where: { ...publicCompanyEligibility, id: recordId }, select: { id: true } })
         : await tx.product.findFirst({ where: { id: recordId, published: true }, select: { id: true } });
-      if (!record) fail(404, 'SAVED_RECORD_UNAVAILABLE');
+      if (!record && (kind !== 'company' || !await tx.publicBusinessProfile.findFirst({
+        where: { id: recordId, suspendedAt: null, country: { published: true } }, select: { id: true },
+      }))) fail(404, 'SAVED_RECORD_UNAVAILABLE');
       const key = { userId, kind, recordId };
       if (await tx.savedDirectoryItem.findUnique({ where: { userId_kind_recordId: key } })) return { saved: true };
       if (await tx.savedDirectoryItem.count({ where: { userId } }) >= 100) fail(409, 'SAVED_RECORD_LIMIT');

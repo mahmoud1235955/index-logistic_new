@@ -313,6 +313,9 @@ class AppCopy {
   String get homeLabel => isArabic ? 'الرئيسية' : 'Home';
 
   String companyTrustLabel(Company company) {
+    if (company.isPublicProfile) {
+      return isArabic ? 'ملف أعمال عام' : 'Public business profile';
+    }
     if (company.trustStatus == CompanyTrustStatus.sample) {
       return sampleDataLabel;
     }

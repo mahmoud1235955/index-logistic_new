@@ -15,6 +15,7 @@ import '../../journeys/domain/local_workspace.dart';
 import '../../journeys/presentation/account_saved_records.dart';
 import 'company_directory_facts.dart';
 import 'directory_contact_screen.dart';
+import 'official_website.dart';
 
 class CompanyDetailsScreen extends StatelessWidget {
   const CompanyDetailsScreen({
@@ -36,7 +37,7 @@ class CompanyDetailsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final reviewedAt = company.effectiveReviewedAt;
     final source = company.effectiveDataSource;
-    final community = company.id == null
+    final community = company.id == null || company.isPublicProfile
         ? null
         : context.read<CommunityRepository?>();
     return Scaffold(
@@ -95,6 +96,35 @@ class CompanyDetailsScreen extends StatelessWidget {
                                 : company.businessActivity) ??
                             copy.unavailable,
                       ),
+                      if (company.officialWebsite case final Uri website)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                copy.local('Official website', 'الموقع الرسمي'),
+                                style: Theme.of(context).textTheme.labelMedium,
+                              ),
+                              const SizedBox(height: 3),
+                              SelectableText(
+                                website.toString(),
+                                textDirection: TextDirection.ltr,
+                              ),
+                              if (canOpenOfficialWebsite)
+                                TextButton.icon(
+                                  onPressed: () => openOfficialWebsite(website),
+                                  icon: const Icon(Icons.open_in_new),
+                                  label: Text(
+                                    copy.local(
+                                      'Open official website',
+                                      'افتح الموقع الرسمي',
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       if (sectorNames.isNotEmpty)
                         _field(
                           context,
@@ -163,7 +193,7 @@ class CompanyDetailsScreen extends StatelessWidget {
                           company.verificationEvidence!.reference,
                         ),
                       const SizedBox(height: 12),
-                      if (company.id != null)
+                      if (company.id != null && !company.isPublicProfile)
                         _field(
                           context,
                           copy.isArabic
@@ -174,6 +204,7 @@ class CompanyDetailsScreen extends StatelessWidget {
                               : 'No license verification recorded here',
                         ),
                       if (company.id != null &&
+                          !company.isPublicProfile &&
                           context.read<ClaimRepository?>() != null)
                         OutlinedButton(
                           onPressed: () => Navigator.of(context).push<void>(
@@ -207,13 +238,13 @@ class CompanyDetailsScreen extends StatelessWidget {
                   ),
                 ),
                 ...actions,
-                if (company.id case final String id)
+                if (!company.isPublicProfile && company.id != null)
                   ?AccountSavedRecords.available(
                     context,
                     copy,
                     item: (
                       kind: SavedKind.follow,
-                      id: id,
+                      id: company.id!,
                       english: company.name,
                       arabic: company.nameAr ?? company.name,
                     ),

@@ -81,8 +81,8 @@ class _DirectoryContactScreenState extends State<DirectoryContactScreen> {
                 'موافقة التواصل مطلوبة.',
               )
             : copy.local(
-                'Contact unavailable. Sign in and check your eligibility.',
-                'التواصل غير متاح. سجّل الدخول وتحقق من أهليتك.',
+                'This contact request is unavailable. Check your organization’s eligibility or try again.',
+                'طلب التواصل غير متاح. تحقق من أهلية مؤسستك أو حاول مجددًا.',
               );
       });
     } finally {

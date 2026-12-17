@@ -1,3 +1,4 @@
+import { commercialWorkflowsEnabled } from '../config';
 import { Body, CanActivate, Controller, Get, Headers, HttpCode, Injectable, Module, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { Database, DatabaseModule } from '../database';
@@ -50,7 +51,7 @@ const quoteFields = { providerId: true, version: true, currency: true, amount: t
 @Injectable()
 class LocalFreightGuard implements CanActivate {
   canActivate() {
-    if (process.env.NODE_ENV === 'production') fail(503, 'FREIGHT_LOCAL_ONLY');
+    if (!commercialWorkflowsEnabled()) fail(503, 'FREIGHT_LOCAL_ONLY');
     return true;
   }
 }

@@ -76,15 +76,15 @@ function source(type: Entity, input: SearchInput, hsCode: string | null): Prisma
   let filters: Prisma.Sql;
   switch (type) {
     case 'company':
-      view = sql`b5_company_search`;
+      view = sql`directory_company_search`;
       filters = sql`
-        AND NOT EXISTS (SELECT 1 FROM "Company" c JOIN "CommercialProfile" profile ON profile."organizationId" = c."organizationId"
-          WHERE c.id = v.id AND (profile.role = 'importer' OR profile."secondaryRole" = 'importer'))
+        AND (v.editorial OR NOT EXISTS (SELECT 1 FROM "Company" c JOIN "CommercialProfile" profile ON profile."organizationId" = c."organizationId"
+          WHERE c.id = v.id AND (profile.role = 'importer' OR profile."secondaryRole" = 'importer')))
         ${country ? sql`AND v."countryCode" = ${country}` : empty}
         ${verification ? sql`AND v."reviewStatus" = ${verification}::"CompanyVerification"` : empty}
         ${activity ? sql`AND i.activity <> '' AND v.activity LIKE '%' || i.activity || '%'` : empty}
-        ${sector ? sql`AND EXISTS (SELECT 1 FROM "_CompanyToSector" m WHERE m."A" = v.id AND m."B" = ${sector})` : empty}
-        ${category ? sql`AND EXISTS (SELECT 1 FROM "_CompanyToServiceCategory" m JOIN service_categories c ON c.id = m."B" AND c.published WHERE m."A" = v.id AND m."B" = ${category})` : empty}
+        ${sector ? sql`AND EXISTS (SELECT 1 FROM "_CompanyToSector" m WHERE NOT v.editorial AND m."A" = v.id AND m."B" = ${sector} UNION ALL SELECT 1 FROM "_PublicBusinessProfileToSector" m WHERE v.editorial AND m."A" = v.id AND m."B" = ${sector})` : empty}
+        ${category ? sql`AND EXISTS (SELECT 1 FROM service_categories c WHERE c.published AND c.id = ${category} AND (EXISTS (SELECT 1 FROM "_CompanyToServiceCategory" m WHERE NOT v.editorial AND m."A" = v.id AND m."B" = c.id) OR EXISTS (SELECT 1 FROM "_PublicBusinessProfileToServiceCategory" m WHERE v.editorial AND m."A" = v.id AND m."B" = c.id)))` : empty}
       `;
       break;
     case 'product':
@@ -117,15 +117,18 @@ function source(type: Entity, input: SearchInput, hsCode: string | null): Prisma
     UNION ALL
     SELECT ${columns}, 300 AS rank
     FROM (
-      SELECT DISTINCT cp."A" AS company_id FROM b5_product_search p
-      JOIN "_CompanyToProduct" cp ON cp."B" = p.id CROSS JOIN input term
+      SELECT DISTINCT cp.company_id, cp.editorial FROM b5_product_search p
+      JOIN (
+        SELECT "A" AS company_id, "B" AS product_id, false AS editorial FROM "_CompanyToProduct"
+        UNION ALL SELECT "B", "A", true FROM "_ProductToPublicBusinessProfile"
+      ) cp ON cp.product_id = p.id CROSS JOIN input term
       WHERE ${hsCode ? sql`EXISTS (
         SELECT 1 FROM "ProductHsClassification" link
         JOIN b5_hs_search hs ON hs.id = link."hsCodeId"
         WHERE link."productId" = p.id AND link.confirmed AND hs.code = ${hsCode}
       )` : sql`term.term <> '' AND (p.search_vector @@ term.tokens OR
         (char_length(term.term) >= 3 AND p.search_text LIKE '%' || term.term || '%'))`}
-    ) linked JOIN b5_company_search v ON v.id = linked.company_id CROSS JOIN input i
+    ) linked JOIN directory_company_search v ON v.id = linked.company_id AND v.editorial = linked.editorial CROSS JOIN input i
     WHERE NOT ${matchingDocument} ${filters}
   ` : empty;
   return sql`SELECT ${columns}, ${rank} AS rank

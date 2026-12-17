@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Secret, TOTP } from 'otpauth';
 import type { Prisma } from '../generated/prisma/client';
 import { Database } from '../database';
+import { startupOwnerId } from '../imports/startup-publication-config';
 import { openPrivate, seal } from './private-content';
 import { fail, matchesPassword } from './security';
 
@@ -23,7 +24,7 @@ export class StaffMfa {
 
   async start(userId: string, password: string) {
     const user = await this.db.user.findUniqueOrThrow({ where: { id: userId }, select: { ...staffFlags, passwordHash: true } });
-    if (!hasStaffRole(user)) fail(403, 'STAFF_REQUIRED');
+    if (!hasStaffRole(user) && userId !== startupOwnerId()) fail(403, 'STAFF_REQUIRED');
     if (!await matchesPassword(user.passwordHash, password)) fail(401, 'INVALID_CREDENTIALS');
     const secret = new Secret({ size: 20 });
     return this.db.$transaction(async tx => {
@@ -53,7 +54,7 @@ export class StaffMfa {
     await this.db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId}::uuid FOR UPDATE`;
       const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: staffFlags });
-      if (!hasStaffRole(user)) fail(403, 'STAFF_REQUIRED');
+      if (!hasStaffRole(user) && userId !== startupOwnerId()) fail(403, 'STAFF_REQUIRED');
       const factor = await tx.staffFactor.findUnique({ where: { userId } });
       if (!factor || factor.enabledAt || factor.pendingUntil <= new Date()) fail(409, 'STAFF_MFA_ENROLLMENT_REQUIRED');
       const now = new Date();

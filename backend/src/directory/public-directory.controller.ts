@@ -23,6 +23,17 @@ const publicCompany = {
   categories: { where: { published: true }, select: { id: true }, orderBy: { id: 'asc' } },
   products: { where: { published: true }, select: { ...productSummary, source: true, reviewedAt: true }, orderBy: { id: 'asc' } },
 } satisfies Prisma.CompanySelect;
+const editorialCompany = {
+  id: true, ...bilingual, activityAr: true, activityEn: true, website: true, approvedAt: true,
+  country: { select: countryFields }, sectors: publicCompany.sectors, categories: publicCompany.categories,
+  products: publicCompany.products,
+} satisfies Prisma.PublicBusinessProfileSelect;
+
+function editorialProjection({ approvedAt, ...profile }: Prisma.PublicBusinessProfileGetPayload<{ select: typeof editorialCompany }>) {
+  return { ...profile, reviewedAt: approvedAt, reviewStatus: 'reviewed' as const,
+    source: 'Index Logistics owner-approved public profile', publicReviewReference: null, branches: [] };
+}
+
 const publicProduct = {
   ...productSummary, slug: true, reviewedAt: true, source: true,
   sectors: { select: { id: true }, orderBy: { id: 'asc' } },
@@ -48,36 +59,45 @@ export class PublicDirectoryController {
   async companies(@Query() raw: unknown) {
     const { after, limit = 20, q, sector, country, category, activity, product } = parse(companySearch, raw);
     const products = product ? { some: { id: product, published: true } } : undefined;
+    const matchCategories = category ? { some: { id: category, published: true } } : undefined;
+    const matchSectors = sector ? { some: { id: sector } } : undefined;
+    const editorialWhere = {
+      suspendedAt: null, country: { published: true, code: country },
+      products, categories: matchCategories, sectors: matchSectors,
+    } satisfies Prisma.PublicBusinessProfileWhereInput;
+    const companyWhere = {
+      ...publicCompanyEligibility, country: editorialWhere.country,
+      products, categories: matchCategories, sectors: matchSectors,
+    } satisfies Prisma.CompanyWhereInput;
     if (q || activity) {
       const { data, nextCursor } = await this.index.find({ type: 'company', q, sector, country, category, activity, after, limit: String(limit) });
-      const rows = await this.db.company.findMany({
-        where: { ...publicCompanyEligibility, products, id: { in: data.map(hit => hit.id) } },
-        select: publicCompany,
-      });
-      const byId = new Map(rows.map(row => [row.id, row]));
+      const id = { in: data.map(hit => hit.id) };
+      const [rows, editorial] = await Promise.all([
+        this.db.company.findMany({ where: { ...companyWhere, id }, select: publicCompany }),
+        this.db.publicBusinessProfile.findMany({ where: { ...editorialWhere, id }, select: editorialCompany }),
+      ]);
+      const byId = new Map([...rows, ...editorial.map(editorialProjection)].map(row => [row.id, row]));
       return { data: data.flatMap(hit => byId.get(hit.id) ?? []), nextCursor };
     }
-    return page(await this.db.company.findMany({
-      where: {
-        ...publicCompanyEligibility,
-        id: after ? { gt: parse(uuid, after) } : undefined,
-        country: { published: true, code: country },
-        products,
-        sectors: sector ? { some: { id: sector } } : undefined,
-        categories: category ? { some: { id: category, published: true } } : undefined,
-      },
-      orderBy: { id: 'asc' }, take: limit + 1, select: publicCompany,
-    }), limit);
+    const id = after ? { gt: parse(uuid, after) } : undefined;
+    const orderBy = { id: 'asc' } as const;
+    const [rows, editorial] = await Promise.all([
+      this.db.company.findMany({ where: { ...companyWhere, id }, orderBy, take: limit + 1, select: publicCompany }),
+      this.db.publicBusinessProfile.findMany({ where: { ...editorialWhere, id }, orderBy, take: limit + 1, select: editorialCompany }),
+    ]);
+    return page([...rows, ...editorial.map(editorialProjection)].sort((left, right) => left.id.localeCompare(right.id)), limit);
   }
 
   @Get('companies/:id')
-  async company(@Param('id') id: string) {
-    const row = await this.db.company.findFirst({
-      where: { ...publicCompanyEligibility, id: parse(uuid, id) },
-      select: publicCompany,
+  async company(@Param('id') rawId: string) {
+    const id = parse(uuid, rawId);
+    const row = await this.db.company.findFirst({ where: { ...publicCompanyEligibility, id }, select: publicCompany });
+    if (row) return row;
+    const profile = await this.db.publicBusinessProfile.findFirst({
+      where: { id, suspendedAt: null, country: { published: true } }, select: editorialCompany,
     });
-    if (!row) fail(404, 'COMPANY_NOT_FOUND');
-    return row;
+    if (!profile) fail(404, 'COMPANY_NOT_FOUND');
+    return editorialProjection(profile);
   }
 
   @Get('products')

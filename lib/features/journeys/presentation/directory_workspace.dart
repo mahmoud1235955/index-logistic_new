@@ -634,7 +634,7 @@ class DirectoryWorkspace extends StatelessWidget {
                   );
                 },
               ),
-            if (!state.loading && !state.failed)
+            if (!state.loading && !state.failed && rows.isNotEmpty)
               Text(
                 copy.local(
                   '${rows.length} results loaded',
@@ -654,7 +654,12 @@ class DirectoryWorkspace extends StatelessWidget {
               ContentPanel(
                 children: [
                   Text(
-                    provider == null
+                    exporter == true && live
+                        ? copy.local(
+                            'No published results match your filters. This view does not establish reviewed demand in the selected market.',
+                            'لا توجد نتائج منشورة تطابق عوامل التصفية. لا تثبت هذه النتائج وجود طلب مُراجع في السوق المختار.',
+                          )
+                        : provider == null
                         ? copy.noResults
                         : copy.local(
                             'No published providers match these filters.',
@@ -807,7 +812,8 @@ class DirectoryWorkspace extends StatelessWidget {
             .toList(),
         actions: [
           SaveWorkspaceButton(copy: copy, workspace: workspace, item: item),
-          if ((roadProvider ||
+          if (!company.isPublicProfile &&
+              (roadProvider ||
                   service != null ||
                   categoryId == 'CAT-12' ||
                   categoryId == 'CAT-17') &&

@@ -7,7 +7,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { prepareAttachment, uploadLimit } from '../community/attachment-validation';
 import { containsContactDetails } from '../community/commercial-chat';
-import { functionalTesting } from '../config';
+import { commercialWorkflowsEnabled, functionalTesting } from '../config';
 import { Database } from '../database';
 import { DirectoryAccess, directoryWrite } from '../directory/manage-directory.controller';
 import type { Prisma } from '../generated/prisma/client';
@@ -20,7 +20,7 @@ import { inbound, LocalZohoMock, reference, supportInput } from './leopard-integ
 @Injectable()
 export class LeopardCustomerGuard {
   canActivate() {
-    if (process.env.NODE_ENV === 'production') fail(503, 'FREIGHT_LOCAL_ONLY');
+    if (!commercialWorkflowsEnabled()) fail(503, 'FREIGHT_LOCAL_ONLY');
     return true;
   }
 }
@@ -31,6 +31,7 @@ class LeopardDocumentGuard {
   constructor(private readonly auth: AuthService) {}
 
   async canActivate(context: import('@nestjs/common').ExecutionContext) {
+    if (process.env.NODE_ENV === 'production') fail(503, 'DOCUMENTS_UNAVAILABLE');
     const http = context.switchToHttp();
     const { userId } = await this.auth.identifyStaff(http.getRequest().headers.authorization, true);
     requireReviewer(userId);

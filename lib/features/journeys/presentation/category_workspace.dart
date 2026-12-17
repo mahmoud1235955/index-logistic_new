@@ -553,6 +553,16 @@ class ReferenceWorkspace extends StatelessWidget {
                   ),
                 ],
               ),
+              _ReferenceStatus.empty when category.id == 'CAT-14' => ContentPanel(
+                children: [
+                  Text(
+                    copy.local(
+                      'No reviewed commercial representation records match this scope.',
+                      'لا توجد سجلات تمثيل تجاري مراجعة تطابق هذا النطاق.',
+                    ),
+                  ),
+                ],
+              ),
               _ReferenceStatus.empty => AppStatePanel(
                 state: AppViewState.empty,
                 copy: copy,

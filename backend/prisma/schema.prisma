@@ -9,6 +9,7 @@ datasource db {
 }
 
 model ServiceCategory {
+  publicBusinessProfiles PublicBusinessProfile[]
   id            String    @id @db.VarChar(6)
   nameAr        String    @map("name_ar") @db.VarChar(200)
   nameEn        String    @map("name_en") @db.VarChar(200)
@@ -854,6 +855,7 @@ model Membership {
 }
 
 model Sector {
+  publicBusinessProfiles PublicBusinessProfile[]
   id            String    @id @db.VarChar(6)
   nameAr        String    @db.VarChar(200)
   nameEn        String    @db.VarChar(200)
@@ -864,6 +866,7 @@ model Sector {
 }
 
 model Country {
+  publicBusinessProfiles PublicBusinessProfile[]
   code              String          @id @db.VarChar(2)
   nameAr            String          @db.VarChar(200)
   nameEn            String          @db.VarChar(200)
@@ -879,6 +882,7 @@ model Country {
 }
 
 model Product {
+  publicBusinessProfiles PublicBusinessProfile[]
   id                String                    @id @default(uuid()) @db.Uuid
   slug              String                    @unique @db.VarChar(120)
   nameAr            String                    @db.VarChar(200)
@@ -1233,4 +1237,26 @@ model LeopardMockOutbox {
   createdAt DateTime @default(now())
   @@id([requestId, eventKey])
   @@index([deliveredAt, createdAt])
+}
+
+/// Public editorial record. It deliberately has no relation to a company or organization.
+model PublicBusinessProfile {
+  id              String            @id @default(uuid()) @db.Uuid
+  countryCode     String            @db.VarChar(2)
+  country         Country           @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  normalizedName  String            @db.VarChar(200)
+  nameAr          String            @db.VarChar(200)
+  nameEn          String            @db.VarChar(200)
+  activityAr      String            @db.VarChar(300)
+  activityEn      String            @db.VarChar(300)
+  website         String            @db.VarChar(254)
+  approvalId      String            @db.Uuid
+  approvedAt      DateTime          @db.Date
+  suspendedAt     DateTime?
+  categories      ServiceCategory[]
+  sectors         Sector[]
+  products        Product[]
+
+  @@unique([countryCode, normalizedName])
+  @@index([approvalId])
 }

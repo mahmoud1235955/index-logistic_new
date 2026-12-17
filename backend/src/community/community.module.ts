@@ -1,3 +1,4 @@
+import { commercialWorkflowsEnabled } from '../config';
 import { Body, CanActivate, Controller, ExecutionContext, Get, Header, Headers, HttpCode, Injectable, Module, Param, Post, Put, Query, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { uploadLimit } from './attachment-validation';
@@ -13,7 +14,7 @@ import { DisclosureController } from './disclosure.controller';
 @Injectable()
 class LocalCommunityGuard implements CanActivate {
   canActivate() {
-    if (process.env.NODE_ENV === 'production') fail(503, 'COMMUNITY_LOCAL_ONLY');
+    if (!commercialWorkflowsEnabled()) fail(503, 'COMMUNITY_LOCAL_ONLY');
     return true;
   }
 }
@@ -26,6 +27,7 @@ class CommunityUploadGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
 
   async canActivate(context: ExecutionContext) {
+    if (process.env.NODE_ENV === 'production') fail(503, 'ATTACHMENTS_UNAVAILABLE');
     const request = context.switchToHttp();
     const actor = await this.auth.identify(request.getRequest().headers.authorization);
     if (this.active.size >= 4 || this.active.has(actor)) fail(429, 'ATTACHMENT_RATE_LIMIT');

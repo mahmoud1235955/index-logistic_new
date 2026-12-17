@@ -70,7 +70,7 @@ test('directory combines product, category and sector filters with importer excl
   let predicate;
   const controller = new PublicDirectoryController({ company: {
     findMany: async ({ where }) => { predicate = where; return []; },
-  } }, {});
+  }, publicBusinessProfile: { findMany: async () => [] } }, {});
   await controller.companies({ product: uuid, sector: 'SEC-01', category: 'CAT-02' });
   assert.deepEqual(predicate.products, { some: { id: uuid, published: true } });
   assert.deepEqual(predicate.categories, { some: { id: 'CAT-02', published: true } });
