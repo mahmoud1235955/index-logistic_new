@@ -1,3 +1,4 @@
+import { getCountries } from 'libphonenumber-js';
 import { AuthEmailOutbox } from './auth-email-outbox';
 import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Injectable, Module, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -174,10 +175,33 @@ class ProfileController {
     return profile;
   }
 
+  @Get('profile-options')
+  async options(@Headers('authorization') authorization: string | undefined) {
+    await this.auth.identify(authorization);
+    const ar = new Intl.DisplayNames('ar', { type: 'region' });
+    const en = new Intl.DisplayNames('en', { type: 'region' });
+    return {
+      countries: getCountries().map(code => ({ code, nameAr: ar.of(code), nameEn: en.of(code) })),
+      sectors: await this.db.sector.findMany({ orderBy: { id: 'asc' }, select: { id: true, nameAr: true, nameEn: true } }),
+    };
+  }
+
   @Patch()
   async update(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
     const id = await this.auth.identify(authorization);
-    const data = parse(z.strictObject({ name, accountType }), body);
+    const data = parse(z.strictObject({
+      name, accountType: accountType.nullable().optional(),
+      accountKind: z.enum(['individual', 'business']).optional(),
+      profileCountryCode: z.enum(getCountries()).nullable().optional(),
+      jobTitle: z.string().trim().min(1).max(120).nullable().optional(),
+      businessActivity: z.string().trim().min(1).max(300).nullable().optional(),
+      businessSectorIds: z.array(z.string().regex(/^SEC-0[1-8]$/)).max(8)
+        .refine(ids => new Set(ids).size === ids.length).optional(),
+    }), body);
+    if (data.businessSectorIds?.length &&
+        await this.db.sector.count({ where: { id: { in: data.businessSectorIds } } }) !== data.businessSectorIds.length) {
+      fail(400, 'UNKNOWN_SECTOR');
+    }
     return this.db.user.update({ where: { id }, data, select: publicProfile });
   }
 }
@@ -216,6 +240,31 @@ class OrganizationsController {
     });
     if (!membership) fail(404, 'ORGANIZATION_NOT_FOUND');
     return membership;
+  }
+
+  @Get(':id/members')
+  async members(@Headers('authorization') authorization: string | undefined, @Param('id') id: string) {
+    const userId = await this.auth.identify(authorization);
+    const organizationId = parse(uuid, id);
+    const membership = await this.get(authorization, id);
+    const rows = await this.db.membership.findMany({
+      where: { organizationId, organization: { memberships: { some: { userId } } } },
+      select: { userId: true, role: true, user: { select: { name: true } } },
+      orderBy: { userId: 'asc' },
+    });
+    return rows.map(row => ({ ...row, manageable: row.role !== 'owner' &&
+      (membership.role === 'owner' || (membership.role === 'admin' && row.role === 'member')) }));
+  }
+
+  @Patch(':id')
+  async rename(@Headers('authorization') authorization: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    const userId = await this.auth.identify(authorization);
+    const organizationId = parse(uuid, id);
+    const data = parse(z.strictObject({ name }), body);
+    const updated = await this.db.organization.updateMany({ where: { id: organizationId,
+      memberships: { some: { userId, role: 'owner' } } }, data });
+    if (!updated.count) fail(404, 'ORGANIZATION_NOT_FOUND');
+    return { id: organizationId, name: data.name };
   }
 
   @Post(':id/members')

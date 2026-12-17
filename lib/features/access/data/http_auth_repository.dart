@@ -8,7 +8,8 @@ import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
 import 'browser_session.dart';
 
-class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
+class HttpAuthRepository
+    implements AuthRepository, StaffMfaRepository, BusinessAccountRepository {
   HttpAuthRepository(this.baseUrl, this.client, {this.browserSession = false});
 
   final Uri baseUrl;
@@ -48,7 +49,11 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     }
   }
 
-  http.Request _jsonRequest(String method, Uri url, Map<String, Object>? data) {
+  http.Request _jsonRequest(
+    String method,
+    Uri url,
+    Map<String, Object?>? data,
+  ) {
     final request = http.Request(method, url);
     if (data != null) {
       request.headers['Content-Type'] = 'application/json';
@@ -59,8 +64,9 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
 
   Future<Map<String, dynamic>> _sendRequest(
     http.BaseRequest request,
-    String? access,
-  ) async {
+    String? access, {
+    bool wrapList = false,
+  }) async {
     try {
       if (access != null) request.headers['Authorization'] = 'Bearer $access';
       final response = await client
@@ -68,8 +74,10 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 10));
       if (response.statusCode == 204) return const {};
-      final body =
-          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final body = wrapList && decoded is List<dynamic>
+          ? <String, dynamic>{'data': decoded}
+          : decoded as Map<String, dynamic>;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw AuthFailure(body['errorCode'] as String? ?? 'UNAVAILABLE');
       }
@@ -277,6 +285,104 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     }
   }
 
+  @override
+  Future<({List<AccountOption> countries, List<AccountOption> sectors})>
+  profileOptions() async {
+    final response = await _authorized('GET', 'me/profile-options');
+    List<AccountOption> options(String key, String idKey) =>
+        (response[key] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .map(
+              (row) => (
+                id: row[idKey] as String,
+                nameEn: row['nameEn'] as String,
+                nameAr: row['nameAr'] as String,
+              ),
+            )
+            .toList(growable: false);
+    return (
+      countries: options('countries', 'code'),
+      sectors: options('sectors', 'id'),
+    );
+  }
+
+  @override
+  Future<AuthProfile> saveBusinessProfile(AuthProfile profile) async =>
+      _readProfile(
+        await requestWithSession(
+          'me',
+          (url) => _jsonRequest('PATCH', url, {
+            'name': profile.name,
+            'accountType': profile.accountType?.name,
+            'accountKind': profile.accountKind!,
+            'profileCountryCode': profile.countryCode,
+            'jobTitle': profile.jobTitle,
+            'businessActivity': profile.businessActivity,
+            'businessSectorIds': profile.sectorIds,
+          }),
+        ),
+      );
+
+  Future<List<Map<String, dynamic>>> _accountRows(String path) async =>
+      (await _sessionRequest(
+        path,
+        (url) => http.Request('GET', url),
+        (request, access) => _sendRequest(request, access, wrapList: true),
+      ))['data'].cast<Map<String, dynamic>>();
+
+  @override
+  Future<List<AccountOrganization>> organizations() async =>
+      (await _accountRows('organizations'))
+          .map((row) {
+            final organization = row['organization'] as Map<String, dynamic>;
+            return (
+              id: organization['id'] as String,
+              name: organization['name'] as String,
+              role: row['role'] as String,
+            );
+          })
+          .toList(growable: false);
+
+  @override
+  Future<List<AccountMember>> organizationMembers(String id) async =>
+      (await _accountRows('organizations/$id/members'))
+          .map(
+            (row) => (
+              id: row['userId'] as String,
+              name: (row['user'] as Map)['name'] as String,
+              role: row['role'] as String,
+              manageable: row['manageable'] == true,
+            ),
+          )
+          .toList(growable: false);
+
+  @override
+  Future<void> createOrganization(String name) async {
+    await _authorized('POST', 'organizations', {'name': name});
+  }
+
+  @override
+  Future<void> renameOrganization(String id, String name) async {
+    await _authorized('PATCH', 'organizations/$id', {'name': name});
+  }
+
+  @override
+  Future<void> addOrganizationMember(
+    String id,
+    String email,
+    String role,
+  ) async {
+    await _authorized('POST', 'organizations/$id/members', {
+      'email': email,
+      'role': role,
+    });
+  }
+
+  @override
+  Future<void> removeOrganizationMember(String id, String memberId) async {
+    await _authorized('DELETE', 'organizations/$id/members/$memberId');
+  }
+
   Map<String, String> _refreshBody() {
     if (browserSession) return const {};
     final refresh = _refresh;
@@ -306,7 +412,8 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
   void _setTokens(Map<String, dynamic> data) {
     final access = data['accessToken'];
     final refresh = data['refreshToken'];
-    if (access is! String || access.isEmpty ||
+    if (access is! String ||
+        access.isEmpty ||
         (!browserSession && (refresh is! String || refresh.isEmpty))) {
       throw const AuthFailure('UNAVAILABLE');
     }
@@ -323,6 +430,12 @@ class HttpAuthRepository implements AuthRepository, StaffMfaRepository {
     return profile = AuthProfile(
       name: name,
       email: email,
+      accountKind: data['accountKind'] as String?,
+      countryCode: data['profileCountryCode'] as String?,
+      jobTitle: data['jobTitle'] as String?,
+      businessActivity: data['businessActivity'] as String?,
+      sectorIds: (data['businessSectorIds'] as List<dynamic>? ?? [])
+          .cast<String>(),
       accountType: AccountType.values
           .where((type) => type.name == data['accountType'])
           .firstOrNull,

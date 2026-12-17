@@ -15,6 +15,7 @@ import '../../monetization/presentation/notification_screen.dart';
 import '../../monetization/presentation/disclosure_screen.dart';
 import '../../access/presentation/auth_preview_screen.dart';
 import '../domain/local_workspace.dart';
+import 'business_account_screen.dart';
 import 'commercial_board.dart';
 import 'directory_workspace.dart';
 import 'quote_workspace.dart';
@@ -283,14 +284,15 @@ class AccountWorkspace extends StatelessWidget {
                   SavedWorkspace(copy: copy, workspace: workspace),
                 ),
               ),
-              WorkspaceCard(
-                icon: Icons.person_outline,
-                title: copy.local(
-                  'Profile management preview',
-                  'معاينة إدارة الملف',
+              if (context.read<AuthRepository?>() != null)
+                WorkspaceCard(
+                  icon: Icons.person_outline,
+                  title: copy.local(
+                    'Business profile and organizations',
+                    'الملف المهني والمؤسسات',
+                  ),
+                  onTap: () => _openBusinessAccount(context),
                 ),
-                onTap: () => _profile(context),
-              ),
             ],
           ),
         ],
@@ -345,47 +347,27 @@ class AccountWorkspace extends StatelessWidget {
     ],
   );
 
-  void _profile(BuildContext context) => openWorkspace(
-    context,
-    WorkspacePage(
-      icon: Icons.person_outline,
-      title: copy.local('Profile management preview', 'معاينة إدارة الملف'),
-      children: [
-        WorkspaceNotice(
+  void _openBusinessAccount(BuildContext context) {
+    final auth = context.read<AuthRepository?>();
+    final profile = auth?.profile;
+    if (auth is BusinessAccountRepository && profile != null) {
+      openWorkspace(
+        context,
+        BusinessAccountScreen(
           copy: copy,
-          message: copy.local(
-            'Use sample profile text for this session.',
-            'استخدم نص ملف توضيحي لهذه الجلسة.',
-          ),
+          repository: auth as BusinessAccountRepository,
+          profile: profile,
         ),
-        for (final (id, title) in [
-          ('profile-role', copy.local('Professional role', 'الدور المهني')),
-          (
-            'profile-summary',
-            copy.local('Business profile summary', 'ملخص الملف التجاري'),
-          ),
-        ])
-          TextFormField(
-            initialValue: workspace.state.drafts[id] ?? '',
-            decoration: InputDecoration(labelText: title),
-            onChanged: (value) => workspace.draft(id, value),
-          ),
-        Builder(
-          builder: (context) => WorkspaceLink(
-            label: copy.local(
-              'Review publication requirement',
-              'راجع متطلبات النشر',
-            ),
-            onTap: () => guestPreview(
-              context,
-              copy,
-              copy.local('Profile publication preview', 'معاينة نشر الملف'),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+      );
+      return;
+    }
+    if (auth != null) {
+      openWorkspace(
+        context,
+        const AuthPreviewScreen(initialStep: AccessStep.signIn, fromHome: true),
+      );
+    }
+  }
 
   void _settings(
     BuildContext context, {

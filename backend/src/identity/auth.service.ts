@@ -7,7 +7,8 @@ import { digest, expiresIn, fail, issueToken, matchesPassword, passwordHash } fr
 import { StaffMfa, hasStaffRole, staffFlags, staffMfaValid } from './staff-mfa';
 import { productionChallengeDelivery, sendLocalChallenge } from './challenge-mail';
 
-export const publicProfile = { id: true, email: true, name: true, accountType: true } as const;
+export const publicProfile = { id: true, email: true, name: true, accountType: true, accountKind: true, profileCountryCode: true, jobTitle: true,
+  businessActivity: true, businessSectorIds: true } as const;
 const activeFor = 10 * 60;
 const sessionFor = 7 * 24 * 60 * 60;
 

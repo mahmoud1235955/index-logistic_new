@@ -8,6 +8,9 @@ import '../../../core/network/request_id.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../access/domain/auth_repository.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
+import '../../journeys/presentation/business_account_screen.dart';
+import '../../directory/domain/directory_repository.dart';
+import '../../home/domain/home_repository.dart';
 import '../../monetization/domain/commercial_repository.dart';
 import '../../monetization/presentation/billing_screen.dart';
 import '../domain/community_repository.dart';
@@ -633,22 +636,8 @@ class _CommunityViewState extends State<_CommunityView> {
               counterText: '',
             ),
           ),
-        TextField(
-          controller: _country,
-          maxLength: 2,
-          decoration: InputDecoration(
-            labelText: copy.local('Country code', 'رمز الدولة'),
-            counterText: '',
-          ),
-        ),
-        TextField(
-          controller: _sector,
-          maxLength: 6,
-          decoration: InputDecoration(
-            labelText: copy.local('Sector code', 'رمز القطاع'),
-            counterText: '',
-          ),
-        ),
+        _CommunityScope(copy: copy, controller: _country, country: true),
+        _CommunityScope(copy: copy, controller: _sector, country: false),
       ],
     );
     yield Wrap(
@@ -1236,13 +1225,17 @@ class _PostFormState extends State<_PostForm> {
                 120,
                 required: _kind == 'purchase',
               ),
-              _field(
-                'countryCode',
-                copy.local('Country code', 'رمز الدولة'),
-                2,
-                required: _kind == 'purchase',
+              _CommunityScope(
+                copy: copy,
+                controller: _fields['countryCode']!,
+                country: true,
+                requiredValue: _kind == 'purchase',
               ),
-              _field('sectorId', copy.local('Sector code', 'رمز القطاع'), 6),
+              _CommunityScope(
+                copy: copy,
+                controller: _fields['sectorId']!,
+                country: false,
+              ),
               _field(
                 'quantity',
                 copy.local('Quantity', 'الكمية'),
@@ -1314,4 +1307,112 @@ class _PostFormState extends State<_PostForm> {
       ),
     ],
   );
+}
+
+class _CommunityScope extends StatefulWidget {
+  const _CommunityScope({
+    required this.copy,
+    required this.controller,
+    required this.country,
+    this.requiredValue = false,
+  });
+  final AppCopy copy;
+  final TextEditingController controller;
+  final bool country;
+  final bool requiredValue;
+
+  @override
+  State<_CommunityScope> createState() => _CommunityScopeState();
+}
+
+class _CommunityScopeState extends State<_CommunityScope> {
+  AccountOption? _selection;
+  bool _loading = false;
+  bool _failed = false;
+
+  Future<void> _choose(FormFieldState<String> field, String label) async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final options = widget.country
+          ? (await context.read<DirectoryRepository>().getCountries())
+                .map(
+                  (row) =>
+                      (id: row.code, nameEn: row.nameEn, nameAr: row.nameAr),
+                )
+                .toList()
+          : (await context.read<HomeRepository>().getSectors())
+                .map(
+                  (row) =>
+                      (id: row.id, nameEn: row.titleEn, nameAr: row.titleAr),
+                )
+                .toList();
+      if (!mounted) return;
+      if (options.isEmpty) {
+        setState(() => _failed = true);
+        return;
+      }
+      final option = await pickAccountOption(
+        context,
+        widget.copy,
+        label,
+        options,
+      );
+      if (!mounted || option == null) return;
+      setState(() => _selection = option);
+      widget.controller.text = option.id;
+      field.didChange(option.id);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final label = widget.country
+        ? copy.local('Country', 'البلد')
+        : copy.local('Industry sector', 'القطاع الاقتصادي');
+    return FormField<String>(
+      initialValue: widget.controller.text,
+      validator: (_) => widget.requiredValue && widget.controller.text.isEmpty
+          ? copy.local('Required', 'مطلوب')
+          : null,
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OutlinedButton(
+            onPressed: _loading ? null : () => _choose(field, label),
+            child: Text(
+              _selection == null
+                  ? label
+                  : copy.local(_selection!.nameEn, _selection!.nameAr),
+            ),
+          ),
+          if (widget.controller.text.isNotEmpty && !widget.requiredValue)
+            TextButton(
+              onPressed: () {
+                setState(() => _selection = null);
+                widget.controller.clear();
+                field.didChange('');
+              },
+              child: Text(copy.local('Clear selection', 'امسح الاختيار')),
+            ),
+          if (_failed)
+            Text(
+              copy.local(
+                'Options unavailable. Try again.',
+                'الخيارات غير متاحة. حاول مرة أخرى.',
+              ),
+            ),
+          if (field.errorText case final String error) Text(error),
+        ],
+      ),
+    );
+  }
 }

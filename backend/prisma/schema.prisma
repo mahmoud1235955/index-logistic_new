@@ -95,6 +95,11 @@ model User {
   emailVerifiedAt         DateTime?
   name                    String            @db.VarChar(120)
   accountType             AccountType?
+  accountKind             String?           @db.VarChar(12)
+  profileCountryCode      String?           @db.VarChar(2)
+  jobTitle                String?           @db.VarChar(120)
+  businessActivity        String?           @db.VarChar(300)
+  businessSectorIds       String[]          @default([])
   sessions                Session[]
   challenges              EmailChallenge[]
   memberships             Membership[]

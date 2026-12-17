@@ -173,10 +173,10 @@ class ClaimsScreen extends StatelessWidget {
               copy: copy,
               message: copy.local(
                 protectedEvidence
-                    ? 'Representation requires independent review of trusted evidence. Private evidence handling is available for local testing.'
+                    ? 'Representation requires independent review of trusted evidence. Evidence is reviewed before representation can be granted.'
                     : 'Representation requires independent review of trusted evidence. Document uploads are unavailable. Representation does not verify company information or professional licenses.',
                 protectedEvidence
-                    ? 'يتطلب التمثيل مراجعة مستقلة لدليل موثوق. معالجة الأدلة الخاصة متاحة للاختبار المحلي.'
+                    ? 'يتطلب التمثيل مراجعة مستقلة لدليل موثوق. يُراجع الدليل قبل منح صلاحية التمثيل.'
                     : 'يتطلب التمثيل مراجعة مستقلة لدليل موثوق. رفع المستندات غير متاح. التمثيل لا يوثّق بيانات الشركة أو التراخيص المهنية.',
               ),
             ),
