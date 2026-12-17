@@ -191,6 +191,15 @@ class AccountWorkspace extends StatelessWidget {
         children: [
           AdaptiveGrid(
             children: [
+              if (context.read<AuthRepository?>() != null)
+                WorkspaceCard(
+                  icon: Icons.person_outline,
+                  title: copy.local(
+                    'Business profile and organizations',
+                    'الملف المهني والمؤسسات',
+                  ),
+                  onTap: () => _openBusinessAccount(context),
+                ),
               if (context.read<CommercialRepository?>() != null) ...[
                 WorkspaceCard(
                   icon: Icons.privacy_tip_outlined,
@@ -248,16 +257,10 @@ class AccountWorkspace extends StatelessWidget {
                 WorkspaceCard(
                   icon: Icons.login,
                   title: copy.local(
-                    'Account sign-in and profile',
-                    'تسجيل الدخول والملف الشخصي',
+                    'Sign-in and account access',
+                    'تسجيل الدخول والوصول إلى الحساب',
                   ),
-                  onTap: () => openWorkspace(
-                    context,
-                    const AuthPreviewScreen(
-                      initialStep: AccessStep.signIn,
-                      fromHome: true,
-                    ),
-                  ),
+                  onTap: () => _openAccountAccess(context),
                 ),
             ],
           ),
@@ -284,15 +287,6 @@ class AccountWorkspace extends StatelessWidget {
                   SavedWorkspace(copy: copy, workspace: workspace),
                 ),
               ),
-              if (context.read<AuthRepository?>() != null)
-                WorkspaceCard(
-                  icon: Icons.person_outline,
-                  title: copy.local(
-                    'Business profile and organizations',
-                    'الملف المهني والمؤسسات',
-                  ),
-                  onTap: () => _openBusinessAccount(context),
-                ),
             ],
           ),
         ],
@@ -349,25 +343,14 @@ class AccountWorkspace extends StatelessWidget {
 
   void _openBusinessAccount(BuildContext context) {
     final auth = context.read<AuthRepository?>();
-    final profile = auth?.profile;
-    if (auth is BusinessAccountRepository && profile != null) {
-      openWorkspace(
-        context,
-        BusinessAccountScreen(
-          copy: copy,
-          repository: auth as BusinessAccountRepository,
-          profile: profile,
-        ),
-      );
-      return;
-    }
-    if (auth != null) {
-      openWorkspace(
-        context,
-        const AuthPreviewScreen(initialStep: AccessStep.signIn, fromHome: true),
-      );
-    }
+    if (BusinessAccountScreen.openFor(context, copy, auth)) return;
+    _openAccountAccess(context);
   }
+
+  void _openAccountAccess(BuildContext context) => openWorkspace(
+    context,
+    const AuthPreviewScreen(initialStep: AccessStep.signIn, fromHome: true),
+  );
 
   void _settings(
     BuildContext context, {

@@ -8,10 +8,78 @@ import 'package:index_logistic/app/cubit/app_cubit.dart';
 import 'package:index_logistic/features/directory/data/http_directory_repository.dart';
 import 'package:index_logistic/features/home/presentation/home_screen.dart';
 import 'package:index_logistic/features/access/data/http_auth_repository.dart';
+import 'package:index_logistic/features/journeys/presentation/business_account_screen.dart';
 import 'package:index_logistic/features/community/data/http_community_repository.dart';
 import 'package:index_logistic/features/monetization/data/http_commercial_repository.dart';
 
 void main() {
+  testWidgets('My Account and Edit profile open authenticated onboarding', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      calls.add(path);
+      if (path != '/api/v1/auth/login') {
+        expect(request.headers['Authorization'], 'Bearer access');
+      }
+      return http.Response(switch (path) {
+        '/api/v1/auth/login' =>
+          '{"accessToken":"access","refreshToken":"refresh"}',
+        '/api/v1/me' => '{"name":"Test user","email":"fixture@example.test"}',
+        '/api/v1/me/profile-options' => '{"countries":[],"sectors":[]}',
+        '/api/v1/organizations' => '[]',
+        _ => throw StateError('Unexpected request: $path'),
+      }, 200);
+    });
+    addTearDown(client.close);
+    final auth = HttpAuthRepository(
+      Uri.parse('http://localhost/api/v1/'),
+      client,
+    );
+    await tester.pumpWidget(IndexLogisticsApp(authRepository: auth));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Business profile and organizations'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'fixture@example.test',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'local-example-only',
+    );
+    final signIn = find.widgetWithText(FilledButton, 'Sign in');
+    await tester.ensureVisible(signIn);
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit profile'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BusinessAccountScreen), findsOneWidget);
+    expect(find.text('Job title'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Business profile and organizations'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BusinessAccountScreen), findsOneWidget);
+    expect(
+      calls.where((path) => path == '/api/v1/me/profile-options'),
+      hasLength(2),
+    );
+    expect(
+      calls.where((path) => path == '/api/v1/organizations'),
+      hasLength(2),
+    );
+  });
+
   testWidgets('header uses the session-backed notifications screen', (
     tester,
   ) async {

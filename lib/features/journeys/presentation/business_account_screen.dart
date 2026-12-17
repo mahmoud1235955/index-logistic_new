@@ -18,6 +18,24 @@ class BusinessAccountScreen extends StatefulWidget {
   final BusinessAccountRepository repository;
   final AuthProfile profile;
 
+  static bool openFor(
+    BuildContext context,
+    AppCopy copy,
+    AuthRepository? auth,
+  ) {
+    final profile = auth?.profile;
+    if (auth is! BusinessAccountRepository || profile == null) return false;
+    openWorkspace(
+      context,
+      BusinessAccountScreen(
+        copy: copy,
+        repository: auth as BusinessAccountRepository,
+        profile: profile,
+      ),
+    );
+    return true;
+  }
+
   @override
   State<BusinessAccountScreen> createState() => _BusinessAccountScreenState();
 }

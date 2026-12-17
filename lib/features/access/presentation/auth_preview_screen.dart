@@ -6,6 +6,7 @@ import '../../../app/cubit/app_state.dart';
 import '../../../core/localization/app_copy.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/workspace_header.dart';
+import '../../journeys/presentation/business_account_screen.dart';
 import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
 import 'access_brand.dart';
@@ -510,8 +511,11 @@ class _AuthBodyState extends State<_AuthBody> {
         ),
         TextButton(
           onPressed: () {
-            _name.text = profile.name;
-            cubit.goTo(AccessStep.accountType);
+            BusinessAccountScreen.openFor(
+              context,
+              AppCopy(widget.language),
+              cubit.repository,
+            );
           },
           child: Text(copy.text('Edit profile', 'تعديل الملف')),
         ),

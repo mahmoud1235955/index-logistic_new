@@ -62,7 +62,7 @@ class AccessCubit extends Cubit<AccessState> {
                 code,
               )
             : await auth.signIn(email, password);
-        return profile.accountType == null
+        return auth is! BusinessAccountRepository && profile.accountType == null
             ? AccessStep.accountType
             : AccessStep.signedIn;
       });
