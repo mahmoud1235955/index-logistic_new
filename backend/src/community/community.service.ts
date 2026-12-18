@@ -353,15 +353,24 @@ export class CommunityService {
   }
 
   async contacts(actor: string) {
-    const rows = await this.db.memberContact.findMany({ where: { OR: [{ firstId: actor }, { secondId: actor }],
+    const excluded = await this.blockedPeers(this.db, actor);
+    const rows = await this.db.memberContact.findMany({ where: {
+      OR: [{ firstId: actor, secondId: { notIn: excluded } }, { secondId: actor, firstId: { notIn: excluded } }],
       state: { in: ['pending', 'accepted', 'declined'] } }, take: 50, orderBy: { createdAt: 'desc' } });
     const peer = (row: typeof rows[number]) => row.firstId === actor ? row.secondId : row.firstId;
-    const names = await this.db.user.findMany({ where: { id: { in: rows.filter(row => row.state === 'accepted' && !row.commercialPairId).map(peer) },
+    const names = await this.db.user.findMany({ where: {
+      id: { in: rows.filter(row => !row.commercialPairId && !row.importerUserId).map(peer) },
+      emailVerifiedAt: { not: null },
+      communityConsent: { version, contact: true },
       memberships: { none: { organization: { commercialProfile: commercialRole('importer') } } } },
       select: { id: true, name: true } });
-    const byId = new Map(names.map(row => [row.id, row.name]));
-    return rows.map(row => ({ id: row.id, state: row.state, incoming: row.requesterId !== actor,
-      createdAt: row.createdAt, name: row.state === 'accepted' ? byId.get(peer(row)) : undefined }));
+    const byId = new Map(names.filter(row => !containsContactDetails(row.name)).map(row => [row.id, row.name]));
+    return rows.map(row => {
+      const incoming = row.requesterId !== actor;
+      return { id: row.id, state: row.state, incoming, direction: incoming ? 'incoming' : 'outgoing',
+        epoch: row.epoch, createdAt: row.createdAt,
+        name: !row.commercialPairId && !row.importerUserId ? byId.get(peer(row)) : undefined };
+    });
   }
 
   private async contact(tx: Prisma.TransactionClient, actor: string, id: string, write: boolean) {
@@ -376,14 +385,28 @@ export class CommunityService {
   }
 
   respond(actor: string, id: string, input: unknown) {
-    const { accept } = parse(z.strictObject({ accept: z.boolean() }), input);
+    const { accept, epoch } = parse(z.strictObject({ accept: z.boolean(), epoch: z.number().int().positive().optional() }), input);
     return this.write(async tx => {
       const link = await this.contact(tx, actor, id, true);
+      if (epoch !== undefined && link.epoch !== epoch) fail(409, 'CONTACT_REQUEST_CHANGED');
       if (link.state !== 'pending' || link.requesterId === actor) fail(403, 'RECIPIENT_REQUIRED');
       const state = accept ? 'accepted' : 'declined';
       await tx.memberContact.update({ where: { id }, data: { state } });
       await notify(tx, link.requesterId, 'accountUpdate', `contact:${id}:${link.epoch}:${state}`, 'inApp');
       return { id, state };
+    });
+  }
+
+  cancel(actor: string, id: string, input: unknown) {
+    const { epoch } = parse(z.strictObject({ epoch: z.number().int().positive() }), input);
+    return this.write(async tx => {
+      const link = await this.contact(tx, actor, id, true);
+      if (link.epoch !== epoch) fail(409, 'CONTACT_REQUEST_CHANGED');
+      if (link.state !== 'pending' || link.requesterId !== actor) fail(403, 'REQUESTER_REQUIRED');
+      await tx.memberContact.update({ where: { id }, data: { state: 'closed' } });
+      const recipient = link.firstId === actor ? link.secondId : link.firstId;
+      await notify(tx, recipient, 'accountUpdate', `contact:${id}:${link.epoch}:cancelled`, 'inApp');
+      return { id, state: 'closed' };
     });
   }
 

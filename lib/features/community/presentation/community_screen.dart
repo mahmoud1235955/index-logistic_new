@@ -333,6 +333,12 @@ class _CommunityViewState extends State<_CommunityView> {
                 'This conversation is unavailable.',
                 'هذه المحادثة غير متاحة.',
               ),
+              'CONTACT_REQUEST_CHANGED' ||
+              'RECIPIENT_REQUIRED' ||
+              'REQUESTER_REQUIRED' => copy.local(
+                'This request has changed. Refresh to see its current status.',
+                'تغيّر هذا الطلب. حدّث القائمة لعرض حالته الحالية.',
+              ),
               'COMMERCIAL_CONTACT_REQUIRED' ||
               'COMMERCIAL_CONTACT_UNAVAILABLE' => copy.local(
                 'An eligible commercial contact is required.',
@@ -499,17 +505,18 @@ class _CommunityViewState extends State<_CommunityView> {
                 'لا توجد سجلات في هذا العرض.',
               ),
             ),
-          for (final row in rows)
-            if (screen == 'posts' || screen == 'my-posts')
-              _post(cubit, state, row)
-            else if (screen == 'contacts')
-              _contactCard(cubit, state, row)
-            else if (screen.endsWith('/messages'))
-              _messageCard(cubit, state, row)
-            else if (_comments)
-              _commentCard(cubit, row)
-            else
-              _reportCard(cubit, state, row),
+          if (screen == 'contacts')
+            ..._contactSections(cubit, state, rows)
+          else
+            for (final row in rows)
+              if (screen == 'posts' || screen == 'my-posts')
+                _post(cubit, state, row)
+              else if (screen.endsWith('/messages'))
+                _messageCard(cubit, state, row)
+              else if (_comments)
+                _commentCard(cubit, row)
+              else
+                _reportCard(cubit, state, row),
           if (_comments) ...[
             if (state.next != null)
               WorkspaceLink(
@@ -950,53 +957,127 @@ class _CommunityViewState extends State<_CommunityView> {
     );
   }
 
+  String? _contactDirection(CommunityRecord row) => switch (row['direction']) {
+    'incoming' => 'incoming',
+    'outgoing' => 'outgoing',
+    _ => switch (row['incoming']) {
+      true => 'incoming',
+      false => 'outgoing',
+      _ => null,
+    },
+  };
+
+  Iterable<Widget> _contactSections(
+    CommunityCubit cubit,
+    CommunityState state,
+    List<CommunityRecord> rows,
+  ) sync* {
+    for (final (group, title) in [
+      ('incoming', copy.local('Incoming requests', 'الطلبات الواردة')),
+      ('outgoing', copy.local('Outgoing requests', 'الطلبات الصادرة')),
+      ('conversation', copy.local('Conversations', 'المحادثات')),
+      (null, copy.local('Contact requests', 'طلبات التواصل')),
+    ]) {
+      final records = rows.where(
+        (row) =>
+            (row['state'] == 'accepted'
+                ? 'conversation'
+                : _contactDirection(row)) ==
+            group,
+      );
+      if (records.isEmpty) continue;
+      yield Text(title, style: Theme.of(context).textTheme.titleMedium);
+      for (final row in records) {
+        yield _contactCard(cubit, state, row);
+      }
+    }
+  }
+
   Widget _contactCard(
     CommunityCubit cubit,
     CommunityState state,
     CommunityRecord row,
-  ) => ContentPanel(
-    title:
-        row['name'] as String? ??
-        (row['incoming'] == true
-            ? copy.local('Incoming request', 'طلب وارد')
-            : copy.local('Outgoing request', 'طلب صادر')),
-    children: [
-      Text(_stateLabel(row['state'] as String)),
-      if (row['createdAt'] is String)
-        Text((row['createdAt'] as String).split('T').first),
-      if (!state.busy)
-        Wrap(
-          spacing: 8,
-          children: [
-            if (row['state'] == 'pending' && row['incoming'] == true)
-              for (final accept in [true, false])
-                TextButton(
-                  onPressed: () => cubit.mutate(
-                    'contacts/${row['id']}/response',
-                    {'accept': accept},
-                  ),
-                  child: Text(
-                    accept
-                        ? copy.local('Accept', 'قبول')
-                        : copy.local('Decline', 'رفض'),
-                  ),
-                ),
-            if (row['state'] == 'accepted')
-              TextButton(
-                onPressed: () => _open('contacts/${row['id']}/messages'),
-                child: Text(copy.local('Open messages', 'فتح الرسائل')),
-              ),
-            TextButton(
-              onPressed: () => _confirm(
-                copy.local('Block contact?', 'حظر جهة التواصل؟'),
-                () => cubit.mutate('contacts/${row['id']}/block', {}),
-              ),
-              child: Text(copy.local('Block', 'حظر')),
-            ),
-          ],
+  ) {
+    final name = (row['name'] as String?)?.trim();
+    final label = name == null || name.isEmpty
+        ? copy.local('Community member', 'عضو في المجتمع')
+        : name;
+    final direction = _contactDirection(row);
+    final pending = row['state'] == 'pending';
+    final epoch = row['epoch'];
+    final date = DateTime.tryParse(row['createdAt'] as String? ?? '');
+    return ContentPanel(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: CircleAvatar(
+            child: name == null || name.isEmpty
+                ? const Icon(Icons.person_outline)
+                : Text(name.characters.first.toUpperCase()),
+          ),
+          title: Text(label),
+          subtitle: Text(
+            [
+              _stateLabel(row['state'] as String),
+              if (date != null)
+                MaterialLocalizations.of(
+                  context,
+                ).formatMediumDate(date.toLocal()),
+            ].join(' · '),
+          ),
         ),
-    ],
-  );
+        if (!state.busy)
+          Wrap(
+            spacing: 8,
+            children: [
+              if (pending && direction == 'incoming')
+                for (final accept in [true, false])
+                  TextButton(
+                    onPressed: () => cubit.mutate(
+                      'contacts/${row['id']}/response',
+                      {'accept': accept, if (epoch is int) 'epoch': epoch},
+                    ),
+                    child: Text(
+                      accept
+                          ? copy.local('Accept', 'قبول')
+                          : copy.local('Decline', 'رفض'),
+                    ),
+                  ),
+              if (pending && direction == 'outgoing' && epoch is int)
+                TextButton(
+                  onPressed: () => _confirm(
+                    copy.local(
+                      'Cancel this request?',
+                      'هل تريد إلغاء هذا الطلب؟',
+                    ),
+                    () => cubit.mutate('contacts/${row['id']}/cancel', {
+                      'epoch': epoch,
+                    }),
+                  ),
+                  child: Text(copy.local('Cancel request', 'إلغاء الطلب')),
+                ),
+              if (row['state'] == 'accepted')
+                TextButton(
+                  onPressed: () => _open('contacts/${row['id']}/messages'),
+                  child: Text(copy.local('Open messages', 'فتح الرسائل')),
+                ),
+            ],
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: state.busy
+                ? null
+                : () => _confirm(
+                    copy.local('Block contact?', 'حظر جهة التواصل؟'),
+                    () => cubit.mutate('contacts/${row['id']}/block', {}),
+                  ),
+            child: Text(copy.local('Block', 'حظر')),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _messageCard(
     CommunityCubit cubit,

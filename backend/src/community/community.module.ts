@@ -187,6 +187,8 @@ class CommunityController {
   }
 
   @Get('contacts')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Vary', 'Authorization')
   async contacts(@Headers('authorization') auth: string | undefined) {
     return { data: await this.service.contacts(await this.auth.identify(auth)) };
   }
@@ -206,6 +208,12 @@ class CommunityController {
   @HttpCode(200)
   async respond(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
     return this.service.respond(await this.auth.identify(auth), parse(uuid, id), body);
+  }
+
+  @Post('contacts/:id/cancel')
+  @HttpCode(200)
+  async cancel(@Headers('authorization') auth: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.service.cancel(await this.auth.identify(auth), parse(uuid, id), body);
   }
 
   @Get('contacts/:id/messages')

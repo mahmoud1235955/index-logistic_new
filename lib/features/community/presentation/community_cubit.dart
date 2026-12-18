@@ -32,6 +32,14 @@ class CommunityCubit extends Cubit<CommunityState> {
     if (screen.endsWith('/messages')) {
       _refresh = Timer.periodic(const Duration(seconds: 5), (_) => load());
     }
+    if (screen == 'contacts') {
+      _refresh = Timer.periodic(const Duration(seconds: 10), (_) {
+        if (state.error != 'AUTH_REQUIRED' &&
+            state.error != 'INVALID_SESSION') {
+          load();
+        }
+      });
+    }
   }
   final CommunityRepository repository;
   final String screen;
