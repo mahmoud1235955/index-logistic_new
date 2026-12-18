@@ -131,6 +131,7 @@ class _CommunityViewState extends State<_CommunityView> {
   bool _savedOnly = false, _followedOnly = false;
   String? _pendingMessageText, _pendingMessageId;
   bool? _posting, _contact;
+  CommunityRecord? _postAwaitingConsent;
   AppCopy get copy => widget.copy;
   String get screen => widget.screen;
   bool get _comments => screen.contains('/comments');
@@ -321,8 +322,12 @@ class _CommunityViewState extends State<_CommunityView> {
                 'هذا النقاش العام غير متاح.',
               ),
               'COMMUNITY_CONSENT_REQUIRED' => copy.local(
-                'The required consent is missing.',
-                'الموافقة المطلوبة غير متاحة.',
+                screen == 'posts'
+                    ? 'Accept the public posting terms before publishing.'
+                    : 'The required consent is missing.',
+                screen == 'posts'
+                    ? 'وافق على شروط النشر العام قبل النشر.'
+                    : 'الموافقة المطلوبة غير متاحة.',
               ),
               'CONTACT_UNAVAILABLE' || 'CONTACT_NOT_ACCEPTED' => copy.local(
                 'This conversation is unavailable.',
@@ -355,13 +360,31 @@ class _CommunityViewState extends State<_CommunityView> {
                 'تعذر إكمال الطلب.',
               ),
             }),
-          if (state.error == 'COMMUNITY_CONSENT_REQUIRED' && screen == 'posts')
-            WorkspaceLink(
-              label: copy.local(
-                'Review contact consent',
-                'راجع موافقة التواصل',
-              ),
-              onTap: () => _open('consent'),
+          if (_postAwaitingConsent case final draft?)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                WorkspaceLink(
+                  label: copy.local(
+                    'Review posting terms and consent',
+                    'راجع شروط النشر والموافقة عليها',
+                  ),
+                  onTap: () => _open('consent'),
+                ),
+                FilledButton(
+                  onPressed: state.busy ? null : () => _publish(cubit, draft),
+                  child: Text(
+                    copy.local('Retry publishing', 'أعد محاولة النشر'),
+                  ),
+                ),
+                TextButton(
+                  onPressed: state.busy
+                      ? null
+                      : () => setState(() => _postAwaitingConsent = null),
+                  child: Text(copy.local('Discard draft', 'تجاهل المسودة')),
+                ),
+              ],
             ),
           if (state.saved)
             Text(
@@ -381,13 +404,29 @@ class _CommunityViewState extends State<_CommunityView> {
           if (screen == 'posts' && state.error != 'COMMUNITY_LOCAL_ONLY')
             ..._board(cubit, state),
           if (screen == 'consent' && state.details['version'] is String) ...[
+            Text(copy.local('Community terms', 'شروط المجتمع')),
+            Text(
+              copy.local(
+                'Public posts are visible to visitors. Share accurate information you are authorized to publish. Keep private contact details, protected importer information and confidential business information out of public posts. You can withdraw posting consent, which removes your posts from public view.',
+                'المنشورات العامة مرئية للزوار. شارك معلومات دقيقة ومصرّحًا لك بنشرها. لا تضع بيانات اتصال خاصة أو معلومات مستوردين محمية أو معلومات تجارية سرية في المنشورات العامة. يمكنك سحب موافقة النشر، وعندها تُزال منشوراتك من العرض العام.',
+              ),
+            ),
+            Text(
+              copy.local(
+                'Contact requests and private messages require separate consent. Withdrawing contact consent closes pending and accepted contact requests.',
+                'تتطلب طلبات التواصل والرسائل الخاصة موافقة منفصلة. يؤدي سحب موافقة التواصل إلى إغلاق طلبات التواصل المعلّقة والمقبولة.',
+              ),
+            ),
             CheckboxListTile(
               value: _posting ?? state.details['posting'] == true,
               onChanged: state.busy
                   ? null
                   : (v) => setState(() => _posting = v),
               title: Text(
-                copy.local('Allow my public posts', 'السماح بمنشوراتي العامة'),
+                copy.local(
+                  'I accept the public posting terms and allow my public posts.',
+                  'أوافق على شروط النشر العام وأسمح بعرض منشوراتي العامة.',
+                ),
               ),
             ),
             CheckboxListTile(
@@ -684,7 +723,9 @@ class _CommunityViewState extends State<_CommunityView> {
           child: Text(copy.local('Find matches', 'البحث عن مطابقات')),
         ),
         OutlinedButton(
-          onPressed: state.busy ? null : () => _compose(cubit),
+          onPressed: state.busy || _postAwaitingConsent != null
+              ? null
+              : () => _compose(cubit),
           child: Text(copy.local('Create public post', 'إنشاء منشور عام')),
         ),
         if (state.next != null)
@@ -1087,7 +1128,7 @@ class _CommunityViewState extends State<_CommunityView> {
           initialKind: widget.initialKind,
         ),
       );
-      if (mounted && payload != null) await cubit.mutate('posts', payload);
+      if (mounted && payload != null) await _publish(cubit, payload);
     } catch (error) {
       if (!mounted) return;
       final message = switch (error) {
@@ -1108,6 +1149,18 @@ class _CommunityViewState extends State<_CommunityView> {
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
     }
+  }
+
+  Future<void> _publish(CommunityCubit cubit, CommunityRecord payload) async {
+    await cubit.mutate('posts', payload);
+    if (!mounted) return;
+    setState(() {
+      _postAwaitingConsent =
+          !cubit.state.saved &&
+              cubit.state.error == 'COMMUNITY_CONSENT_REQUIRED'
+          ? payload
+          : null;
+    });
   }
 }
 
