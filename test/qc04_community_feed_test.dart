@@ -48,7 +48,102 @@ class _Feed implements CommunityRepository {
   }) async => throw StateError('Feed preferences never write to the server');
 }
 
+class _PostingFeed extends _Feed {
+  CommunityRecord? submitted;
+
+  @override
+  Future<CommunityRecord> read(String path) async {
+    if (path == 'organizations') {
+      return {
+        'data': [
+          {
+            'id': '00000000-0000-4000-a000-000000000001',
+            'name': 'Test organization',
+          },
+        ],
+      };
+    }
+    return super.read(path);
+  }
+
+  @override
+  Future<CommunityRecord> write(
+    String path,
+    CommunityRecord body, {
+    bool replace = false,
+  }) async {
+    expect(path, 'posts');
+    submitted = body;
+    return {'id': 'post'};
+  }
+}
+
 void main() {
+  testWidgets(
+    'Community form validates and submits a matched quantity and unit',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 1500);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final feed = _PostingFeed();
+      await tester.pumpWidget(
+        RepositoryProvider<CommunityRepository>.value(
+          value: feed,
+          child: const MaterialApp(
+            home: CommunityScreen(
+              copy: AppCopy(AppLanguage.english),
+              initialKind: 'question',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final compose = find.widgetWithText(OutlinedButton, 'Create public post');
+      await tester.ensureVisible(compose);
+      await tester.tap(compose);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Select'),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test organization'));
+      await tester.pumpAndSettle();
+      for (final entry in {
+        'Title': 'Test question',
+        'Public description': 'Test description',
+        'Quantity': '1.25',
+      }.entries) {
+        final field = find.widgetWithText(TextFormField, entry.key);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry.value);
+      }
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter both quantity and unit.'), findsOneWidget);
+      expect(feed.submitted, isNull);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Unit'),
+        'tonnes',
+      );
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(feed.submitted, {
+        'organizationId': '00000000-0000-4000-a000-000000000001',
+        'kind': 'question',
+        'title': 'Test question',
+        'description': 'Test description',
+        'quantity': '1.25',
+        'unit': 'tonnes',
+      });
+    },
+  );
+
   testWidgets('session feed controls preserve protected importer redaction', (
     tester,
   ) async {

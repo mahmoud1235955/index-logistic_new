@@ -80,8 +80,8 @@ class AccessCopy {
       'أدخل رمز مصادقة حالياً لم يُستخدم من قبل.',
     ),
     'REQUEST_ACCEPTED' => text(
-      'Request accepted. If eligible, check the local test mailbox for a code.',
-      'تم قبول الطلب. إذا كان مؤهلاً، فتحقق من صندوق البريد المحلي بحثاً عن الرمز.',
+      'Request accepted. If eligible, check your email for a code.',
+      'تم قبول الطلب. إذا كان مؤهلاً، فتحقق من بريدك الإلكتروني بحثاً عن الرمز.',
     ),
     'EMAIL_VERIFIED' => text(
       'Email verified. Sign in to continue.',

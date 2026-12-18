@@ -286,9 +286,29 @@ class _CommunityViewState extends State<_CommunityView> {
                 'Community services are unavailable in this environment.',
                 'خدمات المجتمع غير متاحة في هذه البيئة.',
               ),
-              'AUTH_REQUIRED' || 'INVALID_SESSION' => copy.local(
+              'INVALID_SESSION' => copy.local(
+                'Your session expired. Sign in again.',
+                'انتهت صلاحية جلستك. سجّل الدخول مرة أخرى.',
+              ),
+              'AUTH_REQUIRED' => copy.local(
                 'Sign in to continue.',
                 'سجل الدخول للمتابعة.',
+              ),
+              'INVALID_INPUT' when screen == 'posts' => copy.local(
+                'Check the post fields, including quantity, unit and expiry, then try again.',
+                'تحقق من حقول المنشور، بما فيها الكمية والوحدة وتاريخ الانتهاء، ثم حاول مجددًا.',
+              ),
+              'UNKNOWN_COUNTRY' => copy.local(
+                'Select an available country for this post.',
+                'اختر دولة متاحة لهذا المنشور.',
+              ),
+              'UNKNOWN_SECTOR' => copy.local(
+                'Select an available sector for this post.',
+                'اختر قطاعًا متاحًا لهذا المنشور.',
+              ),
+              'ORGANIZATION_NOT_FOUND' when screen == 'posts' => copy.local(
+                'Select an organization where you are an owner or admin.',
+                'اختر مؤسسة تكون فيها مالكًا أو مديرًا.',
               ),
               'PUBLIC_COMMENT_CONTACT_DETAILS' => copy.local(
                 'Remove contact details from this public comment.',
@@ -1070,12 +1090,20 @@ class _CommunityViewState extends State<_CommunityView> {
       if (mounted && payload != null) await cubit.mutate('posts', payload);
     } catch (error) {
       if (!mounted) return;
-      final message = error is AuthFailure && error.code == 'AUTH_REQUIRED'
-          ? copy.local('Sign in to post.', 'سجل الدخول للنشر.')
-          : copy.local(
-              'Organizations could not be loaded.',
-              'تعذر تحميل المؤسسات.',
-            );
+      final message = switch (error) {
+        AuthFailure(code: 'INVALID_SESSION') => copy.local(
+          'Your session expired. Sign in again.',
+          'انتهت صلاحية جلستك. سجّل الدخول مرة أخرى.',
+        ),
+        AuthFailure(code: 'AUTH_REQUIRED') => copy.local(
+          'Sign in to post.',
+          'سجل الدخول للنشر.',
+        ),
+        _ => copy.local(
+          'Organizations could not be loaded.',
+          'تعذر تحميل المؤسسات.',
+        ),
+      };
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
@@ -1135,6 +1163,26 @@ class _PostFormState extends State<_PostForm> {
         validator: (input) {
           final value = input?.trim() ?? '';
           if (required && value.isEmpty) return copy.local('Required', 'مطلوب');
+          if (key == 'quantity' || key == 'unit') {
+            final other = key == 'quantity' ? 'unit' : 'quantity';
+            if (value.isEmpty && _fields[other]!.text.trim().isNotEmpty) {
+              return copy.local(
+                'Enter both quantity and unit.',
+                'أدخل الكمية والوحدة معًا.',
+              );
+            }
+          }
+          if (key == 'quantity' &&
+              value.isNotEmpty &&
+              (!RegExp(
+                    r'^(?:[1-9]\d{0,11}(?:\.\d{1,4})?|0\.\d{1,4})$',
+                  ).hasMatch(value) ||
+                  double.parse(value) <= 0)) {
+            return copy.local(
+              'Enter a positive quantity with up to four decimal places.',
+              'أدخل كمية موجبة بأربع منازل عشرية كحد أقصى.',
+            );
+          }
           if (key == 'days') {
             final days = int.tryParse(value);
             if (days == null || days < 1 || days > 365) {
@@ -1239,7 +1287,7 @@ class _PostFormState extends State<_PostForm> {
               _field(
                 'quantity',
                 copy.local('Quantity', 'الكمية'),
-                16,
+                17,
                 required: _kind == 'purchase',
               ),
               _field(

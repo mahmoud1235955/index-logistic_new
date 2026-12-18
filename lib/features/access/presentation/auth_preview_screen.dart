@@ -334,8 +334,8 @@ class _AuthBodyState extends State<_AuthBody> {
         copy.verification,
         cubit.connected
             ? copy.text(
-                'Enter the code from the local test mailbox and your password.',
-                'أدخل الرمز من صندوق البريد المحلي وكلمة المرور.',
+                'Enter the code from your email and your password.',
+                'أدخل الرمز من بريدك الإلكتروني وكلمة المرور.',
               )
             : copy.verificationBody,
       ),
@@ -464,8 +464,8 @@ class _AuthBodyState extends State<_AuthBody> {
       _heading(
         copy.text('Reset password', 'تغيير كلمة المرور'),
         copy.text(
-          'Use the code from the local test mailbox.',
-          'استخدم الرمز من صندوق البريد المحلي.',
+          'Use the code from your email.',
+          'استخدم الرمز من بريدك الإلكتروني.',
         ),
       ),
       _codeField(),
