@@ -1,0 +1,13 @@
+[Unit]
+Description=Alert for Index Logistics backup failure in %i
+
+[Service]
+Type=oneshot
+User=index-backup
+Group=index-backup
+LoadCredential=webhook:/etc/index-logistics/backup/credentials/alert-webhook
+ExecStart=/usr/bin/python3 /usr/local/libexec/index-logistics-backup-alert %i
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

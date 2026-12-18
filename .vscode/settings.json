@@ -1,0 +1,7 @@
+{
+  "dart.flutterSdkPath": "build/flutter-sdk",
+  "dart.analysisExcludedFolders": [
+    "build",
+    ".dart_tool"
+  ]
+}
