@@ -23,7 +23,7 @@ class WorkspaceHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: AppTokens.greenSoft,
+      color: AppTokens.of(context).greenSoft,
       borderRadius: BorderRadius.circular(AppTokens.radiusLg),
     ),
     child: Padding(
@@ -31,7 +31,11 @@ class WorkspaceHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppTokens.green, size: compact ? 22 : 30),
+          Icon(
+            icon,
+            color: AppTokens.of(context).green,
+            size: compact ? 22 : 30,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -46,16 +50,16 @@ class WorkspaceHeader extends StatelessWidget {
                         (compact
                                 ? Theme.of(context).textTheme.titleLarge
                                 : Theme.of(context).textTheme.headlineMedium)
-                            ?.copyWith(color: AppTokens.ink),
+                            ?.copyWith(color: AppTokens.of(context).ink),
                   ),
                 ),
                 if (description != null) ...[
                   const SizedBox(height: 6),
                   Text(
                     description!,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyLarge?.copyWith(color: AppTokens.green),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: AppTokens.of(context).green,
+                    ),
                   ),
                 ],
                 if (footer != null) ...[const SizedBox(height: 10), footer!],

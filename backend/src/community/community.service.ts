@@ -510,7 +510,59 @@ export class CommunityService {
       await this.lock(tx, actor, targetId);
       await tx.memberBlock.upsert({ where: { actorId_targetId: { actorId: actor, targetId } },
         create: { actorId: actor, targetId }, update: {} });
-      await tx.memberContact.update({ where: { id }, data: { state: 'closed' } });
+      await tx.memberContact.updateMany({
+        where: { firstId: link.firstId, secondId: link.secondId, state: { not: 'closed' } },
+        data: { state: 'closed' },
+      });
+    });
+  }
+
+  async blockedAccounts(actor: string) {
+    const blocks = await this.db.memberBlock.findMany({
+      where: { actorId: actor }, select: { targetId: true, createdAt: true },
+      orderBy: [{ createdAt: 'desc' }, { targetId: 'asc' }],
+    });
+    if (!blocks.length) return [];
+    const targets = blocks.map(block => block.targetId);
+    const contacts = await this.db.memberContact.findMany({
+      where: { OR: [{ firstId: actor, secondId: { in: targets } }, { secondId: actor, firstId: { in: targets } }] },
+      select: { id: true, firstId: true, secondId: true, commercialPairId: true, importerUserId: true },
+      orderBy: { id: 'asc' },
+    });
+    const handles = new Map<string, string>();
+    const protectedPeers = new Set<string>();
+    for (const contact of contacts) {
+      const other = contact.firstId === actor ? contact.secondId : contact.firstId;
+      if (!handles.has(other)) handles.set(other, contact.id);
+      if (contact.commercialPairId || contact.importerUserId) protectedPeers.add(other);
+    }
+    const names = await this.db.user.findMany({
+      where: { id: { in: targets.filter(id => !protectedPeers.has(id)) },
+        emailVerifiedAt: { not: null }, communityConsent: { version, contact: true },
+        memberships: { none: { organization: { commercialProfile: commercialRole('importer') } } } },
+      select: { id: true, name: true },
+    });
+    const byId = new Map(names.filter(row => !containsContactDetails(row.name)).map(row => [row.id, row.name]));
+    return blocks.flatMap(({ targetId, createdAt }) => {
+      const id = handles.get(targetId);
+      return id ? [{ id, name: byId.get(targetId), createdAt }] : [];
+    });
+  }
+
+  unblock(actor: string, id: string) {
+    return this.write(async tx => {
+      const link = await tx.memberContact.findFirst({ where: { id, OR: [{ firstId: actor }, { secondId: actor }] } });
+      if (!link) fail(404, 'CONTACT_UNAVAILABLE');
+      const targetId = link.firstId === actor ? link.secondId : link.firstId;
+      await this.lock(tx, actor, targetId);
+      const removed = await tx.memberBlock.deleteMany({ where: { actorId: actor, targetId } });
+      if (removed.count) {
+        // Legacy blocks only closed one contact. Keep any other pre-block permissions closed.
+        await tx.memberContact.updateMany({
+          where: { firstId: link.firstId, secondId: link.secondId, state: { in: ['pending', 'accepted'] } },
+          data: { state: 'closed' },
+        });
+      }
     });
   }
 

@@ -99,9 +99,9 @@ class WorkspaceCard extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
     elevation: 0,
-    color: AppTokens.white,
+    color: AppTokens.of(context).surface,
     shape: RoundedRectangleBorder(
-      side: const BorderSide(color: AppTokens.line),
+      side: BorderSide(color: AppTokens.of(context).line),
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
     ),
     clipBehavior: Clip.antiAlias,
@@ -110,12 +110,12 @@ class WorkspaceCard extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       leading: DecoratedBox(
         decoration: BoxDecoration(
-          color: AppTokens.blueSoft,
+          color: AppTokens.of(context).blueSoft,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Padding(
           padding: const EdgeInsets.all(10),
-          child: Icon(icon, color: AppTokens.navy, size: 22),
+          child: Icon(icon, color: AppTokens.of(context).navy, size: 22),
         ),
       ),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
@@ -153,7 +153,7 @@ class WorkspaceLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
     style: OutlinedButton.styleFrom(
-      backgroundColor: AppTokens.white,
+      backgroundColor: AppTokens.of(context).surface,
       minimumSize: const Size.fromHeight(48),
       padding: const EdgeInsets.all(AppTokens.space3),
       shape: RoundedRectangleBorder(

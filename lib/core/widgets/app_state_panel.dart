@@ -35,8 +35,8 @@ class AppStatePanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppTokens.white,
-        border: Border.all(color: AppTokens.line),
+        color: AppTokens.of(context).surface,
+        border: Border.all(color: AppTokens.of(context).line),
         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
       ),
       child: Column(
@@ -52,11 +52,11 @@ class AppStatePanel extends StatelessWidget {
               child: Icon(
                 Icons.hourglass_top_rounded,
                 size: 38,
-                color: AppTokens.navy,
+                color: AppTokens.of(context).navy,
               ),
             )
           else
-            Icon(icon, size: 38, color: AppTokens.navy),
+            Icon(icon, size: 38, color: AppTokens.of(context).navy),
           const SizedBox(height: 14),
           Text(
             copy.stateTitle(state),

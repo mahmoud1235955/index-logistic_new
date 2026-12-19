@@ -4,6 +4,7 @@ class AuthProfile {
   const AuthProfile({
     required this.name,
     required this.email,
+    this.id,
     this.accountType,
     this.accountKind,
     this.countryCode,
@@ -14,6 +15,7 @@ class AuthProfile {
 
   final String name;
   final String email;
+  final String? id;
   final AccountType? accountType;
   final String? accountKind, countryCode, jobTitle, businessActivity;
   final List<String> sectorIds;

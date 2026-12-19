@@ -115,6 +115,24 @@ test('two authenticated accounts see opposite directions and can only perform au
     await call('recipient', 'POST', contact + '/block', 204, {});
     assert.equal(await get('sender'), undefined);
     await call('sender', 'GET', messages, 404);
+    const blocked = actor => call(actor, 'GET', 'community/blocked-accounts', 200);
+    const unblock = 'community/blocked-accounts/' + first.id + '/unblock';
+    await call(null, 'GET', 'community/blocked-accounts', 401);
+    await call('outsider', 'POST', unblock, 404, {});
+    assert.deepEqual((await blocked('sender')).data, []);
+    assert.equal((await blocked('recipient')).data[0].name, 'sender');
+    await call('sender', 'POST', contact + '/block', 204, {});
+    const protectedBlock = (await blocked('sender')).data[0];
+    assert.equal(protectedBlock.id, first.id);
+    assert.deepEqual(Object.keys(protectedBlock).sort(), ['createdAt', 'id']);
+    await call('recipient', 'POST', unblock, 204, {});
+    assert.deepEqual((await blocked('recipient')).data, []);
+    assert.equal((await blocked('sender')).data.length, 1);
+    await call('recipient', 'GET', messages, 404);
+    await call('sender', 'POST', unblock, 204, {});
+    assert.deepEqual((await blocked('sender')).data, []);
+    await call('sender', 'POST', messages, 403, { text: 'Closed after unblock' });
+    assert.equal(await db.memberBlock.count(), 0);
     assert.equal(await db.memberContact.count({ where: { id: first.id } }), 1);
   } finally {
     await app.close();

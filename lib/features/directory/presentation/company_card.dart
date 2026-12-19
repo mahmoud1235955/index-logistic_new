@@ -24,8 +24,8 @@ class CompanyCard extends StatelessWidget {
       key: ValueKey('company-card-${company.name}'),
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppTokens.white,
-        border: Border.all(color: AppTokens.line),
+        color: AppTokens.of(context).surface,
+        border: Border.all(color: AppTokens.of(context).line),
         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
       ),
       child: Column(
@@ -38,14 +38,20 @@ class CompanyCard extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: Color(company.accent).withValues(alpha: .1),
+                  color: AppTokens.adaptiveAccent(
+                    context,
+                    Color(company.accent),
+                  ).withValues(alpha: .1),
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: Center(
                   child: Text(
                     company.initials,
                     style: TextStyle(
-                      color: Color(company.accent),
+                      color: AppTokens.adaptiveAccent(
+                        context,
+                        Color(company.accent),
+                      ),
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -135,11 +141,15 @@ class CompanyCard extends StatelessWidget {
   Widget _trustPill(BuildContext context) {
     final verified = company.isVerified;
     final label = copy.companyTrustLabel(company);
-    final color = verified ? AppTokens.green : AppTokens.navy;
+    final color = verified
+        ? AppTokens.of(context).green
+        : AppTokens.of(context).navy;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: verified ? AppTokens.greenSoft : AppTokens.canvas,
+        color: verified
+            ? AppTokens.of(context).greenSoft
+            : AppTokens.of(context).canvas,
         borderRadius: BorderRadius.circular(AppTokens.radiusPill),
       ),
       child: Wrap(
@@ -148,10 +158,10 @@ class CompanyCard extends StatelessWidget {
         runSpacing: 3,
         children: [
           if (verified)
-            const Icon(
+            Icon(
               Icons.verified_rounded,
               size: 15,
-              color: AppTokens.green,
+              color: AppTokens.of(context).green,
             ),
           Text(
             label,

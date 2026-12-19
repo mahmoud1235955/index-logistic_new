@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:index_logistic/app.dart';
 import 'package:index_logistic/features/access/data/http_auth_repository.dart';
 import 'package:index_logistic/features/access/domain/access_flow.dart';
+import 'package:index_logistic/features/access/domain/auth_repository.dart';
+import 'package:index_logistic/features/home/presentation/home_screen.dart';
 
 void main() {
   final baseUrl = Uri.parse('http://127.0.0.1:3000/api/v1/');
@@ -65,13 +68,82 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Backend user'), findsOneWidget);
       expect(repository.profile?.accountType, AccountType.importer);
+      await tester.tap(find.text('Open Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My Account'));
+      await tester.pumpAndSettle();
+      final accountAccess = find.text('Sign-in and account access');
+      await tester.ensureVisible(accountAccess);
+      await tester.tap(accountAccess);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       expect(repository.profile, isNull);
       expect(calls.last, '/api/v1/auth/logout');
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).leading, isNull);
+      expect(find.text('Backend user'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      expect(navigator.canPop(), isFalse);
+      await tester.tap(
+        find.byKey(const ValueKey('signed-out-continue-as-guest')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      navigator.pushNamed('/community/blocked-accounts');
+      await tester.pumpAndSettle();
+      expect(find.text('Blocked Accounts'), findsNothing);
+      expect(repository.profile, isNull);
     },
   );
+
+  test('late account responses cannot restore a logged-out profile', () async {
+    final lateProfile = Completer<http.Response>();
+    final started = Completer<void>();
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/login')) {
+        return http.Response(
+          '{"accessToken":"access","refreshToken":"refresh"}',
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/logout')) {
+        expect(jsonDecode(request.body), {'refreshToken': 'refresh'});
+        return http.Response('', 204);
+      }
+      if (request.method == 'PATCH') {
+        started.complete();
+        return lateProfile.future;
+      }
+      return http.Response(
+        '{"name":"First user","email":"first@example.test"}',
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final auth = HttpAuthRepository(baseUrl, client);
+    await auth.signIn('first@example.test', 'example-password');
+    final rejected = expectLater(
+      auth.saveProfile('Late user', AccountType.exporter),
+      throwsA(
+        isA<AuthFailure>().having(
+          (error) => error.code,
+          'code',
+          'AUTH_REQUIRED',
+        ),
+      ),
+    );
+    await started.future;
+    await auth.signOut();
+    lateProfile.complete(
+      http.Response('{"name":"Late user","email":"first@example.test"}', 200),
+    );
+    await rejected;
+    expect(auth.profile, isNull);
+  });
 
   test(
     'expired access rotates through the repository and retries the profile write',

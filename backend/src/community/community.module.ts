@@ -232,6 +232,18 @@ class CommunityController {
     await this.service.block(await this.auth.identify(auth), parse(uuid, id));
   }
 
+  @Get('blocked-accounts')
+  @Header('Cache-Control', 'private, no-store')
+  async blockedAccounts(@Headers('authorization') auth: string | undefined) {
+    return { data: await this.service.blockedAccounts(await this.auth.identify(auth)) };
+  }
+
+  @Post('blocked-accounts/:id/unblock')
+  @HttpCode(204)
+  async unblock(@Headers('authorization') auth: string | undefined, @Param('id') id: string) {
+    await this.service.unblock(await this.auth.identify(auth), parse(uuid, id));
+  }
+
   @Post('reports')
   async report(@Headers('authorization') auth: string | undefined, @Body() body: unknown) {
     return this.service.report(await this.auth.identify(auth), body);

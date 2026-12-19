@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../app/cubit/app_cubit.dart';
+import '../../../app/cubit/app_state.dart';
+import '../../../core/state/client_state_repository.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/widgets/adaptive_content.dart';
@@ -292,10 +295,16 @@ class AccountWorkspace extends StatelessWidget {
         ],
       ),
       ContentPanel(
-        title: copy.local('Preferences and privacy', 'التفضيلات والخصوصية'),
+        title: copy.local('Settings', 'الإعدادات'),
         children: [
           AdaptiveGrid(
             children: [
+              if (context.read<AppCubit?>() != null)
+                WorkspaceCard(
+                  icon: Icons.brightness_6_outlined,
+                  title: copy.local('Appearance', 'المظهر'),
+                  onTap: () => _appearance(context),
+                ),
               WorkspaceCard(
                 icon: Icons.notifications_outlined,
                 title: copy.local(
@@ -306,10 +315,7 @@ class AccountWorkspace extends StatelessWidget {
               ),
               WorkspaceCard(
                 icon: Icons.shield_outlined,
-                title: copy.local(
-                  'Privacy and blocked sources',
-                  'الخصوصية والمصادر المخفية',
-                ),
+                title: copy.local('Privacy & Security', 'الخصوصية والأمان'),
                 onTap: () => _settings(context, privacy: true),
               ),
               WorkspaceCard(
@@ -352,6 +358,53 @@ class AccountWorkspace extends StatelessWidget {
     const AuthPreviewScreen(initialStep: AccessStep.signIn, fromHome: true),
   );
 
+  void _appearance(BuildContext context) => openWorkspace(
+    context,
+    BlocBuilder<AppCubit, AppState>(
+      builder: (context, state) {
+        final labels = AppCopy(state.language);
+        return WorkspacePage(
+          title: labels.local('Appearance', 'المظهر'),
+          icon: Icons.brightness_6_outlined,
+          children: [
+            ContentPanel(
+              children: [
+                RadioGroup<ThemePreference>(
+                  groupValue: state.theme,
+                  onChanged: (value) {
+                    if (value != null) context.read<AppCubit>().setTheme(value);
+                  },
+                  child: Column(
+                    children: [
+                      for (final option in ThemePreference.values)
+                        RadioListTile<ThemePreference>(
+                          value: option,
+                          title: Text(switch (option) {
+                            ThemePreference.light => labels.local(
+                              'Light',
+                              'فاتح',
+                            ),
+                            ThemePreference.dark => labels.local(
+                              'Dark',
+                              'داكن',
+                            ),
+                            ThemePreference.system => labels.local(
+                              'System',
+                              'النظام',
+                            ),
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
   void _settings(
     BuildContext context, {
     required bool privacy,
@@ -362,18 +415,29 @@ class AccountWorkspace extends StatelessWidget {
       builder: (context, state) => WorkspacePage(
         icon: privacy ? Icons.shield_outlined : Icons.notifications_outlined,
         title: privacy
-            ? copy.local(
-                'Privacy and blocked sources',
-                'الخصوصية والمصادر المخفية',
-              )
+            ? copy.local('Privacy & Security', 'الخصوصية والأمان')
             : copy.local('Notification preferences', 'تفضيلات الإشعارات'),
         children: [
+          if (privacy && context.read<CommunityRepository?>() != null)
+            WorkspaceLink(
+              label: copy.local('Blocked Accounts', 'الحسابات المحظورة'),
+              icon: Icons.block_outlined,
+              onTap: () => openWorkspace(
+                context,
+                CommunityScreen(copy: copy, screen: 'blocked-accounts'),
+              ),
+            ),
           WorkspaceNotice(
             copy: copy,
-            message: copy.local(
-              'Preference changes apply to this preview session.',
-              'تطبق تغييرات التفضيلات على جلسة المعاينة.',
-            ),
+            message: workspace.persistence == null
+                ? copy.local(
+                    'Preference changes apply to this preview session.',
+                    'تطبق تغييرات التفضيلات على جلسة المعاينة.',
+                  )
+                : copy.local(
+                    'Preview preferences are saved on this device.',
+                    'تُحفظ تفضيلات المعاينة على هذا الجهاز.',
+                  ),
           ),
           for (final (id, title)
               in privacy

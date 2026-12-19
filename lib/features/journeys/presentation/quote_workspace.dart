@@ -481,10 +481,15 @@ class QuoteWorkspace extends StatelessWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              copy.local(
-                                'Draft saved for this session.',
-                                'حُفظت المسودة لهذه الجلسة.',
-                              ),
+                              workspace.persistence != null
+                                  ? copy.local(
+                                      'Draft saved for this session. Mode, services and valid package measurements are also kept for next time.',
+                                      'حُفظت المسودة لهذه الجلسة. حُفظ أيضاً وضع النقل والخدمات وقياسات الطرود الصالحة للاستخدام في المرة القادمة.',
+                                    )
+                                  : copy.local(
+                                      'Draft saved for this session.',
+                                      'حُفظت المسودة لهذه الجلسة.',
+                                    ),
                             ),
                           ),
                         );

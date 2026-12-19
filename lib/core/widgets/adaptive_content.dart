@@ -19,9 +19,11 @@ class ContentPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(AppTokens.space4),
     decoration: BoxDecoration(
-      color: highlight ? AppTokens.greenSoft : AppTokens.white,
+      color: highlight
+          ? AppTokens.of(context).greenSoft
+          : AppTokens.of(context).surface,
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-      border: Border.all(color: AppTokens.line),
+      border: Border.all(color: AppTokens.of(context).line),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -32,7 +34,7 @@ class ContentPanel extends StatelessWidget {
             child: Row(
               children: [
                 if (icon != null) ...[
-                  Icon(icon, color: AppTokens.navy, size: 22),
+                  Icon(icon, color: AppTokens.of(context).navy, size: 22),
                   const SizedBox(width: AppTokens.space2),
                 ],
                 Expanded(
@@ -93,9 +95,9 @@ class LabelValue extends StatelessWidget {
     final right = Text(
       value,
       style: emphasis
-          ? Theme.of(
-              context,
-            ).textTheme.headlineMedium?.copyWith(color: AppTokens.navy)
+          ? Theme.of(context).textTheme.headlineMedium?.copyWith(
+              color: AppTokens.of(context).navy,
+            )
           : Theme.of(context).textTheme.bodyLarge,
     );
     return Padding(

@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/state/client_state_repository.dart';
 import 'commercial_models.dart';
 
 enum SavedKind { company, product, follow }
@@ -28,7 +29,15 @@ class WorkspaceState {
 }
 
 class LocalWorkspace extends Cubit<WorkspaceState> {
-  LocalWorkspace() : super(const WorkspaceState());
+  LocalWorkspace({this.persistence})
+    : super(
+        WorkspaceState(
+          preferences: persistence?.preferences ?? const {},
+          quote: persistence?.quote,
+        ),
+      );
+
+  final WorkspacePreferences? persistence;
 
   void _update({
     List<SavedItem>? saved,
@@ -73,9 +82,16 @@ class LocalWorkspace extends Cubit<WorkspaceState> {
 
   void report(LocalReport report) =>
       _update(reports: List.unmodifiable([...state.reports, report]));
-  void saveQuote(QuoteDraft quote) => _update(quote: quote);
-  void preference(String id, bool value) =>
-      _update(preferences: Map.unmodifiable({...state.preferences, id: value}));
+  void saveQuote(QuoteDraft quote) {
+    _update(quote: quote);
+    persistence?.saveQuote(quote);
+  }
+
+  void preference(String id, bool value) {
+    _update(preferences: Map.unmodifiable({...state.preferences, id: value}));
+    persistence?.savePreferences(state.preferences);
+  }
+
   void draft(String id, String text) =>
       _update(drafts: Map.unmodifiable({...state.drafts, id: text}));
 }

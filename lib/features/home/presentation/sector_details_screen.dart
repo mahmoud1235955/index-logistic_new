@@ -60,8 +60,8 @@ class SectorDetailsScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: AppTokens.white,
-                    border: Border.all(color: AppTokens.line),
+                    color: AppTokens.of(context).surface,
+                    border: Border.all(color: AppTokens.of(context).line),
                     borderRadius: BorderRadius.circular(AppTokens.radiusLg),
                   ),
                   child: Column(
@@ -73,13 +73,13 @@ class SectorDetailsScreen extends StatelessWidget {
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: AppTokens.greenSoft,
+                              color: AppTokens.of(context).greenSoft,
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Icon(
                               AppIcons.sectors[sector.id] ??
                                   Icons.category_outlined,
-                              color: AppTokens.navy,
+                              color: AppTokens.of(context).navy,
                             ),
                           ),
                           const SizedBox(width: 12),

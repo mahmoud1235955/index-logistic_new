@@ -3,32 +3,49 @@ import 'package:flutter/material.dart';
 import 'app_tokens.dart';
 
 abstract final class IndexTheme {
-  static ThemeData get light {
+  static final ThemeData light = _build(Brightness.light);
+  static final ThemeData dark = _build(Brightness.dark);
+
+  static ThemeData _build(Brightness brightness) {
+    final palette = AppTokens.colors(brightness);
+    final isDark = brightness == Brightness.dark;
     final focusOutline = WidgetStateProperty.resolveWith<BorderSide?>((states) {
       if (states.contains(WidgetState.focused)) {
-        return const BorderSide(color: AppTokens.focus, width: 2);
+        return BorderSide(color: palette.focus, width: 2);
       }
       return null;
     });
     final scheme = ColorScheme.fromSeed(
       seedColor: AppTokens.navy,
-      primary: AppTokens.green,
-      secondary: AppTokens.green,
-      surface: AppTokens.white,
-      error: AppTokens.danger,
+      brightness: brightness,
+      onPrimary: isDark ? AppTokens.navy : AppTokens.white,
+      onSecondary: isDark ? AppTokens.navy : AppTokens.white,
+      onSurface: palette.ink,
+      onSurfaceVariant: palette.muted,
+      outline: isDark ? palette.line : null,
+      primaryContainer: palette.greenSoft,
+      onPrimaryContainer: palette.ink,
+      primary: palette.green,
+      secondary: palette.green,
+      surface: palette.surface,
+      error: palette.danger,
     );
     final controlShape = WidgetStatePropertyAll(
       RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTokens.radiusSm),
       ),
     );
-    final text = Typography.material2021().black;
+    final typography = Typography.material2021(colorScheme: scheme);
+    final text = (isDark ? typography.white : typography.black).apply(
+      bodyColor: palette.ink,
+      displayColor: palette.ink,
+    );
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppTokens.canvas,
-      focusColor: AppTokens.focus.withValues(alpha: .22),
-      hoverColor: AppTokens.greenSoft,
+      scaffoldBackgroundColor: palette.canvas,
+      focusColor: palette.focus.withValues(alpha: .22),
+      hoverColor: palette.greenSoft,
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppTokens.navy,
         surfaceTintColor: Colors.transparent,
@@ -79,35 +96,35 @@ abstract final class IndexTheme {
           fontSize: 40,
           height: 1.22,
           fontWeight: FontWeight.w700,
-          color: AppTokens.ink,
+          color: palette.ink,
         ),
         headlineMedium: text.headlineMedium?.copyWith(
           fontSize: 26,
           height: 1.3,
           fontWeight: FontWeight.w700,
-          color: AppTokens.ink,
+          color: palette.ink,
         ),
         titleLarge: text.titleLarge?.copyWith(
           fontSize: 18,
           height: 1.45,
           fontWeight: FontWeight.w700,
-          color: AppTokens.ink,
+          color: palette.ink,
         ),
         titleMedium: text.titleMedium?.copyWith(
           fontSize: 15,
           height: 1.5,
           fontWeight: FontWeight.w600,
-          color: AppTokens.ink,
+          color: palette.ink,
         ),
         bodyLarge: text.bodyLarge?.copyWith(
           fontSize: 15,
           height: 1.7,
-          color: AppTokens.ink,
+          color: palette.ink,
         ),
         bodyMedium: text.bodyMedium?.copyWith(
           fontSize: 13,
           height: 1.65,
-          color: AppTokens.muted,
+          color: palette.muted,
         ),
         labelLarge: text.labelLarge?.copyWith(
           fontSize: 13,
@@ -115,10 +132,10 @@ abstract final class IndexTheme {
           fontWeight: FontWeight.w600,
         ),
       ),
-      chipTheme: const ChipThemeData(
-        backgroundColor: AppTokens.blueSoft,
-        selectedColor: AppTokens.gold,
-        side: BorderSide(color: AppTokens.line),
+      chipTheme: ChipThemeData(
+        backgroundColor: palette.blueSoft,
+        selectedColor: palette.selection,
+        side: BorderSide(color: palette.line),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppTokens.navy,
@@ -128,34 +145,34 @@ abstract final class IndexTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppTokens.white,
+        fillColor: palette.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 15,
         ),
-        hintStyle: const TextStyle(color: AppTokens.muted, fontSize: 14),
+        hintStyle: TextStyle(color: palette.muted, fontSize: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-          borderSide: const BorderSide(color: AppTokens.line),
+          borderSide: BorderSide(color: palette.line),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-          borderSide: const BorderSide(color: AppTokens.line),
+          borderSide: BorderSide(color: palette.line),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-          borderSide: const BorderSide(color: AppTokens.focus, width: 2),
+          borderSide: BorderSide(color: palette.focus, width: 2),
         ),
       ),
       cardTheme: CardThemeData(
-        color: AppTokens.white,
+        color: palette.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-          side: const BorderSide(color: AppTokens.line),
+          side: BorderSide(color: palette.line),
         ),
       ),
-      dividerColor: AppTokens.line,
+      dividerColor: palette.line,
     );
   }
 }

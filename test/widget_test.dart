@@ -9,6 +9,7 @@ import 'package:index_logistic/features/directory/data/http_directory_repository
 import 'package:index_logistic/features/home/presentation/home_screen.dart';
 import 'package:index_logistic/features/access/data/http_auth_repository.dart';
 import 'package:index_logistic/features/journeys/presentation/business_account_screen.dart';
+import 'package:index_logistic/features/journeys/presentation/account_workspace.dart';
 import 'package:index_logistic/features/community/data/http_community_repository.dart';
 import 'package:index_logistic/features/monetization/data/http_commercial_repository.dart';
 
@@ -161,7 +162,9 @@ void main() {
     expect(authenticatedDestinations, contains('/api/v1/community/contacts'));
     nav.onDestinationSelected!(4);
     await tester.pumpAndSettle();
-    expect(find.text('Account sign-in and profile'), findsOneWidget);
+    expect(find.byType(AccountWorkspace), findsOneWidget);
+    expect(find.text('Business profile and organizations'), findsOneWidget);
+    expect(find.text('Sign-in and account access'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-page-scroll')), findsOneWidget);
@@ -401,10 +404,9 @@ void main() {
             findsWidgets,
           );
         case 4:
-          expect(
-            find.textContaining('Profile management preview'),
-            findsWidgets,
-          );
+          expect(find.byType(AccountWorkspace), findsOneWidget);
+          expect(find.text('Profile and access'), findsOneWidget);
+          expect(find.text('Business profile and organizations'), findsNothing);
       }
     }
   });
@@ -450,7 +452,9 @@ void main() {
     );
     await tester.tap(find.text('My Account'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Profile management preview'), findsWidgets);
+    expect(find.byType(AccountWorkspace), findsOneWidget);
+    expect(find.text('Profile and access'), findsOneWidget);
+    expect(find.text('Business profile and organizations'), findsNothing);
   });
 
   testWidgets('Arabic navigation labels and direction are applied', (

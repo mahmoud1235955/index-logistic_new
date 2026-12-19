@@ -14,6 +14,7 @@ import 'package:index_logistic/features/community/presentation/community_screen.
 class _ContactApi {
   String status = 'pending';
   int revision = 1;
+  final blocks = <String?>{};
   final messages = <({String sender, String text})>[];
 
   http.Response serve(http.Request request) {
@@ -51,6 +52,23 @@ class _ContactApi {
             },
         ],
       });
+    }
+    if (path.endsWith('/block')) {
+      blocks.add(auth);
+      status = 'closed';
+      return http.Response('', 204);
+    }
+    if (path == '/api/v1/community/blocked-accounts') {
+      return json({
+        'data': [
+          if (blocks.contains(auth)) {'id': 'contact'},
+        ],
+      });
+    }
+    if (path == '/api/v1/community/blocked-accounts/contact/unblock') {
+      expect(request.method, 'POST');
+      expect(blocks.remove(auth), isTrue);
+      return http.Response('', 204);
     }
     if (path.endsWith('/cancel') || path.endsWith('/response')) {
       final body = jsonDecode(request.body) as Map;
@@ -109,7 +127,11 @@ void main() {
 
       final sender = await signIn('sender');
       final recipient = await signIn('recipient');
-      Future<void> show(HttpAuthRepository auth, {bool arabic = false}) async {
+      Future<void> show(
+        HttpAuthRepository auth, {
+        bool arabic = false,
+        String screen = 'contacts',
+      }) async {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           RepositoryProvider<CommunityRepository>.value(
@@ -121,7 +143,7 @@ void main() {
                   copy: AppCopy(
                     arabic ? AppLanguage.arabic : AppLanguage.english,
                   ),
-                  screen: 'contacts',
+                  screen: screen,
                 ),
               ),
             ),
@@ -184,6 +206,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Declined'), findsOneWidget);
       expect(find.text('Cancel request'), findsNothing);
+      expect(find.text('Open messages'), findsNothing);
+
+      await tap('Block');
+      await tap('Confirm');
+      await show(recipient, screen: 'blocked-accounts');
+      expect(find.text('No blocked accounts.'), findsOneWidget);
+      await show(sender, arabic: true, screen: 'blocked-accounts');
+      expect(find.text('عضو في المجتمع'), findsOneWidget);
+      await tap('إلغاء الحظر');
+      expect(api.blocks, hasLength(1));
+      await tap('تأكيد');
+      expect(api.blocks, isEmpty);
+      expect(find.text('لا توجد حسابات محظورة.'), findsOneWidget);
+      await show(sender);
       expect(find.text('Open messages'), findsNothing);
     },
   );

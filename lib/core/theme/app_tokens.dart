@@ -18,6 +18,50 @@ abstract final class AppTokens {
   static const onNavy = Color(0xFFDDEFE7);
 
   static const goldSoft = Color(0xFFFCFAEE);
+  static const photoScrim = Color(0xB30A2035);
+
+  static AppPalette of(BuildContext context) =>
+      colors(Theme.of(context).brightness);
+
+  static AppPalette colors(Brightness brightness) =>
+      brightness == Brightness.dark ? _dark : _light;
+
+  static const AppPalette _light = (
+    surface: white,
+    canvas: canvas,
+    ink: ink,
+    muted: muted,
+    line: line,
+    navy: navy,
+    green: green,
+    greenSoft: greenSoft,
+    blueSoft: blueSoft,
+    goldSoft: goldSoft,
+    selection: gold,
+    focus: focus,
+    danger: danger,
+  );
+
+  static const AppPalette _dark = (
+    surface: Color(0xFF182923),
+    canvas: Color(0xFF101D19),
+    ink: Color(0xFFE5F3EC),
+    muted: Color(0xFFB0C7BD),
+    line: Color(0xFF587568),
+    navy: Color(0xFFA9DDC8),
+    green: Color(0xFF93D6BC),
+    greenSoft: Color(0xFF203C32),
+    blueSoft: Color(0xFF263C35),
+    goldSoft: Color(0xFF302B20),
+    selection: Color(0xFF514829),
+    focus: Color(0xFF9BE1C6),
+    danger: Color(0xFFFFB4AB),
+  );
+
+  static Color adaptiveAccent(BuildContext context, Color accent) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? Color.lerp(accent, of(context).ink, .72)!
+      : accent;
 
   static const radiusSm = 10.0;
   static const radiusMd = 16.0;
@@ -35,3 +79,19 @@ abstract final class AppTokens {
   static const space12 = 48.0;
   static const maxContentWidth = 1320.0;
 }
+
+typedef AppPalette = ({
+  Color surface,
+  Color canvas,
+  Color ink,
+  Color muted,
+  Color line,
+  Color navy,
+  Color green,
+  Color greenSoft,
+  Color blueSoft,
+  Color goldSoft,
+  Color selection,
+  Color focus,
+  Color danger,
+});

@@ -10,6 +10,7 @@ import '../../home/domain/sector.dart';
 import '../../search/domain/search_repository.dart';
 import '../domain/company.dart';
 import '../domain/directory_repository.dart';
+import '../domain/official_website.dart';
 import '../domain/trade_explorer_repository.dart';
 
 class HttpDirectoryRepository
@@ -299,21 +300,11 @@ class HttpDirectoryRepository
     final products = _rows(row['products']).toList();
     // V2 public profiles expose a website field; operational company rows omit it.
     final isPublicProfile = row.containsKey('website');
-    final value = row['website'];
-    final website = value is String ? Uri.tryParse(value) : null;
     return Company(
       id: row['id'] as String,
       name: english,
       isPublicProfile: isPublicProfile,
-      officialWebsite:
-          website != null &&
-              website.scheme == 'https' &&
-              website.host.isNotEmpty &&
-              website.userInfo.isEmpty &&
-              !website.hasQuery &&
-              !website.hasFragment
-          ? website
-          : null,
+      officialWebsite: parseOfficialWebsite(row['website']),
       nameAr: row['nameAr'] as String,
       country: country['nameEn'] as String,
       countryAr: country['nameAr'] as String,

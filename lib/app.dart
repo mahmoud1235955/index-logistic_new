@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/functional_testing.dart';
+import 'core/state/client_state_repository.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app/cubit/app_cubit.dart';
@@ -12,6 +13,8 @@ import 'core/theme/app_theme.dart';
 import 'features/access/presentation/splash_screen.dart';
 import 'features/access/presentation/welcome_screen.dart';
 import 'features/access/domain/auth_repository.dart';
+import 'features/access/domain/access_flow.dart';
+import 'features/access/presentation/auth_preview_screen.dart';
 import 'features/catalog/domain/service_category.dart';
 import 'features/claims/domain/claim_repository.dart';
 import 'features/claims/domain/evidence_repository.dart';
@@ -37,6 +40,7 @@ class IndexLogisticsApp extends StatelessWidget {
     super.key,
     this.homeRepository,
     this.showSplash = false,
+    this.startup,
     this.authRepository,
     this.categoryRepository,
     this.directoryRepository,
@@ -51,10 +55,12 @@ class IndexLogisticsApp extends StatelessWidget {
     this.calculatorApi,
     this.vehicleRuleProvider,
     this.referenceProvider,
+    this.persistence,
   });
 
   final HomeRepository? homeRepository;
   final bool showSplash;
+  final Future<void>? startup;
   final AuthRepository? authRepository;
   final CategoryRepository? categoryRepository;
   final DirectoryRepository? directoryRepository;
@@ -69,14 +75,16 @@ class IndexLogisticsApp extends StatelessWidget {
   final CalculatorApi? calculatorApi;
   final ReferenceProvider? referenceProvider;
   final CountryRuleProvider? vehicleRuleProvider;
+  final ClientStateRepository? persistence;
 
   @override
   Widget build(BuildContext context) {
     Widget app = BlocProvider(
-      create: (_) => AppCubit(),
+      create: (_) => AppCubit(persistence),
       child: _IndexLogisticsAppView(
         homeRepository: homeRepository,
         showSplash: showSplash,
+        startup: startup,
       ),
     );
     final repository = authRepository;
@@ -187,10 +195,12 @@ class _IndexLogisticsAppView extends StatelessWidget {
   const _IndexLogisticsAppView({
     required this.homeRepository,
     required this.showSplash,
+    required this.startup,
   });
 
   final HomeRepository? homeRepository;
   final bool showSplash;
+  final Future<void>? startup;
 
   @override
   Widget build(BuildContext context) {
@@ -202,54 +212,71 @@ class _IndexLogisticsAppView extends StatelessWidget {
           title: 'Index Logistics',
           debugShowCheckedModeBanner: false,
           theme: IndexTheme.light,
+          darkTheme: IndexTheme.dark,
+          themeMode: switch (state.theme) {
+            ThemePreference.light => ThemeMode.light,
+            ThemePreference.dark => ThemeMode.dark,
+            ThemePreference.system => ThemeMode.system,
+          },
           locale: language.locale,
           supportedLocales: const [
             AppLanguage.english,
             AppLanguage.arabic,
           ].map((language) => language.locale),
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          builder: (context, child) => Directionality(
-            textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-            child: functionalTesting
-                ? Column(
-                    children: [
-                      Material(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        child: SafeArea(
-                          bottom: false,
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Center(
-                              child: Text(
-                                isArabic
-                                    ? 'بيئة الاختبار الوظيفي · بيانات اصطناعية'
-                                    : 'Functional testing environment · Synthetic data',
-                                textAlign: TextAlign.center,
+          builder: (context, child) {
+            final content = Directionality(
+              textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+              child: functionalTesting
+                  ? Column(
+                      children: [
+                        Material(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          child: SafeArea(
+                            bottom: false,
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Center(
+                                child: Text(
+                                  isArabic
+                                      ? 'بيئة الاختبار الوظيفي · بيانات اصطناعية'
+                                      : 'Functional testing environment · Synthetic data',
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      Expanded(child: child ?? const SizedBox.shrink()),
-                    ],
-                  )
-                : child ?? const SizedBox.shrink(),
-          ),
+                        Expanded(child: child ?? const SizedBox.shrink()),
+                      ],
+                    )
+                  : child ?? const SizedBox.shrink(),
+            );
+            return startup == null
+                ? content
+                : StartupGate(
+                    startup: startup!,
+                    language: language,
+                    onReady: context.read<AppCubit>().restoreDevicePreferences,
+                    child: content,
+                  );
+          },
           routes: {
             '/home': (_) => _HomeDestination(homeRepository: homeRepository),
+            '/signed-out': (_) => const AuthPreviewScreen(
+              initialStep: AccessStep.signIn,
+              signedOutRoot: true,
+            ),
           },
-          home: showSplash
-              ? SplashScreen(
-                  language: language,
-                  onReady: (splashContext) {
-                    Navigator.of(splashContext).pushReplacement(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const WelcomeScreen(),
-                      ),
-                    );
-                  },
-                )
-              : _HomeDestination(homeRepository: homeRepository),
+          onUnknownRoute: (_) => MaterialPageRoute<void>(
+            builder: (_) => _HomeDestination(homeRepository: homeRepository),
+          ),
+          home: Builder(
+            builder: (context) =>
+                showSplash && context.read<AuthRepository?>()?.profile == null
+                ? const WelcomeScreen()
+                : _HomeDestination(homeRepository: homeRepository),
+          ),
         );
       },
     );
@@ -264,6 +291,7 @@ class _HomeDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocBuilder<AppCubit, AppState>(
     builder: (context, state) => BlocProvider(
+      key: ValueKey(state.scope),
       create: (_) =>
           HomeCubit(homeRepository ?? const HomeMockData())..loadHome(),
       child: HomeScreen(

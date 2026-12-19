@@ -153,7 +153,7 @@ class WelcomeScreen extends StatelessWidget {
                         scrim: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.center,
-                          colors: [Color(0xB30A2035), Colors.transparent],
+                          colors: [AppTokens.photoScrim, Colors.transparent],
                         ),
                         child: Padding(
                           padding: EdgeInsets.all(40),

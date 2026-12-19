@@ -64,8 +64,8 @@ class CompanyDetailsScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: AppTokens.white,
-                    border: Border.all(color: AppTokens.line),
+                    color: AppTokens.of(context).surface,
+                    border: Border.all(color: AppTokens.of(context).line),
                     borderRadius: BorderRadius.circular(AppTokens.radiusLg),
                   ),
                   child: Column(
@@ -78,7 +78,7 @@ class CompanyDetailsScreen extends StatelessWidget {
                                   : 'Company information verified')
                             : copy.companyTrustLabel(company),
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: AppTokens.navy,
+                          color: AppTokens.of(context).navy,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -99,30 +99,9 @@ class CompanyDetailsScreen extends StatelessWidget {
                       if (company.officialWebsite case final Uri website)
                         Padding(
                           padding: const EdgeInsets.only(top: 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                copy.local('Official website', 'الموقع الرسمي'),
-                                style: Theme.of(context).textTheme.labelMedium,
-                              ),
-                              const SizedBox(height: 3),
-                              SelectableText(
-                                website.toString(),
-                                textDirection: TextDirection.ltr,
-                              ),
-                              if (canOpenOfficialWebsite)
-                                TextButton.icon(
-                                  onPressed: () => openOfficialWebsite(website),
-                                  icon: const Icon(Icons.open_in_new),
-                                  label: Text(
-                                    copy.local(
-                                      'Open official website',
-                                      'افتح الموقع الرسمي',
-                                    ),
-                                  ),
-                                ),
-                            ],
+                          child: VisitWebsiteButton(
+                            website: website.toString(),
+                            copy: copy,
                           ),
                         ),
                       if (sectorNames.isNotEmpty)

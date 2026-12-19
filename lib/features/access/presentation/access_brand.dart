@@ -9,7 +9,8 @@ class AccessBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = inverse ? AppTokens.white : AppTokens.navy;
+    final palette = AppTokens.of(context);
+    final foreground = inverse ? AppTokens.white : palette.navy;
     return Semantics(
       label: 'Index Logistics',
       child: Row(
@@ -20,7 +21,7 @@ class AccessBrand extends StatelessWidget {
             height: compact ? 38 : 48,
             decoration: BoxDecoration(
               color: inverse
-                  ? Colors.white.withValues(alpha: .12)
+                  ? AppTokens.white.withValues(alpha: .12)
                   : AppTokens.navy,
               borderRadius: BorderRadius.circular(14),
             ),
@@ -47,7 +48,7 @@ class AccessBrand extends StatelessWidget {
               Text(
                 'LOGISTICS',
                 style: TextStyle(
-                  color: inverse ? AppTokens.gold : AppTokens.green,
+                  color: inverse ? AppTokens.gold : palette.green,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 1.1,
                   fontSize: compact ? 9 : 10,

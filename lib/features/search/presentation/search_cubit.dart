@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/state/client_state_repository.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -26,9 +27,11 @@ class SearchState {
 class SearchCubit extends Cubit<SearchState> {
   static final _categoryCode = RegExp(r'^CAT-[0-9]{2}$', caseSensitive: false);
 
-  SearchCubit(this.repository) : super(const SearchState(SearchFilters()));
+  SearchCubit(this.repository, {this.persistence})
+    : super(SearchState(persistence?.search ?? const SearchFilters()));
 
   final SearchRepository repository;
+  final WorkspacePreferences? persistence;
   Timer? _debounce;
   int _generation = 0;
 
@@ -59,6 +62,13 @@ class SearchCubit extends Cubit<SearchState> {
       change(state.filters.withQuery(value), debounce: true);
 
   void change(SearchFilters filters, {bool debounce = false}) {
+    final previous = state.filters;
+    if (previous.entity != filters.entity ||
+        previous.country != filters.country ||
+        previous.sector != filters.sector ||
+        previous.verification != filters.verification) {
+      persistence?.saveSearch(filters);
+    }
     _debounce?.cancel();
     final generation = ++_generation;
     _emit(filters, loading: filters.active);

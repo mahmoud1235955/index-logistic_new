@@ -400,7 +400,7 @@ class _Choice<T extends Enum> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
     style: OutlinedButton.styleFrom(
-      backgroundColor: AppTokens.white,
+      backgroundColor: AppTokens.of(context).surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTokens.radiusSm),
       ),

@@ -114,7 +114,7 @@ class DgChoice<T extends Enum> extends StatelessWidget {
         child: OutlinedButton(
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            backgroundColor: AppTokens.white,
+            backgroundColor: AppTokens.of(context).surface,
             padding: const EdgeInsets.all(AppTokens.space3),
           ),
           onPressed: () async {

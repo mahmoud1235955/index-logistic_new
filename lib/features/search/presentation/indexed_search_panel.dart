@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
 import '../../../core/state/app_view_state.dart';
+import '../../../core/state/client_state_repository.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../../core/widgets/app_state_panel.dart';
 import '../../catalog/data/local_category_repository.dart';
@@ -26,6 +27,7 @@ class IndexedSearchPanel extends StatefulWidget {
     required this.sectors,
     required this.onClear,
     this.workspace,
+    this.persistence,
   });
 
   final AppCopy copy;
@@ -33,6 +35,7 @@ class IndexedSearchPanel extends StatefulWidget {
   final List<Sector> sectors;
   final VoidCallback onClear;
   final CatalogWorkspace? workspace;
+  final WorkspacePreferences? persistence;
 
   @override
   State<IndexedSearchPanel> createState() => _IndexedSearchPanelState();
@@ -46,8 +49,12 @@ class _IndexedSearchPanelState extends State<IndexedSearchPanel> {
   @override
   void initState() {
     super.initState();
-    _cubit = SearchCubit(context.read<SearchRepository>())
-      ..change(SearchFilters(query: widget.query))
+    _cubit = SearchCubit(
+      context.read<SearchRepository>(),
+      persistence: widget.persistence,
+    );
+    _cubit
+      ..change(_cubit.state.filters.withQuery(widget.query))
       ..loadCountries();
   }
 

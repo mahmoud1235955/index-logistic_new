@@ -77,12 +77,16 @@ class DeviceNotifications {
   }
 
   Future<void> disable() async {
-    await _subscription?.cancel();
+    final subscription = _subscription;
     _subscription = null;
-    await _rotation;
     final device = _device;
-    _device = null;
-    _token = null;
+    try {
+      await subscription?.cancel();
+      await _rotation;
+    } finally {
+      _device = null;
+      _token = null;
+    }
     if (device != null) {
       await repository.write(
         'POST',

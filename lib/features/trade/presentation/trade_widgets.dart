@@ -51,7 +51,7 @@ class TradeChoice<T extends Enum> extends StatelessWidget {
           },
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            backgroundColor: AppTokens.white,
+            backgroundColor: AppTokens.of(context).surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppTokens.radiusSm),
             ),

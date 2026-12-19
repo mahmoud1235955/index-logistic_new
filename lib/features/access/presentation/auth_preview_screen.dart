@@ -18,9 +18,11 @@ class AuthPreviewScreen extends StatelessWidget {
     super.key,
     required this.initialStep,
     this.fromHome = false,
+    this.signedOutRoot = false,
   });
   final AccessStep initialStep;
   final bool fromHome;
+  final bool signedOutRoot;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -34,6 +36,7 @@ class AuthPreviewScreen extends StatelessWidget {
           language: appState.language,
           state: state,
           fromHome: fromHome,
+          signedOutRoot: signedOutRoot,
         ),
       ),
     ),
@@ -45,12 +48,60 @@ class _AuthBody extends StatefulWidget {
     required this.language,
     required this.state,
     required this.fromHome,
+    required this.signedOutRoot,
   });
   final AppLanguage language;
   final AccessState state;
   final bool fromHome;
+  final bool signedOutRoot;
   @override
   State<_AuthBody> createState() => _AuthBodyState();
+}
+
+class _PasswordField extends StatefulWidget {
+  const _PasswordField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.copy,
+    required this.validator,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final AccessCopy copy;
+  final String? Function(String?) validator;
+
+  @override
+  State<_PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<_PasswordField> {
+  bool _visible = false;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: widget.controller,
+    keyboardType: TextInputType.visiblePassword,
+    obscureText: !_visible,
+    autocorrect: false,
+    enableSuggestions: false,
+    validator: widget.validator,
+    textInputAction: TextInputAction.next,
+    decoration: InputDecoration(
+      labelText: widget.label,
+      prefixIcon: const Icon(Icons.lock_outline),
+      suffixIcon: TextFieldTapRegion(
+        child: IconButton(
+          tooltip: _visible
+              ? widget.copy.text('Hide password', 'إخفاء كلمة المرور')
+              : widget.copy.text('Show password', 'إظهار كلمة المرور'),
+          icon: Icon(_visible ? Icons.visibility_off : Icons.visibility),
+          onPressed: () => setState(() => _visible = !_visible),
+        ),
+      ),
+    ),
+  );
 }
 
 class _AuthBodyState extends State<_AuthBody> {
@@ -78,41 +129,76 @@ class _AuthBodyState extends State<_AuthBody> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: state.busy
+    final isSignedOutEntry =
+        widget.signedOutRoot && state.step == AccessStep.signIn;
+    return PopScope(
+      canPop: !widget.signedOutRoot,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading:
+              isSignedOutEntry ||
+                  (widget.signedOutRoot && state.step == AccessStep.signedIn)
               ? null
-              : () {
-                  if (state.step == AccessStep.signIn ||
-                      state.step == AccessStep.signUp ||
-                      state.step == AccessStep.signedIn) {
-                    Navigator.of(context).pop();
-                  } else {
-                    cubit.back();
-                  }
-                },
-          icon: const Icon(Icons.arrow_back),
+              : IconButton(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  onPressed: state.busy
+                      ? null
+                      : () {
+                          if (widget.signedOutRoot &&
+                              state.step == AccessStep.signUp) {
+                            cubit.goTo(AccessStep.signIn);
+                            return;
+                          }
+                          if (state.step == AccessStep.signIn ||
+                              state.step == AccessStep.signUp ||
+                              state.step == AccessStep.signedIn) {
+                            Navigator.of(context).pop();
+                          } else {
+                            cubit.back();
+                          }
+                        },
+                  icon: const Icon(Icons.arrow_back),
+                ),
+          title: const AccessBrand(compact: true, inverse: true),
+          centerTitle: false,
         ),
-        title: const AccessBrand(compact: true, inverse: true),
-        centerTitle: false,
-      ),
-      body: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.all(constraints.maxWidth < 500 ? 16 : 28),
-                child: Form(
-                  key: _formKey,
-                  child: AbsorbPointer(
-                    absorbing: state.busy,
-                    child: _buildStep(state),
+        body: SafeArea(
+          top: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.all(constraints.maxWidth < 500 ? 16 : 28),
+                  child: Form(
+                    key: _formKey,
+                    child: AbsorbPointer(
+                      absorbing: state.busy,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildStep(state),
+                          if (isSignedOutEntry)
+                            TextButton(
+                              key: const ValueKey(
+                                'signed-out-continue-as-guest',
+                              ),
+                              onPressed: () => Navigator.of(
+                                context,
+                              ).pushNamedAndRemoveUntil('/home', (_) => false),
+                              child: Text(
+                                copy.text(
+                                  'Continue as guest',
+                                  'المتابعة كزائر',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -205,10 +291,8 @@ class _AuthBodyState extends State<_AuthBody> {
           validator: _emailValidator,
         ),
         const SizedBox(height: 14),
-        _field(
-          _password,
+        _passwordField(
           copy.password,
-          obscure: true,
           validator: cubit.connected && !isSignUp
               ? _required
               : _passwordValidator,
@@ -342,7 +426,7 @@ class _AuthBodyState extends State<_AuthBody> {
       if (cubit.connected) ...[
         _codeField(),
         const SizedBox(height: 14),
-        _field(_password, copy.password, obscure: true, validator: _required),
+        _passwordField(copy.password, validator: _required),
       ] else
         _previewFootnote(),
       const SizedBox(height: 18),
@@ -391,7 +475,7 @@ class _AuthBodyState extends State<_AuthBody> {
                     title: Text(copy.accountTypeLabel(type)),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-                      side: const BorderSide(color: AppTokens.line),
+                      side: BorderSide(color: AppTokens.of(context).line),
                     ),
                   ),
                 ),
@@ -470,10 +554,8 @@ class _AuthBodyState extends State<_AuthBody> {
       ),
       _codeField(),
       const SizedBox(height: 14),
-      _field(
-        _password,
+      _passwordField(
         copy.text('New password', 'كلمة المرور الجديدة'),
-        obscure: true,
         validator: _passwordValidator,
       ),
       const SizedBox(height: 18),
@@ -520,12 +602,34 @@ class _AuthBodyState extends State<_AuthBody> {
           child: Text(copy.text('Edit profile', 'تعديل الملف')),
         ),
         TextButton(
-          onPressed: cubit.signOut,
+          onPressed: () async {
+            final access = cubit;
+            await access.signOut();
+            if (!mounted ||
+                access.profile != null ||
+                access.state.step != AccessStep.signIn) {
+              return;
+            }
+            Navigator.of(
+              context,
+            ).pushNamedAndRemoveUntil('/signed-out', (_) => false);
+          },
           child: Text(copy.text('Sign out', 'تسجيل الخروج')),
         ),
       ],
     );
   }
+
+  Widget _passwordField(
+    String label, {
+    required String? Function(String?) validator,
+  }) => _PasswordField(
+    key: ValueKey(widget.state.step),
+    controller: _password,
+    label: label,
+    copy: copy,
+    validator: validator,
+  );
 
   Widget _field(
     TextEditingController controller,
@@ -574,13 +678,13 @@ class _AuthBodyState extends State<_AuthBody> {
   Widget _previewFootnote() => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: AppTokens.canvas,
+      color: AppTokens.of(context).canvas,
       borderRadius: BorderRadius.circular(AppTokens.radiusSm),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.info_outline, color: AppTokens.green),
+        Icon(Icons.info_outline, color: AppTokens.of(context).green),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -595,14 +699,14 @@ class _AuthBodyState extends State<_AuthBody> {
   Widget _noticePanel(String text) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: AppTokens.greenSoft,
+      color: AppTokens.of(context).greenSoft,
       borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-      border: Border.all(color: AppTokens.green),
+      border: Border.all(color: AppTokens.of(context).green),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.info_outline, color: AppTokens.green),
+        Icon(Icons.info_outline, color: AppTokens.of(context).green),
         const SizedBox(width: 10),
         Expanded(
           child: Text(text, style: Theme.of(context).textTheme.bodyMedium),

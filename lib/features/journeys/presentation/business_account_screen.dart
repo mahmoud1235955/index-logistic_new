@@ -73,10 +73,11 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
     });
     try {
       await action();
-      if (mounted)
+      if (mounted) {
         setState(
           () => _notice = copy.local('Changes saved.', 'تم حفظ التغييرات.'),
         );
+      }
     } on AuthFailure catch (error) {
       if (mounted) setState(() => _notice = accountError(copy, error.code));
     } finally {
@@ -147,13 +148,14 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
           FutureBuilder(
             future: _options,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Text(
                   copy.local(
                     'Country and sector options unavailable.',
                     'خيارات البلدان والقطاعات غير متاحة.',
                   ),
                 );
+              }
               final options = snapshot.data;
               if (options == null) return const LinearProgressIndicator();
               final country = options.countries
@@ -173,8 +175,9 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
                         copy.local('Country', 'البلد'),
                         options.countries,
                       );
-                      if (mounted && picked != null && !_busy)
+                      if (mounted && picked != null && !_busy) {
                         setState(() => _country = picked.id);
+                      }
                     },
                   ),
                   WorkspaceLink(
@@ -189,8 +192,9 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
                         copy.local('Industry sector', 'القطاع الاقتصادي'),
                         options.sectors,
                       );
-                      if (mounted && picked != null && !_busy)
+                      if (mounted && picked != null && !_busy) {
                         setState(() => _sectors.add(picked.id));
+                      }
                     },
                   ),
                   Wrap(
@@ -222,8 +226,9 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
             onPressed: _busy
                 ? null
                 : () => _run(() async {
-                    if (_name.text.trim().isEmpty)
+                    if (_name.text.trim().isEmpty) {
                       throw const AuthFailure('INVALID_INPUT');
+                    }
                     await widget.repository.saveBusinessProfile(
                       AuthProfile(
                         name: _name.text.trim(),
@@ -261,10 +266,11 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
               if (!mounted || name == null) return;
               await _run(() async {
                 await widget.repository.createOrganization(name);
-                if (mounted)
+                if (mounted) {
                   setState(
                     () => _organizations = widget.repository.organizations(),
                   );
+                }
               });
             },
           ),
@@ -284,13 +290,14 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
               }
               final organizations = snapshot.data;
               if (organizations == null) return const LinearProgressIndicator();
-              if (organizations.isEmpty)
+              if (organizations.isEmpty) {
                 return Text(
                   copy.local(
                     'You have no organizations yet.',
                     'ليس لديك مؤسسات بعد.',
                   ),
                 );
+              }
               return Column(
                 children: [
                   for (final organization in organizations)
@@ -307,11 +314,12 @@ class _BusinessAccountScreenState extends State<BusinessAccountScreen> {
                             ),
                           ),
                         );
-                        if (mounted)
+                        if (mounted) {
                           setState(
                             () => _organizations = widget.repository
                                 .organizations(),
                           );
+                        }
                       },
                     ),
                 ],
@@ -362,11 +370,12 @@ class _OrganizationMembersState extends State<_OrganizationMembers> {
     });
     try {
       await action();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _members = widget.repository.organizationMembers(id);
           _notice = copy.local('Changes saved.', 'تم حفظ التغييرات.');
         });
+      }
     } on AuthFailure catch (error) {
       if (mounted) setState(() => _notice = accountError(copy, error.code));
     } finally {
@@ -388,11 +397,12 @@ class _OrganizationMembersState extends State<_OrganizationMembers> {
               copy.local('Organization name', 'اسم المؤسسة'),
               initial: _name,
             );
-            if (mounted && value != null)
+            if (mounted && value != null) {
               await _change(() async {
                 await widget.repository.renameOrganization(id, value);
                 _name = value;
               });
+            }
           },
         ),
       if (widget.organization.role != 'member') ...[
@@ -405,13 +415,14 @@ class _OrganizationMembersState extends State<_OrganizationMembers> {
           FutureBuilder(
             future: _members,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Text(
                   copy.local(
                     'Membership is unavailable.',
                     'العضوية غير متاحة.',
                   ),
                 );
+              }
               final members = snapshot.data;
               if (members == null) return const LinearProgressIndicator();
               return Column(
@@ -491,10 +502,11 @@ class _OrganizationMembersState extends State<_OrganizationMembers> {
         copy.local('Verified account email', 'البريد الإلكتروني لحساب موثّق'),
         email: true,
       );
-      if (mounted && email != null)
+      if (mounted && email != null) {
         await _change(
           () => widget.repository.addOrganizationMember(id, email, role),
         );
+      }
     },
   );
 }

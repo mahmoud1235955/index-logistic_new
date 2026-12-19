@@ -8,19 +8,34 @@ import '../domain/access_flow.dart';
 import '../domain/auth_repository.dart';
 import 'browser_session.dart';
 
+typedef NativeSessionStore = ({
+  Future<String?> Function() read,
+  Future<void> Function(String) write,
+  Future<void> Function() delete,
+});
+
 class HttpAuthRepository
     implements AuthRepository, StaffMfaRepository, BusinessAccountRepository {
-  HttpAuthRepository(this.baseUrl, this.client, {this.browserSession = false});
+  HttpAuthRepository(
+    this.baseUrl,
+    this.client, {
+    this.browserSession = false,
+    this.nativeSessionStore,
+  });
 
   final Uri baseUrl;
   final http.Client client;
   final bool browserSession;
+  final NativeSessionStore? nativeSessionStore;
   String? _access;
   String? _refresh;
   Future<void>? _rotation;
+  int _sessionEpoch = 0;
+  Future<void> _sessionOperation = Future.value();
 
   @override
   AuthProfile? profile;
+  Future<void> Function(String?)? onSessionChanged;
 
   Future<Map<String, dynamic>> _send(
     String method,
@@ -36,8 +51,12 @@ class HttpAuthRepository
     return _sendRequest(request, access);
   }
 
-  Future<T> _withSessionLock<T>(Future<T> Function() action) =>
-      browserSession ? lockBrowserSession(action) : action();
+  Future<T> _withSessionLock<T>(Future<T> Function() action) {
+    if (browserSession) return lockBrowserSession(action);
+    final result = _sessionOperation.then((_) => action());
+    _sessionOperation = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   Future<void> restoreBrowserSession() async {
     if (!browserSession) return;
@@ -45,7 +64,24 @@ class HttpAuthRepository
       await _rotate(restoring: true);
       _readProfile(await _authorized('GET', 'me'));
     } on AuthFailure {
-      _clear();
+      await _clear();
+    } on TypeError {
+      await _clear();
+    }
+  }
+
+  Future<void> restoreNativeSession() async {
+    final store = nativeSessionStore;
+    if (store == null || browserSession) return;
+    try {
+      _refresh = await store.read();
+      if (_refresh == null) return;
+      await _rotate(restoring: true);
+      _readProfile(await _authorized('GET', 'me'));
+    } catch (_) {
+      _access = null;
+      _refresh = null;
+      profile = null;
     }
   }
 
@@ -132,15 +168,17 @@ class HttpAuthRepository
         data: {'email': email, 'password': password, 'staffCode': ?staffCode},
         useBrowserSession: true,
       );
-      _setTokens(tokens);
+      await _setTokens(tokens);
     });
     try {
-      return _readProfile(await _authorized('GET', 'me'));
+      final signedIn = _readProfile(await _authorized('GET', 'me'));
+      await onSessionChanged?.call(signedIn.id);
+      return signedIn;
     } catch (_) {
       try {
         await signOut();
       } on AuthFailure {
-        _clear();
+        await _clear();
       }
       rethrow;
     }
@@ -160,7 +198,7 @@ class HttpAuthRepository
         data: {'code': code, 'password': password},
         useBrowserSession: true,
       );
-      _clear();
+      await _clear();
     });
   }
 
@@ -182,13 +220,23 @@ class HttpAuthRepository
       // The server session must still be revoked when device cleanup fails.
     }
     await _withSessionLock(() async {
-      await _send(
-        'POST',
-        'auth/logout',
-        data: _refreshBody(),
-        useBrowserSession: true,
-      );
-      _clear();
+      try {
+        await _send(
+          'POST',
+          'auth/logout',
+          data: _refreshBody(),
+          useBrowserSession: true,
+        );
+      } on AuthFailure catch (error) {
+        if (nativeSessionStore == null || error.code != 'INVALID_SESSION') {
+          rethrow;
+        }
+      }
+      try {
+        await _clear();
+      } on Exception {
+        // The server has revoked the session and memory is already cleared.
+      }
     });
   }
 
@@ -272,16 +320,25 @@ class HttpAuthRepository
     final url = baseUrl.resolve(path);
     final sent = _access;
     if (sent == null) throw const AuthFailure('AUTH_REQUIRED');
+    final epoch = _sessionEpoch;
+    Future<T> currentResponse(String access) async {
+      if (epoch != _sessionEpoch) throw const AuthFailure('AUTH_REQUIRED');
+      final result = await send(build(url), access);
+      if (epoch != _sessionEpoch) throw const AuthFailure('AUTH_REQUIRED');
+      return result;
+    }
+
     try {
-      return await send(build(url), sent);
+      return await currentResponse(sent);
     } on AuthFailure catch (error) {
       if (error.code != 'INVALID_SESSION') rethrow;
+      if (epoch != _sessionEpoch) throw const AuthFailure('AUTH_REQUIRED');
       if (_access == sent) {
         await (_rotation ??= _rotate().whenComplete(() => _rotation = null));
       }
       final refreshed = _access;
       if (refreshed == null) throw const AuthFailure('AUTH_REQUIRED');
-      return send(build(url), refreshed);
+      return currentResponse(refreshed);
     }
   }
 
@@ -395,21 +452,30 @@ class HttpAuthRepository
       throw const AuthFailure('AUTH_REQUIRED');
     }
     try {
-      _setTokens(
-        await _send(
-          'POST',
-          'auth/refresh',
-          data: _refreshBody(),
-          useBrowserSession: true,
-        ),
+      final tokens = await _send(
+        'POST',
+        'auth/refresh',
+        data: _refreshBody(),
+        useBrowserSession: true,
       );
+      final owner = profile?.id;
+      final access = tokens['accessToken'];
+      if (!restoring &&
+          browserSession &&
+          owner != null &&
+          access is String &&
+          access.isNotEmpty) {
+        final current = await _send('GET', 'me', access: access);
+        if (current['id'] != owner) throw const AuthFailure('INVALID_SESSION');
+      }
+      await _setTokens(tokens);
     } on AuthFailure catch (error) {
-      if (error.code == 'INVALID_SESSION') _clear();
+      if (error.code == 'INVALID_SESSION') await _clear();
       rethrow;
     }
   });
 
-  void _setTokens(Map<String, dynamic> data) {
+  Future<void> _setTokens(Map<String, dynamic> data) async {
     final access = data['accessToken'];
     final refresh = data['refreshToken'];
     if (access is! String ||
@@ -417,17 +483,23 @@ class HttpAuthRepository
         (!browserSession && (refresh is! String || refresh.isEmpty))) {
       throw const AuthFailure('UNAVAILABLE');
     }
+    final token = browserSession ? null : refresh as String;
+    if (token != null) {
+      await nativeSessionStore?.write(token);
+    }
     _access = access;
-    _refresh = browserSession ? null : refresh as String;
+    _refresh = token;
   }
 
   AuthProfile _readProfile(Map<String, dynamic> data) {
+    if (_access == null) throw const AuthFailure('AUTH_REQUIRED');
     final name = data['name'];
     final email = data['email'];
     if (name is! String || email is! String) {
       throw const AuthFailure('UNAVAILABLE');
     }
     return profile = AuthProfile(
+      id: data['id'] is String ? data['id'] as String : null,
       name: name,
       email: email,
       accountKind: data['accountKind'] as String?,
@@ -442,9 +514,15 @@ class HttpAuthRepository
     );
   }
 
-  void _clear() {
+  Future<void> _clear() async {
+    _sessionEpoch++;
     _access = null;
     _refresh = null;
     profile = null;
+    try {
+      await nativeSessionStore?.delete();
+    } finally {
+      await onSessionChanged?.call(null);
+    }
   }
 }

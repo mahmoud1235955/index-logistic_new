@@ -10,6 +10,7 @@ import '../../access/domain/auth_repository.dart';
 import '../../journeys/presentation/workspace_widgets.dart';
 import '../../journeys/presentation/business_account_screen.dart';
 import '../../directory/domain/directory_repository.dart';
+import '../../directory/presentation/official_website.dart';
 import '../../home/domain/home_repository.dart';
 import '../../monetization/domain/commercial_repository.dart';
 import '../../monetization/presentation/billing_screen.dart';
@@ -69,6 +70,7 @@ class CommunityScreen extends StatelessWidget {
           'posts',
           'my-posts',
           'contacts',
+          'blocked-accounts',
           'reports',
           'consent',
         }.contains(screen) &&
@@ -169,6 +171,7 @@ class _CommunityViewState extends State<_CommunityView> {
           ? copy.local('Jobs', 'الوظائف')
           : copy.local('Community board', 'لوحة المجتمع'),
     'contacts' => copy.local('Contact requests', 'طلبات التواصل'),
+    'blocked-accounts' => copy.local('Blocked Accounts', 'الحسابات المحظورة'),
     'consent' => copy.local('Community consent', 'الموافقات للمجتمع'),
     'reports' => copy.local('My reports and appeals', 'بلاغاتي وتظلماتي'),
     'my-posts' => copy.local('My community posts', 'منشوراتي'),
@@ -361,6 +364,10 @@ class _CommunityViewState extends State<_CommunityView> {
                 'An independent authorized reviewer is required.',
                 'يلزم مراجع مستقل ومخوّل.',
               ),
+              _ when screen == 'blocked-accounts' => copy.local(
+                'Blocked accounts could not be updated. Try again.',
+                'تعذّر تحديث الحسابات المحظورة. حاول مرة أخرى.',
+              ),
               _ => copy.local(
                 'The request could not be completed.',
                 'تعذر إكمال الطلب.',
@@ -478,32 +485,37 @@ class _CommunityViewState extends State<_CommunityView> {
                   ),
               ],
             ),
-          if (state.details['importerProfile']
-              case final CommercialRecord profile)
-            ContentPanel(
-              title: copy.local(
-                'Authorized importer details',
-                'بيانات المستورد المصرح بها',
+          if (!locked && state.details['entitled'] == true)
+            if (state.details['importerProfile']
+                case final CommercialRecord profile)
+              ContentPanel(
+                title: copy.local(
+                  'Authorized importer details',
+                  'بيانات المستورد المصرح بها',
+                ),
+                children: [
+                  if (profile[copy.isArabic ? 'nameAr' : 'nameEn']
+                      case final String name)
+                    Text(name),
+                  for (final key in ['contactEmail', 'contactPhone'])
+                    if (profile[key] case final String value)
+                      SelectableText(value),
+                  if (profile['website'] case final String website)
+                    VisitWebsiteButton(website: website, copy: copy),
+                ],
               ),
-              children: [
-                if (profile[copy.isArabic ? 'nameAr' : 'nameEn']
-                    case final String name)
-                  Text(name),
-                for (final key in ['contactEmail', 'contactPhone', 'website'])
-                  if (profile[key] case final String value)
-                    SelectableText(value),
-              ],
-            ),
           if (screen != 'consent' &&
               !locked &&
               rows.isEmpty &&
               !state.busy &&
               state.error == null)
             Text(
-              copy.local(
-                'No records in this view.',
-                'لا توجد سجلات في هذا العرض.',
-              ),
+              screen == 'blocked-accounts'
+                  ? copy.local('No blocked accounts.', 'لا توجد حسابات محظورة.')
+                  : copy.local(
+                      'No records in this view.',
+                      'لا توجد سجلات في هذا العرض.',
+                    ),
             ),
           if (screen == 'contacts')
             ..._contactSections(cubit, state, rows)
@@ -511,6 +523,29 @@ class _CommunityViewState extends State<_CommunityView> {
             for (final row in rows)
               if (screen == 'posts' || screen == 'my-posts')
                 _post(cubit, state, row)
+              else if (screen == 'blocked-accounts')
+                ContentPanel(
+                  title:
+                      row['name'] as String? ??
+                      copy.local('Community member', 'عضو في المجتمع'),
+                  children: [
+                    TextButton(
+                      onPressed: state.busy
+                          ? null
+                          : () => _confirm(
+                              copy.local(
+                                'Unblock this account? Previous contacts will stay closed.',
+                                'هل تريد إلغاء حظر هذا الحساب؟ ستظل جهات التواصل السابقة مغلقة.',
+                              ),
+                              () => cubit.mutate(
+                                'blocked-accounts/${row['id']}/unblock',
+                                {},
+                              ),
+                            ),
+                      child: Text(copy.local('Unblock', 'إلغاء الحظر')),
+                    ),
+                  ],
+                )
               else if (screen.endsWith('/messages'))
                 _messageCard(cubit, state, row)
               else if (_comments)
@@ -1519,20 +1554,24 @@ class _CommunityScopeState extends State<_CommunityScope> {
       _failed = false;
     });
     try {
-      final options = widget.country
-          ? (await context.read<DirectoryRepository>().getCountries())
-                .map(
-                  (row) =>
-                      (id: row.code, nameEn: row.nameEn, nameAr: row.nameAr),
-                )
-                .toList()
-          : (await context.read<HomeRepository>().getSectors())
-                .map(
-                  (row) =>
-                      (id: row.id, nameEn: row.titleEn, nameAr: row.titleAr),
-                )
-                .toList();
-      if (!mounted) return;
+      final options = await (widget.country
+          ? context.read<DirectoryRepository>().getCountries().then(
+              (rows) => rows
+                  .map(
+                    (row) =>
+                        (id: row.code, nameEn: row.nameEn, nameAr: row.nameAr),
+                  )
+                  .toList(),
+            )
+          : context.read<HomeRepository>().getSectors().then(
+              (rows) => rows
+                  .map(
+                    (row) =>
+                        (id: row.id, nameEn: row.titleEn, nameAr: row.titleAr),
+                  )
+                  .toList(),
+            ));
+      if (!mounted || !field.mounted) return;
       if (options.isEmpty) {
         setState(() => _failed = true);
         return;
@@ -1543,7 +1582,7 @@ class _CommunityScopeState extends State<_CommunityScope> {
         label,
         options,
       );
-      if (!mounted || option == null) return;
+      if (!mounted || !field.mounted || option == null) return;
       setState(() => _selection = option);
       widget.controller.text = option.id;
       field.didChange(option.id);

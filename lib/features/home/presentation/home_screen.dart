@@ -32,6 +32,8 @@ import 'cubit/home_cubit.dart';
 import 'cubit/home_state.dart';
 import 'entry_point_preview_screen.dart';
 import 'home_browser_history.dart';
+import '../../../app/cubit/app_cubit.dart';
+import '../../access/domain/auth_repository.dart';
 import '../../monetization/domain/commercial_repository.dart';
 import '../../monetization/presentation/notification_screen.dart';
 import '../../../core/widgets/adaptive_content.dart';
@@ -54,7 +56,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController _searchController;
   final _searchFocus = FocusNode();
-  final _workspace = LocalWorkspace();
+  late final LocalWorkspace _workspace;
   int? _browserTab;
   HomeBrowserHistoryState? _history;
 
@@ -64,6 +66,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _workspace = LocalWorkspace(
+      persistence: context.read<AppCubit?>()?.persistence?.workspace,
+    );
     _searchController = TextEditingController();
     if (kIsWeb) {
       _history = HomeBrowserHistory.maybeOf(context);
@@ -167,11 +172,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<bool> _restoreBrowserTab(RouteInformation information) async {
     final state = information.state;
-    if (!mounted || state is! Map) return false;
-    final tab = state['indexLogisticsTab'];
-    if (tab is! int || tab < 0 || tab > 4) return false;
+    if (!mounted ||
+        state is! Map ||
+        !const {'/', '/home'}.contains(information.uri.path)) {
+      return false;
+    }
+    final requested = state['indexLogisticsTab'];
+    if (requested is! int || requested < 0 || requested > 4) return false;
+    final signedOut = context.read<AuthRepository?>()?.profile == null;
+    final tab = signedOut && requested >= 3 ? 0 : requested;
     final cubit = context.read<HomeCubit>();
     if (ModalRoute.of(context)?.isCurrent == false) {
+      if (signedOut) return false;
       await Navigator.of(context).maybePop();
       if (!mounted) return true;
     }
@@ -403,6 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     query: state.searchQuery,
                     sectors: state.sectors,
                     onClear: () => context.read<HomeCubit>().setSearchQuery(''),
+                    persistence: _workspace.persistence,
                     workspace: (
                       session: _workspace,
                       sectors: state.sectors,
@@ -644,7 +657,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool mobile,
   }) => DecoratedBox(
     decoration: BoxDecoration(
-      color: AppTokens.greenSoft,
+      color: AppTokens.of(context).greenSoft,
       borderRadius: BorderRadius.circular(AppTokens.radiusLg),
     ),
     child: Padding(
@@ -688,7 +701,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: AppTokens.white,
+                  backgroundColor: AppTokens.of(context).surface,
                 ),
                 onPressed: () =>
                     _openEntryPoint(context, copy, HomeEntryPoint.exporter),
@@ -752,8 +765,8 @@ class _HomeScreenState extends State<HomeScreen> {
     required VoidCallback onTap,
   }) => Material(
     color: point == HomeEntryPoint.exporter || point == HomeEntryPoint.importer
-        ? AppTokens.goldSoft
-        : AppTokens.white,
+        ? AppTokens.of(context).goldSoft
+        : AppTokens.of(context).surface,
     borderRadius: BorderRadius.circular(AppTokens.radiusMd),
     child: InkWell(
       key: ValueKey('entry-${point.name}'),
@@ -762,7 +775,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          border: Border.all(color: AppTokens.line),
+          border: Border.all(color: AppTokens.of(context).line),
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         ),
         child: Column(
@@ -775,15 +788,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 color:
                     point == HomeEntryPoint.exporter ||
                         point == HomeEntryPoint.importer
-                    ? AppTokens.gold
-                    : AppTokens.blueSoft,
+                    ? AppTokens.of(context).selection
+                    : AppTokens.of(context).blueSoft,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 _entryIcon(point),
                 color: point == HomeEntryPoint.community
-                    ? AppTokens.green
-                    : AppTokens.navy,
+                    ? AppTokens.of(context).green
+                    : AppTokens.of(context).navy,
                 size: 29,
               ),
             ),
@@ -897,7 +910,7 @@ class _HomeScreenState extends State<HomeScreen> {
     bool arabic, {
     required VoidCallback onTap,
   }) => Material(
-    color: AppTokens.white,
+    color: AppTokens.of(context).surface,
     borderRadius: BorderRadius.circular(AppTokens.radiusMd),
     child: InkWell(
       key: ValueKey('sector-${sector.id}'),
@@ -905,7 +918,7 @@ class _HomeScreenState extends State<HomeScreen> {
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
       child: Ink(
         decoration: BoxDecoration(
-          border: Border.all(color: AppTokens.line),
+          border: Border.all(color: AppTokens.of(context).line),
           borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         ),
         child: Padding(
@@ -914,14 +927,14 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: AppTokens.greenSoft,
+                  color: AppTokens.of(context).greenSoft,
                   borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(AppTokens.space2),
                   child: Icon(
                     AppIcons.sectors[sector.id] ?? Icons.category_outlined,
-                    color: AppTokens.green,
+                    color: AppTokens.of(context).green,
                     size: 20,
                   ),
                 ),
@@ -1118,7 +1131,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _brand(copy),
             Text(
               copy.footer,
-              style: const TextStyle(color: Color(0xFFDAE5EC), fontSize: 13),
+              style: const TextStyle(color: AppTokens.onNavy, fontSize: 13),
             ),
           ],
         ),

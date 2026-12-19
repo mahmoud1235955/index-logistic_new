@@ -234,7 +234,7 @@ class _CategoryCard extends StatelessWidget {
               children: [
                 Icon(
                   AppIcons.services[category.id] ?? Icons.category_outlined,
-                  color: AppTokens.green,
+                  color: AppTokens.of(context).green,
                   size: 26,
                 ),
                 const Icon(Icons.arrow_forward_ios, size: 14),
@@ -456,26 +456,22 @@ class _PreviewNotice extends StatelessWidget {
   Widget build(BuildContext context) => _DetailPanel(
     title: copy.preview,
     text: copy.notice,
-    color: AppTokens.greenSoft,
+    color: AppTokens.of(context).greenSoft,
   );
 }
 
 class _DetailPanel extends StatelessWidget {
-  const _DetailPanel({
-    required this.title,
-    required this.text,
-    this.color = AppTokens.white,
-  });
+  const _DetailPanel({required this.title, required this.text, this.color});
 
   final String title;
   final String text;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: color,
-      border: Border.all(color: AppTokens.line),
+      color: color ?? AppTokens.of(context).surface,
+      border: Border.all(color: AppTokens.of(context).line),
       borderRadius: BorderRadius.circular(AppTokens.radiusMd),
     ),
     child: Padding(

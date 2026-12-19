@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/state/preferences_client_state.dart';
 import 'features/access/data/browser_session.dart';
 import 'features/access/data/http_auth_repository.dart';
 import 'features/claims/data/http_claim_repository.dart';
@@ -16,24 +20,64 @@ import 'features/vehicle/data/http_vehicle_rules.dart';
 import 'features/directory/data/http_directory_repository.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   const api = String.fromEnvironment(
     'INDEX_API_URL',
     defaultValue: 'http://127.0.0.1:3000/api/v1/',
   );
   final url = Uri.parse(api.endsWith('/') ? api : '$api/');
   final client = http.Client();
+  final nativeStorage =
+      !kIsWeb &&
+          url.scheme == 'https' &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)
+      ? const FlutterSecureStorage(
+          iOptions: IOSOptions(
+            accessibility: KeychainAccessibility.unlocked_this_device,
+          ),
+        )
+      : null;
+  final sessionKey = 'index-logistics-refresh:$url';
   final auth = HttpAuthRepository(
     url,
     client,
     browserSession: supportsBrowserSession(url),
+    nativeSessionStore: nativeStorage == null
+        ? null
+        : (
+            read: () => nativeStorage.read(key: sessionKey),
+            write: (token) =>
+                nativeStorage.write(key: sessionKey, value: token),
+            delete: () => nativeStorage.delete(key: sessionKey),
+          ),
   );
-  if (auth.browserSession) await auth.restoreBrowserSession();
+  final persistence = PreferencesClientState(SharedPreferencesAsync());
+  final startup =
+      () async {
+        await Future.wait([
+          persistence.loadDevicePreferences(),
+          if (auth.browserSession)
+            auth.restoreBrowserSession()
+          else if (nativeStorage != null)
+            auth.restoreNativeSession(),
+        ]);
+        await persistence.activateAccount(auth.profile?.id);
+        auth.onSessionChanged = persistence.activateAccount;
+      }().catchError((Object _) {
+        debugPrint(
+          'Index Logistics startup restoration could not be completed.',
+        );
+        auth.onSessionChanged = persistence.activateAccount;
+      });
   final directory = HttpDirectoryRepository(url, client);
   final calculators = CalculatorApi(url, client);
   runApp(
     IndexLogisticsApp(
-      showSplash: auth.profile == null,
+      showSplash: true,
+      startup: startup,
       authRepository: auth,
+      persistence: persistence,
       claimRepository: HttpClaimRepository(auth),
       evidenceRepository: HttpEvidenceRepository(auth),
       communityRepository: HttpCommunityRepository(auth),

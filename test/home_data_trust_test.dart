@@ -96,9 +96,14 @@ void main() {
             arabic ? TextDirection.rtl : TextDirection.ltr,
           );
           expect(
-            find.text(arabic ? 'تم تحميل 0 نتيجة' : '0 results loaded'),
+            find.text(
+              AppCopy(
+                arabic ? AppLanguage.arabic : AppLanguage.english,
+              ).noResults,
+            ),
             findsOneWidget,
           );
+          expect(sectors.last, sector.id);
           expect(tester.takeException(), isNull);
           await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();

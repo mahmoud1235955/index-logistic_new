@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/localization/app_copy.dart';
+import '../../../core/state/client_state_repository.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_content.dart';
 import '../../catalog/domain/service_category.dart';
@@ -104,12 +105,27 @@ class DirectoryCubit extends Cubit<DirectoryState> {
     this.repository,
     this.category,
     String? initialSector,
+    this.persistence,
   }) : super(
-         DirectoryState(DirectoryFilter(kind: kind, sector: initialSector)),
+         DirectoryState(
+           DirectoryFilter(
+             kind:
+                 DirectoryKind.values
+                     .where(
+                       (value) => value.name == persistence?.directory?.kind,
+                     )
+                     .firstOrNull ??
+                 kind,
+             sector: initialSector ?? persistence?.directory?.sector,
+             country: persistence?.directory?.country,
+             category: persistence?.directory?.category,
+           ),
+         ),
        );
 
   final DirectoryRepository? repository;
   final String? category;
+  final WorkspacePreferences? persistence;
   Timer? _debounce;
   int _request = 0;
 
@@ -150,6 +166,18 @@ class DirectoryCubit extends Cubit<DirectoryState> {
   }
 
   void _update(DirectoryFilter filter, {bool debounce = false}) {
+    final previous = state.filter;
+    if (previous.kind != filter.kind ||
+        previous.country != filter.country ||
+        previous.sector != filter.sector ||
+        previous.category != filter.category) {
+      persistence?.saveDirectory((
+        kind: filter.kind.name,
+        country: filter.country,
+        sector: filter.sector,
+        category: filter.category,
+      ));
+    }
     _debounce?.cancel();
     final request = ++_request;
     emit(
@@ -289,6 +317,14 @@ class DirectoryWorkspace extends StatelessWidget {
           companyCategory ??
           (exporter == null ? null : (exporter! ? 'CAT-02' : 'CAT-01')),
       initialSector: initialSector,
+      persistence:
+          providerCategory == null &&
+              companyCategory == null &&
+              exporter == null &&
+              initialSector == null &&
+              !sectorsFirst
+          ? workspace.persistence
+          : null,
     )..reload(),
     child: BlocBuilder<DirectoryCubit, DirectoryState>(
       builder: (context, state) {
@@ -501,8 +537,8 @@ class DirectoryWorkspace extends StatelessWidget {
                           child: Chip(
                             label: Text('${index + 1} · $label'),
                             backgroundColor: index == currentStep
-                                ? AppTokens.gold
-                                : AppTokens.blueSoft,
+                                ? AppTokens.of(context).selection
+                                : AppTokens.of(context).blueSoft,
                           ),
                         ),
                     ],

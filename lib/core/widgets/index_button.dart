@@ -17,6 +17,7 @@ class IndexButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -30,8 +31,8 @@ class IndexButton extends StatelessWidget {
         ? OutlinedButton(
             onPressed: onPressed,
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: .7)),
+              foregroundColor: scheme.primary,
+              side: BorderSide(color: scheme.outline),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppTokens.radiusSm),
@@ -42,8 +43,8 @@ class IndexButton extends StatelessWidget {
         : FilledButton(
             onPressed: onPressed,
             style: FilledButton.styleFrom(
-              backgroundColor: AppTokens.navy,
-              foregroundColor: Colors.white,
+              backgroundColor: AppTokens.of(context).navy,
+              foregroundColor: scheme.onPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppTokens.radiusSm),

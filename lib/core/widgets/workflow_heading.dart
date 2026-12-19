@@ -28,8 +28,8 @@ class WorkflowHeading extends StatelessWidget {
       value: step / total,
       minHeight: 6,
       borderRadius: BorderRadius.circular(4),
-      color: AppTokens.green,
-      backgroundColor: AppTokens.line,
+      color: AppTokens.of(context).green,
+      backgroundColor: AppTokens.of(context).line,
     ),
   );
 }
